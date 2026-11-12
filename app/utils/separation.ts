@@ -1,4 +1,4 @@
-import type { SeparationModelName } from '~~/server/lib/separators/models'
+import { DEFAULT_SEPARATION_MODEL, SEPARATION_MODELS, type SeparationModelName, type SeparationRating } from '~~/server/lib/separators/models'
 import { formatMegabytes } from './format'
 import type { Translate } from './i18n'
 
@@ -24,10 +24,24 @@ export function separationModelAvailability(model: { downloaded: boolean, downlo
     : t('separationModels.notDownloaded', { size: formatMegabytes(model.downloadBytes, locale) })
 }
 
-/**
- * What a Separation Model is good for, in the singer's Language. The name
- * itself is never translated; it is what the model is called everywhere.
- */
-export function separationModelDescription(name: SeparationModelName, t: Translate): string {
-  return t(`separationModels.descriptions.${name}`)
+/** What a Separation Model's option tells a singer choosing it, in their Language. */
+export interface SeparationModelGuide {
+  /** What it is for, in a word or two. The model's own name is shown beside it, untranslated. */
+  label: string
+  /** When to choose it over the others. */
+  pickIf: string
+  /** The one to start with: the default a fresh install separates with. */
+  recommended: boolean
+  speed: SeparationRating
+  vocalRemoval: SeparationRating
+}
+
+export function separationModelGuide(name: SeparationModelName, t: Translate): SeparationModelGuide {
+  return {
+    label: t(`separationModels.labels.${name}`),
+    pickIf: t(`separationModels.pickIf.${name}`),
+    recommended: name === DEFAULT_SEPARATION_MODEL,
+    speed: SEPARATION_MODELS[name].speed,
+    vocalRemoval: SEPARATION_MODELS[name].vocalRemoval,
+  }
 }

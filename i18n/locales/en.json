@@ -83,12 +83,23 @@
   "separationModels": {
     "downloaded": "Downloaded",
     "notDownloaded": "Not downloaded · {size}",
-    "descriptions": {
-      "Inst_Main": "Fastest. Clean enough for most songs; stops at 17.6 kHz.",
-      "Inst_HQ_3": "About 1.5× slower. Cleaner instrumentals across the full range.",
-      "Inst_HQ_4": "About 1.2× slower. The newest instrumental model, full range.",
-      "Kim_Vocal_2": "About 1.5× slower. Listens for the voice, so less of it is left behind; stops at 17.6 kHz."
-    }
+    "labels": {
+      "Inst_Main": "Fast",
+      "Inst_HQ_3": "High quality",
+      "Inst_HQ_4": "Newest",
+      "Kim_Vocal_2": "Fewest vocals left"
+    },
+    "pickIf": {
+      "Inst_Main": "Pick this if you want good results quickly. It works for most songs.",
+      "Inst_HQ_3": "Pick this if you want the cleanest Backing Track and don't mind waiting.",
+      "Inst_HQ_4": "Pick this if the recommended one sounds a little dull or muffled.",
+      "Kim_Vocal_2": "Pick this if you can still hear the singer with the other models."
+    },
+    "recommended": "Recommended",
+    "speed": "Speed",
+    "vocalRemoval": "Vocal removal",
+    "speedRating": "Speed: {value} of {max}",
+    "vocalRemovalRating": "Vocal removal: {value} of {max}"
   },
   "settings": {
     "title": "Settings",
@@ -134,7 +145,8 @@
       "accelerationOn": "{gpu} on",
       "accelerationOff": "{gpu} off",
       "modelHeading": "Separation Model",
-      "modelBody": "What a Track is separated with unless you pick another for it. None come with Akapela: each Separation Model downloads the first time it's used. A Separation already waiting keeps the one it was asked for."
+      "modelBody": "What a Track is separated with unless you pick another for it. None come with Akapela: each Separation Model downloads the first time it's used. A Separation already waiting keeps the one it was asked for.",
+      "modelIntro": "Start with the recommended one; try another if you can still hear the singer."
     },
     "storage": {
       "heading": "Storage",

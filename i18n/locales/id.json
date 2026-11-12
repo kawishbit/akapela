@@ -83,12 +83,23 @@
   "separationModels": {
     "downloaded": "Sudah diunduh",
     "notDownloaded": "Belum diunduh · {size}",
-    "descriptions": {
-      "Inst_Main": "Paling cepat. Cukup bersih untuk kebanyakan lagu; berhenti di 17,6 kHz.",
-      "Inst_HQ_3": "Sekitar 1,5× lebih lambat. Instrumental lebih bersih di seluruh rentang.",
-      "Inst_HQ_4": "Sekitar 1,2× lebih lambat. Model instrumental terbaru, rentang penuh.",
-      "Kim_Vocal_2": "Sekitar 1,5× lebih lambat. Mendengarkan suara vokal, jadi lebih sedikit yang tertinggal; berhenti di 17,6 kHz."
-    }
+    "labels": {
+      "Inst_Main": "Cepat",
+      "Inst_HQ_3": "Kualitas tinggi",
+      "Inst_HQ_4": "Terbaru",
+      "Kim_Vocal_2": "Vokal tersisa paling sedikit"
+    },
+    "pickIf": {
+      "Inst_Main": "Pilih ini kalau kamu ingin hasil bagus dengan cepat. Cocok untuk kebanyakan lagu.",
+      "Inst_HQ_3": "Pilih ini kalau kamu ingin Trek Iringan paling bersih dan tidak keberatan menunggu.",
+      "Inst_HQ_4": "Pilih ini kalau yang direkomendasikan terdengar agak redup atau teredam.",
+      "Kim_Vocal_2": "Pilih ini kalau suara penyanyi masih terdengar dengan model lain."
+    },
+    "recommended": "Direkomendasikan",
+    "speed": "Kecepatan",
+    "vocalRemoval": "Penghapusan vokal",
+    "speedRating": "Kecepatan: {value} dari {max}",
+    "vocalRemovalRating": "Penghapusan vokal: {value} dari {max}"
   },
   "settings": {
     "title": "Pengaturan",
@@ -134,7 +145,8 @@
       "accelerationOn": "{gpu} nyala",
       "accelerationOff": "{gpu} mati",
       "modelHeading": "Model Pemisahan",
-      "modelBody": "Model yang dipakai untuk memisahkan Trek, kecuali kamu memilih yang lain untuknya. Tidak ada yang disertakan bersama Akapela: tiap Model Pemisahan diunduh saat pertama kali dipakai. Pemisahan yang sudah menunggu tetap memakai model yang dimintanya."
+      "modelBody": "Model yang dipakai untuk memisahkan Trek, kecuali kamu memilih yang lain untuknya. Tidak ada yang disertakan bersama Akapela: tiap Model Pemisahan diunduh saat pertama kali dipakai. Pemisahan yang sudah menunggu tetap memakai model yang dimintanya.",
+      "modelIntro": "Mulai dengan yang direkomendasikan; coba yang lain kalau suara penyanyi masih terdengar."
     },
     "storage": {
       "heading": "Penyimpanan",

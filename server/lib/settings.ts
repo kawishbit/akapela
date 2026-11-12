@@ -39,7 +39,6 @@ export interface AppSettings {
   /** Every Separation Model there is to choose from, in the order they are shown. */
   separationModels: Array<{
     name: SeparationModelName
-    description: string
     /** Whether it is on this machine already. None ships with Akapela; each downloads the first time a Separation needs it. */
     downloaded: boolean
     downloadBytes: number
@@ -110,7 +109,6 @@ export async function getSettings(akapela: Akapela): Promise<AppSettings> {
       const model = SEPARATION_MODELS[name]
       return {
         name,
-        description: model.description,
         downloaded: modelIsDownloaded(akapela.dataDir, model),
         downloadBytes: model.downloadBytes,
       }

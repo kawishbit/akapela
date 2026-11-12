@@ -288,11 +288,7 @@ function setStemLevels(levels: StemLevels) {
         :disabled="busy"
         @click="separateAgainWith(model.name)"
       >
-        <span class="flex w-full items-baseline justify-between gap-3">
-          <span class="text-sm font-bold">{{ model.name }}</span>
-          <span class="shrink-0 text-xs text-text-muted">{{ separationModelAvailability(model, t, locale) }}</span>
-        </span>
-        <span class="text-sm text-text-muted">{{ separationModelDescription(model.name, t) }}</span>
+        <SeparationModelOption :model="model" />
       </button>
     </div>
 
