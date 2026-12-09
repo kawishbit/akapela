@@ -105,13 +105,13 @@ async function start() {
       v-else-if="loadError"
       class="flex flex-col items-start gap-4 rounded-[8px] bg-surface p-5"
     >
-      <h1 class="text-2xl font-bold tracking-tight">
+      <h1 class="text-3xl font-extrabold tracking-tight">
         {{ t('playlistImport.title') }}
       </h1>
       <ErrorMessage :error="loadError" />
       <NuxtLink
         to="/"
-        class="inline-flex items-center gap-2 rounded-pill bg-accent px-5 py-3 text-sm font-bold uppercase tracking-[1.4px] text-accent-ink transition hover:brightness-110"
+        class="inline-flex items-center gap-2 rounded-pill bg-accent shadow-glow px-5 py-3 text-sm font-bold text-accent-ink transition hover:brightness-110"
       >
         {{ t('playlistImport.back') }}
       </NuxtLink>
@@ -119,10 +119,10 @@ async function start() {
 
     <template v-else-if="preview">
       <header class="mb-4">
-        <p class="text-xs font-bold uppercase tracking-[1.4px] text-text-muted">
+        <p class="text-xs font-bold uppercase tracking-[1.4px] text-violet">
           {{ t(`playlistImport.kinds.${preview.kind}`) }} · {{ t('playlistImport.count', { count: preview.songs.length }, preview.songs.length) }}
         </p>
-        <h1 class="mt-1 break-words text-2xl font-bold tracking-tight">
+        <h1 class="mt-1 break-words text-3xl font-extrabold tracking-tight">
           {{ preview.name }}
         </h1>
         <p class="mt-2 text-sm text-text-muted">
@@ -157,7 +157,7 @@ async function start() {
           </p>
           <button
             type="button"
-            class="inline-flex shrink-0 items-center justify-center gap-2 rounded-pill bg-accent px-6 py-3 text-sm font-bold uppercase tracking-[1.4px] text-accent-ink transition hover:brightness-110 disabled:opacity-60"
+            class="inline-flex shrink-0 items-center justify-center gap-2 rounded-pill bg-accent shadow-glow px-6 py-3 text-sm font-bold text-accent-ink transition hover:brightness-110 disabled:opacity-60"
             :disabled="tickedSongs.length === 0 || starting"
             @click="start"
           >
@@ -181,7 +181,7 @@ async function start() {
       <div class="mb-3 flex justify-end">
         <button
           type="button"
-          class="inline-flex h-11 items-center rounded-pill px-4 text-sm font-bold uppercase tracking-[1.4px] text-text-muted transition hover:text-text disabled:opacity-60"
+          class="inline-flex h-11 items-center rounded-pill px-4 text-sm font-bold text-text-muted transition hover:text-text disabled:opacity-60"
           :disabled="tickable.length === 0"
           @click="toggleAll"
         >

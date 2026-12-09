@@ -116,7 +116,7 @@ async function saveTyped() {
 <template>
   <section class="rounded-[8px] bg-surface p-4 sm:p-5">
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <h2 class="text-xs font-bold uppercase tracking-[1.4px] text-text-muted">
+      <h2 class="text-lg font-extrabold tracking-tight text-text">
         {{ t('lyricsPanel.heading') }}
       </h2>
 
@@ -131,7 +131,7 @@ async function saveTyped() {
           v-for="provider in lyricsProviders"
           :key="provider"
           type="button"
-          class="inline-flex h-9 items-center gap-1.5 rounded-pill px-4 text-xs font-bold uppercase tracking-[1.4px] transition disabled:opacity-60"
+          class="inline-flex h-9 items-center gap-1.5 rounded-pill px-4 text-xs font-bold transition disabled:opacity-60"
           :class="provider === track.lyricsProvider
             ? 'bg-text text-ground'
             : 'text-text-muted hover:text-text'"
@@ -181,7 +181,7 @@ async function saveTyped() {
         <button
           v-if="hasSong && track.lyricsProvider !== 'manual'"
           type="button"
-          class="inline-flex h-11 items-center gap-2 rounded-pill bg-surface-mid px-5 text-sm font-bold uppercase tracking-[1.4px] text-text transition hover:bg-card disabled:opacity-60"
+          class="inline-flex h-11 items-center gap-2 rounded-pill bg-surface-mid px-5 text-sm font-bold text-text transition hover:bg-card disabled:opacity-60"
           :disabled="busy"
           @click="fetchFrom(track.lyricsProvider)"
         >
@@ -197,7 +197,7 @@ async function saveTyped() {
         </button>
         <button
           type="button"
-          class="inline-flex h-11 items-center gap-2 rounded-pill bg-surface-mid px-5 text-sm font-bold uppercase tracking-[1.4px] text-text transition hover:bg-card"
+          class="inline-flex h-11 items-center gap-2 rounded-pill bg-surface-mid px-5 text-sm font-bold text-text transition hover:bg-card"
           @click="startEditing"
         >
           <Pencil
@@ -237,7 +237,7 @@ async function saveTyped() {
       <div class="mt-3 flex flex-wrap items-center gap-2">
         <button
           type="submit"
-          class="inline-flex h-11 items-center gap-2 rounded-pill bg-accent px-6 text-sm font-bold uppercase tracking-[1.4px] text-accent-ink transition hover:brightness-110 disabled:opacity-60"
+          class="inline-flex h-11 items-center gap-2 rounded-pill bg-accent shadow-glow px-6 text-sm font-bold text-accent-ink transition hover:brightness-110 disabled:opacity-60"
           :disabled="busy || !draft.trim()"
         >
           <Loader2
@@ -248,7 +248,7 @@ async function saveTyped() {
         </button>
         <button
           type="button"
-          class="inline-flex h-11 items-center rounded-pill px-4 text-sm font-bold uppercase tracking-[1.4px] text-text-muted transition hover:text-text"
+          class="inline-flex h-11 items-center rounded-pill px-4 text-sm font-bold text-text-muted transition hover:text-text"
           @click="editing = false"
         >
           {{ t('common.cancel') }}

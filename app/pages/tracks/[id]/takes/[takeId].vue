@@ -285,10 +285,10 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: t('review.pageT
         :recorded="true"
       />
       <header class="mb-6">
-        <p class="text-xs font-bold uppercase tracking-[1.4px] text-text-muted">
+        <p class="text-xs font-bold uppercase tracking-[1.4px] text-violet">
           {{ t('review.eyebrow') }}
         </p>
-        <h1 class="mt-1 text-2xl font-bold tracking-tight">
+        <h1 class="mt-1 text-3xl font-extrabold tracking-tight">
           {{ track.title }}
         </h1>
         <p class="mt-1 text-sm text-text-muted">
@@ -307,7 +307,7 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: t('review.pageT
         <div class="flex justify-center">
           <button
             type="button"
-            class="flex size-16 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink shadow-[var(--shadow-medium)] transition hover:brightness-110 disabled:bg-surface-mid disabled:text-text-muted"
+            class="flex size-16 shrink-0 items-center justify-center rounded-full bg-accent shadow-glow text-accent-ink transition hover:brightness-110 disabled:bg-surface-mid disabled:text-text-muted"
             :disabled="state.loading || state.error !== null"
             :aria-label="state.playing ? t('common.pause') : t('review.playLabel')"
             @click="review.toggle()"
@@ -341,8 +341,9 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: t('review.pageT
           </div>
           <input
             id="review-seek-take"
+            v-range-fill
             type="range"
-            class="h-11 w-full cursor-pointer accent-accent disabled:cursor-default disabled:opacity-50"
+            class="h-11 w-full cursor-pointer range-neon disabled:cursor-default disabled:opacity-50"
             min="0"
             :max="Math.max(take.durationMs, 1)"
             step="100"
@@ -367,8 +368,9 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: t('review.pageT
           </div>
           <input
             id="review-seek-song"
+            v-range-fill
             type="range"
-            class="h-11 w-full cursor-pointer accent-accent disabled:cursor-default disabled:opacity-50"
+            class="h-11 w-full cursor-pointer range-neon disabled:cursor-default disabled:opacity-50"
             :min="take.startPositionMs"
             :max="take.startPositionMs + take.durationMs"
             step="100"
@@ -412,8 +414,9 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: t('review.pageT
             </div>
             <input
               id="review-vocal-gain"
+              v-range-fill
               type="range"
-              class="h-12 w-full cursor-pointer accent-accent"
+              class="h-12 w-full cursor-pointer range-neon"
               :min="GAIN_MIN"
               :max="GAIN_MAX"
               step="0.05"
@@ -437,8 +440,9 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: t('review.pageT
             </div>
             <input
               id="review-backing-gain"
+              v-range-fill
               type="range"
-              class="h-12 w-full cursor-pointer accent-accent"
+              class="h-12 w-full cursor-pointer range-neon"
               :min="GAIN_MIN"
               :max="GAIN_MAX"
               step="0.05"
@@ -472,7 +476,7 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: t('review.pageT
         <div>
           <h2
             id="review-voice-heading"
-            class="text-xs font-bold uppercase tracking-[1.4px] text-text-muted"
+            class="text-xs font-bold text-text-muted"
           >
             {{ t('review.yourVoice') }}
           </h2>
@@ -533,7 +537,7 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: t('review.pageT
         <div>
           <h2
             id="review-backing-heading"
-            class="text-xs font-bold uppercase tracking-[1.4px] text-text-muted"
+            class="text-xs font-bold text-text-muted"
           >
             {{ t('review.backingTrack') }}
           </h2>
@@ -556,8 +560,9 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: t('review.pageT
           </div>
           <input
             id="review-pitch"
+            v-range-fill
             type="range"
-            class="h-12 w-full cursor-pointer accent-accent disabled:cursor-default disabled:opacity-50"
+            class="h-12 w-full cursor-pointer range-neon disabled:cursor-default disabled:opacity-50"
             :min="PITCH_SEMITONES_MIN"
             :max="PITCH_SEMITONES_MAX"
             step="1"
@@ -588,7 +593,7 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: t('review.pageT
               v-for="source in BACKING_SOURCES"
               :key="source"
               type="button"
-              class="inline-flex h-9 flex-1 items-center justify-center rounded-pill px-4 text-xs font-bold uppercase tracking-[1.4px] transition"
+              class="inline-flex h-9 flex-1 items-center justify-center rounded-pill px-4 text-xs font-bold transition"
               :class="source === state.backingSource
                 ? 'bg-text text-ground'
                 : 'text-text-muted hover:text-text'"
@@ -610,7 +615,7 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: t('review.pageT
         </div>
 
         <div class="rounded-[6px] bg-surface-mid px-3 py-2">
-          <p class="text-xs font-bold uppercase tracking-[1.4px] text-text-muted">
+          <p class="text-xs font-bold text-text-muted">
             {{ t('review.tempo') }}
           </p>
           <p class="mt-0.5 text-sm text-text">
@@ -627,7 +632,7 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: t('review.pageT
         <div>
           <h2
             id="review-effects-heading"
-            class="text-xs font-bold uppercase tracking-[1.4px] text-text-muted"
+            class="text-xs font-bold text-text-muted"
           >
             {{ t('review.effects') }}
           </h2>
@@ -649,7 +654,7 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: t('review.pageT
               v-for="target in EFFECTS_TARGETS"
               :key="target"
               type="button"
-              class="inline-flex h-9 flex-1 items-center justify-center rounded-pill px-3 text-xs font-bold uppercase tracking-[1.4px] transition"
+              class="inline-flex h-9 flex-1 items-center justify-center rounded-pill px-3 text-xs font-bold transition"
               :class="target === state.effectsTarget
                 ? 'bg-text text-ground'
                 : 'text-text-muted hover:text-text'"
@@ -677,8 +682,9 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: t('review.pageT
           </div>
           <input
             id="review-reverb"
+            v-range-fill
             type="range"
-            class="h-12 w-full cursor-pointer accent-accent"
+            class="h-12 w-full cursor-pointer range-neon"
             :min="REVERB_AMOUNT_MIN"
             :max="REVERB_AMOUNT_MAX"
             step="1"
@@ -702,8 +708,9 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: t('review.pageT
           </div>
           <input
             id="review-lowpass"
+            v-range-fill
             type="range"
-            class="h-12 w-full cursor-pointer accent-accent"
+            class="h-12 w-full cursor-pointer range-neon"
             min="0"
             :max="LOWPASS_SLIDER_MAX"
             step="1"
@@ -725,7 +732,7 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: t('review.pageT
         :aria-label="t('review.render')"
       >
         <div class="flex items-center justify-between">
-          <h2 class="text-xs font-bold uppercase tracking-[1.4px] text-text-muted">
+          <h2 class="text-lg font-extrabold tracking-tight text-text">
             {{ t('review.mixes') }}
           </h2>
           <label class="flex items-center gap-2 text-sm text-text-muted">
@@ -740,7 +747,7 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: t('review.pageT
 
         <button
           type="button"
-          class="inline-flex h-12 items-center justify-center gap-2 rounded-pill bg-surface-mid px-5 text-sm font-bold uppercase tracking-[1.4px] text-text transition hover:bg-card disabled:opacity-60"
+          class="inline-flex h-12 items-center justify-center gap-2 rounded-pill bg-surface-mid px-5 text-sm font-bold text-text transition hover:bg-card disabled:opacity-60"
           :disabled="rendering"
           @click="renderMix"
         >
@@ -770,14 +777,14 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: t('review.pageT
       <div class="flex items-center gap-3">
         <button
           type="button"
-          class="inline-flex h-14 flex-1 items-center justify-center rounded-pill bg-accent px-6 text-sm font-bold uppercase tracking-[1.4px] text-accent-ink transition hover:brightness-110"
+          class="inline-flex h-14 flex-1 items-center justify-center rounded-pill bg-accent shadow-glow px-6 text-sm font-bold text-accent-ink transition hover:brightness-110"
           @click="keep"
         >
           {{ t('review.keep') }}
         </button>
         <button
           type="button"
-          class="inline-flex h-14 items-center gap-2 rounded-pill bg-surface-mid px-5 text-sm font-bold uppercase tracking-[1.4px] text-negative transition hover:bg-card"
+          class="inline-flex h-14 items-center gap-2 rounded-pill bg-surface-mid px-5 text-sm font-bold text-negative transition hover:bg-card"
           @click="pendingDiscard = true"
         >
           <Trash2 class="size-4" />

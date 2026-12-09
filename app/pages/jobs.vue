@@ -94,7 +94,7 @@ async function onClearFinished() {
       {{ t('common.library') }}
     </NuxtLink>
 
-    <h1 class="mb-6 text-2xl font-bold tracking-tight">
+    <h1 class="mb-6 text-3xl font-extrabold tracking-tight">
       {{ t('jobs.title') }}
     </h1>
 
@@ -121,7 +121,7 @@ async function onClearFinished() {
       </p>
       <NuxtLink
         to="/"
-        class="inline-flex items-center gap-2 rounded-pill bg-accent px-5 py-3 text-sm font-bold uppercase tracking-[1.4px] text-accent-ink transition hover:brightness-110"
+        class="inline-flex items-center gap-2 rounded-pill bg-accent shadow-glow px-5 py-3 text-sm font-bold text-accent-ink transition hover:brightness-110"
       >
         {{ t('jobs.goToLibrary') }}
       </NuxtLink>
@@ -213,7 +213,7 @@ async function onClearFinished() {
           </h2>
           <button
             type="button"
-            class="inline-flex items-center gap-2 rounded-pill border border-border-light px-4 py-2 text-sm font-bold uppercase tracking-[1.4px] text-text transition hover:border-text disabled:opacity-60"
+            class="inline-flex items-center gap-2 rounded-pill border border-border-light px-4 py-2 text-sm font-bold text-text transition hover:border-text disabled:opacity-60"
             :disabled="clearing"
             @click="onClearFinished"
           >

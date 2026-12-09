@@ -18,17 +18,17 @@ function page(body: string): string {
   :root { color-scheme: dark }
   body {
     margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
-    background: #121212; color: #f5f5f5; text-align: center;
+    background: #0e0a16; color: #f6f2ff; text-align: center;
     font: 14px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif;
     -webkit-user-select: none; user-select: none;
   }
   main { max-width: 34rem; padding: 2rem }
   h1 { font-size: 1.1rem; font-weight: 700; margin: 0 0 .5rem }
-  p { color: #a3a3a3; margin: 0 0 .5rem; white-space: pre-wrap }
-  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #f5f5f5 }
+  p { color: #a99cc0; margin: 0 0 .5rem; white-space: pre-wrap }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #f6f2ff }
   .spinner {
     width: 26px; height: 26px; margin: 0 auto 1.25rem; border-radius: 50%;
-    border: 3px solid #333; border-top-color: #f5f5f5; animation: spin 900ms linear infinite;
+    border: 3px solid #342847; border-top-color: #87ea5c; animation: spin 900ms linear infinite;
   }
   @keyframes spin { to { transform: rotate(360deg) } }
 </style></head><body><main>${body}</main></body></html>`
@@ -96,17 +96,17 @@ const BUTTON_STYLE = `
   a.button, button {
     display: inline-block; border: 0; border-radius: 999px; padding: .7rem 1.3rem; cursor: pointer;
     font: 700 12px/1 system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: 1.2px;
-    text-transform: uppercase; text-decoration: none; background: #2a2a2a; color: #f5f5f5;
+    text-transform: uppercase; text-decoration: none; background: #211932; color: #f6f2ff;
   }
-  a.button.primary, button.primary { background: #1ed760; color: #10150f }
+  a.button.primary, button.primary { background: #87ea5c; color: #083400; box-shadow: 0 0 22px rgba(135, 234, 92, .45) }
   input {
     width: 100%; box-sizing: border-box; margin-top: .75rem; padding: .7rem 1rem; border-radius: 999px;
-    border: 1px solid #555; background: #1f1f1f; color: #f5f5f5; font: 15px system-ui, sans-serif;
+    border: 1px solid #5d4d78; background: #171121; color: #f6f2ff; font: 15px system-ui, sans-serif;
   }
-  .card { background: #1a1a1a; border-radius: 10px; padding: 1.25rem; margin-top: 1rem; text-align: left }
+  .card { background: #171121; border-radius: 10px; padding: 1.25rem; margin-top: 1rem; text-align: left }
   .card h2 { font-size: 1rem; margin: 0 0 .25rem }
   .note { font-size: 12px }
-  .ok { color: #1ed760 } .bad { color: #f3727f }
+  .ok { color: #9cf074 } .bad { color: #ff6b85 }
 `
 
 function actionPage(body: string): string {

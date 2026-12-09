@@ -179,7 +179,7 @@ async function createWindow(origin: string, onShellAction: (action: ShellAction)
     ...bounds,
     minWidth: MIN_WINDOW_SIZE.width,
     minHeight: MIN_WINDOW_SIZE.height,
-    backgroundColor: '#121212',
+    backgroundColor: '#0e0a16',
     title: 'Akapela',
     ...titleBarWindowOptions(process.platform),
     ...windowIconOptions(process.platform, layout.windowIcon),

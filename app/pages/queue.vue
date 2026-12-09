@@ -121,7 +121,7 @@ async function onClear() {
 
     <header class="mb-6 flex flex-wrap items-center justify-between gap-3">
       <div>
-        <h1 class="text-2xl font-bold tracking-tight">
+        <h1 class="text-3xl font-extrabold tracking-tight">
           {{ t('queue.title') }}
         </h1>
         <p
@@ -134,7 +134,7 @@ async function onClear() {
       <button
         v-if="count > 0"
         type="button"
-        class="inline-flex items-center gap-2 rounded-pill border border-border-light px-4 py-2 text-sm font-bold uppercase tracking-[1.4px] text-text transition hover:border-text"
+        class="inline-flex items-center gap-2 rounded-pill border border-border-light px-4 py-2 text-sm font-bold text-text transition hover:border-text"
         @click="confirmingClear = true"
       >
         {{ t('queue.clear') }}
@@ -166,7 +166,7 @@ async function onClear() {
       </p>
       <NuxtLink
         to="/"
-        class="inline-flex items-center gap-2 rounded-pill bg-accent px-5 py-3 text-sm font-bold uppercase tracking-[1.4px] text-accent-ink transition hover:brightness-110"
+        class="inline-flex items-center gap-2 rounded-pill bg-accent shadow-glow px-5 py-3 text-sm font-bold text-accent-ink transition hover:brightness-110"
       >
         {{ t('queue.goToLibrary') }}
       </NuxtLink>

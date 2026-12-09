@@ -50,14 +50,14 @@ function onKeydown(event: KeyboardEvent) {
           <button
             ref="cancelButton"
             type="button"
-            class="rounded-pill px-5 py-3 text-sm font-bold uppercase tracking-[1.4px] text-text-muted transition hover:text-text"
+            class="rounded-pill px-5 py-3 text-sm font-bold text-text-muted transition hover:text-text"
             @click="emit('cancel')"
           >
             {{ t('common.cancel') }}
           </button>
           <button
             type="button"
-            class="rounded-pill bg-text px-6 py-3 text-sm font-bold uppercase tracking-[1.4px] text-ground transition hover:brightness-90 disabled:opacity-60"
+            class="rounded-pill bg-text px-6 py-3 text-sm font-bold text-ground transition hover:brightness-90 disabled:opacity-60"
             :disabled="busy"
             @click="emit('confirm')"
           >

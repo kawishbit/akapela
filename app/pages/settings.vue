@@ -197,13 +197,13 @@ useHead(() => ({ title: t('app.pageTitle', { page: t('settings.title') }) }))
       {{ t('common.library') }}
     </NuxtLink>
 
-    <h1 class="mb-6 text-2xl font-bold tracking-tight">
+    <h1 class="mb-6 text-3xl font-extrabold tracking-tight">
       {{ t('settings.title') }}
     </h1>
 
     <div class="flex flex-col gap-4">
       <section class="rounded-[8px] bg-surface p-4 sm:p-5">
-        <h2 class="text-xs font-bold uppercase tracking-[1.4px] text-text-muted">
+        <h2 class="text-lg font-extrabold tracking-tight text-text">
           {{ t('settings.language.heading') }}
         </h2>
         <p class="mt-1 text-sm text-text-muted">
@@ -220,7 +220,7 @@ useHead(() => ({ title: t('app.pageTitle', { page: t('settings.title') }) }))
             v-for="option in LANGUAGE_OPTIONS"
             :key="option"
             type="button"
-            class="inline-flex h-11 items-center rounded-pill px-5 text-xs font-bold uppercase tracking-[1.4px] transition"
+            class="inline-flex h-11 items-center rounded-pill px-5 text-xs font-bold transition"
             :class="option === languagePreference
               ? 'bg-text text-ground'
               : 'text-text-muted hover:text-text'"
@@ -234,7 +234,7 @@ useHead(() => ({ title: t('app.pageTitle', { page: t('settings.title') }) }))
       </section>
 
       <section class="rounded-[8px] bg-surface p-4 sm:p-5">
-        <h2 class="text-xs font-bold uppercase tracking-[1.4px] text-text-muted">
+        <h2 class="text-lg font-extrabold tracking-tight text-text">
           {{ t('settings.appearance.heading') }}
         </h2>
         <p class="mt-1 text-sm text-text-muted">
@@ -249,7 +249,7 @@ useHead(() => ({ title: t('app.pageTitle', { page: t('settings.title') }) }))
             v-for="option in THEME_PREFERENCES"
             :key="option"
             type="button"
-            class="inline-flex h-11 items-center gap-1.5 rounded-pill px-5 text-xs font-bold uppercase tracking-[1.4px] transition"
+            class="inline-flex h-11 items-center gap-1.5 rounded-pill px-5 text-xs font-bold transition"
             :class="option === themePreference
               ? 'bg-text text-ground'
               : 'text-text-muted hover:text-text'"
@@ -266,7 +266,7 @@ useHead(() => ({ title: t('app.pageTitle', { page: t('settings.title') }) }))
       </section>
 
       <section class="rounded-[8px] bg-surface p-4 sm:p-5">
-        <h2 class="text-xs font-bold uppercase tracking-[1.4px] text-text-muted">
+        <h2 class="text-lg font-extrabold tracking-tight text-text">
           {{ t('settings.lyricsProvider.heading') }}
         </h2>
         <p class="mt-1 text-sm text-text-muted">
@@ -281,7 +281,7 @@ useHead(() => ({ title: t('app.pageTitle', { page: t('settings.title') }) }))
             v-for="provider in lyricsProviders"
             :key="provider"
             type="button"
-            class="inline-flex h-11 items-center gap-1.5 rounded-pill px-5 text-xs font-bold uppercase tracking-[1.4px] transition disabled:opacity-60"
+            class="inline-flex h-11 items-center gap-1.5 rounded-pill px-5 text-xs font-bold transition disabled:opacity-60"
             :class="provider === defaultLyricsProvider
               ? 'bg-text text-ground'
               : 'text-text-muted hover:text-text'"
@@ -295,7 +295,7 @@ useHead(() => ({ title: t('app.pageTitle', { page: t('settings.title') }) }))
       </section>
 
       <section class="rounded-[8px] bg-surface p-4 sm:p-5">
-        <h2 class="text-xs font-bold uppercase tracking-[1.4px] text-text-muted">
+        <h2 class="text-lg font-extrabold tracking-tight text-text">
           {{ t('settings.recording.heading') }}
         </h2>
         <p class="mt-1 text-sm text-text-muted">
@@ -305,7 +305,7 @@ useHead(() => ({ title: t('app.pageTitle', { page: t('settings.title') }) }))
         <div class="mt-3 flex flex-wrap items-center gap-2">
           <button
             type="button"
-            class="inline-flex h-12 items-center gap-1.5 rounded-pill px-5 text-xs font-bold uppercase tracking-[1.4px] transition disabled:opacity-60"
+            class="inline-flex h-12 items-center gap-1.5 rounded-pill px-5 text-xs font-bold transition disabled:opacity-60"
             :class="micProcessingDefault ? 'bg-accent text-accent-ink hover:brightness-110' : 'bg-surface-mid text-text-muted hover:text-text'"
             :aria-pressed="micProcessingDefault"
             :disabled="saving"
@@ -317,7 +317,7 @@ useHead(() => ({ title: t('app.pageTitle', { page: t('settings.title') }) }))
 
           <button
             type="button"
-            class="inline-flex h-12 items-center gap-1.5 rounded-pill px-5 text-xs font-bold uppercase tracking-[1.4px] transition disabled:opacity-60"
+            class="inline-flex h-12 items-center gap-1.5 rounded-pill px-5 text-xs font-bold transition disabled:opacity-60"
             :class="monitoringDefault ? 'bg-accent text-accent-ink hover:brightness-110' : 'bg-surface-mid text-text-muted hover:text-text'"
             :aria-pressed="monitoringDefault"
             :disabled="saving"
@@ -330,7 +330,7 @@ useHead(() => ({ title: t('app.pageTitle', { page: t('settings.title') }) }))
       </section>
 
       <section class="rounded-[8px] bg-surface p-4 sm:p-5">
-        <h2 class="text-xs font-bold uppercase tracking-[1.4px] text-text-muted">
+        <h2 class="text-lg font-extrabold tracking-tight text-text">
           {{ t('settings.separation.heading') }}
         </h2>
         <p class="mt-1 text-sm text-text-muted">
@@ -384,7 +384,7 @@ useHead(() => ({ title: t('app.pageTitle', { page: t('settings.title') }) }))
           </p>
           <button
             type="button"
-            class="mt-3 inline-flex h-12 items-center gap-1.5 rounded-pill px-5 text-xs font-bold uppercase tracking-[1.4px] transition disabled:opacity-60"
+            class="mt-3 inline-flex h-12 items-center gap-1.5 rounded-pill px-5 text-xs font-bold transition disabled:opacity-60"
             :class="hardwareAcceleration ? 'bg-accent text-accent-ink hover:brightness-110' : 'bg-surface-mid text-text-muted hover:text-text'"
             :aria-pressed="hardwareAcceleration"
             :disabled="saving"
@@ -436,7 +436,7 @@ useHead(() => ({ title: t('app.pageTitle', { page: t('settings.title') }) }))
       </section>
 
       <section class="rounded-[8px] bg-surface p-4 sm:p-5">
-        <h2 class="text-xs font-bold uppercase tracking-[1.4px] text-text-muted">
+        <h2 class="text-lg font-extrabold tracking-tight text-text">
           {{ t('settings.storage.heading') }}
         </h2>
         <h3 class="mt-3 text-sm font-bold">
@@ -476,7 +476,7 @@ useHead(() => ({ title: t('app.pageTitle', { page: t('settings.title') }) }))
         v-if="isDesktop && libraryDir !== ''"
         class="rounded-[8px] bg-surface p-4 sm:p-5"
       >
-        <h2 class="text-xs font-bold uppercase tracking-[1.4px] text-text-muted">
+        <h2 class="text-lg font-extrabold tracking-tight text-text">
           {{ t('settings.library.heading') }}
         </h2>
         <p class="mt-1 text-sm text-text-muted">
@@ -490,7 +490,7 @@ useHead(() => ({ title: t('app.pageTitle', { page: t('settings.title') }) }))
         <div class="mt-3 flex flex-wrap items-center gap-2">
           <button
             type="button"
-            class="inline-flex h-12 items-center gap-2 rounded-pill bg-surface-mid px-5 text-xs font-bold uppercase tracking-[1.4px] text-text transition hover:bg-card disabled:opacity-60"
+            class="inline-flex h-12 items-center gap-2 rounded-pill bg-surface-mid px-5 text-xs font-bold text-text transition hover:bg-card disabled:opacity-60"
             :disabled="changingLibrary"
             @click="pickLibraryFolder"
           >
@@ -499,7 +499,7 @@ useHead(() => ({ title: t('app.pageTitle', { page: t('settings.title') }) }))
           </button>
           <button
             type="button"
-            class="inline-flex h-12 items-center gap-2 rounded-pill bg-surface-mid px-5 text-xs font-bold uppercase tracking-[1.4px] text-text transition hover:bg-card"
+            class="inline-flex h-12 items-center gap-2 rounded-pill bg-surface-mid px-5 text-xs font-bold text-text transition hover:bg-card"
             @click="revealLibraryDir()"
           >
             <ExternalLink class="size-3.5" />
@@ -517,7 +517,7 @@ useHead(() => ({ title: t('app.pageTitle', { page: t('settings.title') }) }))
         v-if="ytDlpUpdatable"
         class="rounded-[8px] bg-surface p-4 sm:p-5"
       >
-        <h2 class="text-xs font-bold uppercase tracking-[1.4px] text-text-muted">
+        <h2 class="text-lg font-extrabold tracking-tight text-text">
           {{ t('settings.ytDlp.heading') }}
         </h2>
         <p class="mt-1 text-sm text-text-muted">
@@ -527,7 +527,7 @@ useHead(() => ({ title: t('app.pageTitle', { page: t('settings.title') }) }))
         <div class="mt-3 flex flex-wrap items-center gap-2">
           <button
             type="button"
-            class="inline-flex h-12 items-center gap-2 rounded-pill bg-surface-mid px-5 text-xs font-bold uppercase tracking-[1.4px] text-text transition hover:bg-card disabled:opacity-60"
+            class="inline-flex h-12 items-center gap-2 rounded-pill bg-surface-mid px-5 text-xs font-bold text-text transition hover:bg-card disabled:opacity-60"
             :disabled="updatingYtDlp"
             @click="updateYtDlp"
           >
@@ -557,7 +557,7 @@ useHead(() => ({ title: t('app.pageTitle', { page: t('settings.title') }) }))
       </section>
 
       <section class="rounded-[8px] bg-surface p-4 sm:p-5">
-        <h2 class="text-xs font-bold uppercase tracking-[1.4px] text-text-muted">
+        <h2 class="text-lg font-extrabold tracking-tight text-text">
           {{ t('settings.backup.heading') }}
         </h2>
         <p class="mt-1 text-sm text-text-muted">
@@ -567,7 +567,7 @@ useHead(() => ({ title: t('app.pageTitle', { page: t('settings.title') }) }))
         <div class="mt-3 flex flex-wrap items-center gap-2">
           <a
             href="/api/backup"
-            class="inline-flex h-12 items-center gap-2 rounded-pill bg-surface-mid px-5 text-xs font-bold uppercase tracking-[1.4px] text-text transition hover:bg-card"
+            class="inline-flex h-12 items-center gap-2 rounded-pill bg-surface-mid px-5 text-xs font-bold text-text transition hover:bg-card"
           >
             <CloudDownload class="size-3.5" />
             {{ t('settings.backup.download') }}
@@ -575,7 +575,7 @@ useHead(() => ({ title: t('app.pageTitle', { page: t('settings.title') }) }))
 
           <button
             type="button"
-            class="inline-flex h-12 items-center gap-2 rounded-pill bg-surface-mid px-5 text-xs font-bold uppercase tracking-[1.4px] text-text transition hover:bg-card disabled:opacity-60"
+            class="inline-flex h-12 items-center gap-2 rounded-pill bg-surface-mid px-5 text-xs font-bold text-text transition hover:bg-card disabled:opacity-60"
             :disabled="restoring || restarting"
             @click="pickRestoreFile"
           >
@@ -596,7 +596,7 @@ useHead(() => ({ title: t('app.pageTitle', { page: t('settings.title') }) }))
           class="mt-3 flex items-center gap-2 text-sm font-bold"
           role="status"
         >
-          <Loader2 class="size-4 shrink-0 animate-spin text-accent" />
+          <Loader2 class="size-4 shrink-0 animate-spin text-accent-text" />
           {{ t('settings.backup.restarting') }}
         </p>
 
@@ -610,7 +610,7 @@ useHead(() => ({ title: t('app.pageTitle', { page: t('settings.title') }) }))
         v-if="isDesktop"
         class="rounded-[8px] bg-surface p-4 sm:p-5"
       >
-        <h2 class="text-xs font-bold uppercase tracking-[1.4px] text-text-muted">
+        <h2 class="text-lg font-extrabold tracking-tight text-text">
           {{ t('settings.about.heading') }}
         </h2>
         <p class="mt-1 text-sm text-text-muted">
@@ -624,14 +624,14 @@ useHead(() => ({ title: t('app.pageTitle', { page: t('settings.title') }) }))
           {{ t('settings.about.available', { version: availableUpdate.version }) }}
           <button
             type="button"
-            class="font-bold underline underline-offset-2 hover:text-accent"
+            class="font-bold underline underline-offset-2 hover:text-accent-text"
             @click="openExternal(availableUpdate.url)"
           >
             {{ t('settings.about.whatsNew') }}
           </button>
           <button
             type="button"
-            class="font-bold underline underline-offset-2 hover:text-accent"
+            class="font-bold underline underline-offset-2 hover:text-accent-text"
             @click="openExternal(RELEASES_URL)"
           >
             {{ t('settings.about.openDownloadPage') }}
@@ -641,7 +641,7 @@ useHead(() => ({ title: t('app.pageTitle', { page: t('settings.title') }) }))
         <div class="mt-3 flex flex-wrap items-center gap-2">
           <button
             type="button"
-            class="inline-flex h-12 items-center gap-1.5 rounded-pill px-5 text-xs font-bold uppercase tracking-[1.4px] transition disabled:opacity-60"
+            class="inline-flex h-12 items-center gap-1.5 rounded-pill px-5 text-xs font-bold transition disabled:opacity-60"
             :class="automaticUpdateChecks ? 'bg-accent text-accent-ink hover:brightness-110' : 'bg-surface-mid text-text-muted hover:text-text'"
             :aria-pressed="automaticUpdateChecks"
             @click="setAutomaticUpdateChecks(!automaticUpdateChecks)"
@@ -652,7 +652,7 @@ useHead(() => ({ title: t('app.pageTitle', { page: t('settings.title') }) }))
 
           <button
             type="button"
-            class="inline-flex h-12 items-center gap-2 rounded-pill bg-surface-mid px-5 text-xs font-bold uppercase tracking-[1.4px] text-text transition hover:bg-card disabled:opacity-60"
+            class="inline-flex h-12 items-center gap-2 rounded-pill bg-surface-mid px-5 text-xs font-bold text-text transition hover:bg-card disabled:opacity-60"
             :disabled="checkingForUpdate"
             @click="checkForUpdateNow"
           >
@@ -691,7 +691,7 @@ useHead(() => ({ title: t('app.pageTitle', { page: t('settings.title') }) }))
             <template #link>
               <button
                 type="button"
-                class="font-bold underline underline-offset-2 hover:text-accent"
+                class="font-bold underline underline-offset-2 hover:text-accent-text"
                 @click="openExternal(RELEASES_URL)"
               >
                 {{ t('settings.about.releasesPage') }}

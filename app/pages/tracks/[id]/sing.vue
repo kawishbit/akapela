@@ -166,7 +166,7 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: t('sing.pageTit
     class="inset-0 flex flex-col overflow-hidden bg-ground"
     :class="hasTitleBar ? 'absolute' : 'fixed'"
   >
-    <!-- The cover art is the only colour on the page (DESIGN.md §1). -->
+    <!-- Besides the neon current line, the cover art is the only colour on the page (DESIGN.md §1). -->
     <div
       v-if="track"
       class="pointer-events-none absolute inset-0"
@@ -240,7 +240,7 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: t('sing.pageTit
         </p>
         <NuxtLink
           :to="`/tracks/${id}`"
-          class="mt-6 inline-flex h-12 items-center rounded-pill bg-surface-mid px-6 text-sm font-bold uppercase tracking-[1.4px] text-text transition hover:bg-card"
+          class="mt-6 inline-flex h-12 items-center rounded-pill bg-surface-mid px-6 text-sm font-bold text-text transition hover:bg-card"
         >
           {{ t('sing.openTrack') }}
         </NuxtLink>
@@ -269,8 +269,9 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: t('sing.pageTit
       >
         <span class="w-12 text-right text-xs tabular-nums text-text-muted">{{ formatDuration(shownMs) }}</span>
         <input
+          v-range-fill
           type="range"
-          class="h-11 min-w-0 flex-1 cursor-pointer accent-accent disabled:cursor-default"
+          class="h-11 min-w-0 flex-1 cursor-pointer range-neon disabled:cursor-default"
           min="0"
           :max="Math.max(durationMs, 1)"
           step="100"
@@ -283,7 +284,7 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: t('sing.pageTit
         <span class="w-12 text-xs tabular-nums text-text-muted">-{{ formatDuration(Math.max(0, durationMs - shownMs)) }}</span>
         <button
           type="button"
-          class="flex size-14 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink transition hover:brightness-110 disabled:bg-surface-mid disabled:text-text-muted"
+          class="flex size-14 shrink-0 items-center justify-center rounded-full bg-accent shadow-glow text-accent-ink transition hover:brightness-110 disabled:bg-surface-mid disabled:text-text-muted"
           :disabled="!isCurrent || playerState.error !== null"
           :aria-label="playerState.playing ? t('common.pause') : t('common.play')"
           @click="player.toggle()"
@@ -320,8 +321,9 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: t('sing.pageTit
           aria-hidden="true"
         />
         <input
+          v-range-fill
           type="range"
-          class="h-11 w-full max-w-40 cursor-pointer accent-accent"
+          class="h-11 w-full max-w-40 cursor-pointer range-neon"
           :min="VOLUME_MIN"
           :max="VOLUME_MAX"
           step="0.01"
@@ -338,7 +340,7 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: t('sing.pageTit
         v-if="isCurrent && backingSource === 'stems' && stemLevels"
         class="group w-full max-w-3xl"
       >
-        <summary class="flex h-11 cursor-pointer list-none items-center justify-center gap-2 text-xs font-bold uppercase tracking-[1.4px] text-text-muted transition hover:text-text [&::-webkit-details-marker]:hidden">
+        <summary class="flex h-11 cursor-pointer list-none items-center justify-center gap-2 text-xs font-bold text-text-muted transition hover:text-text [&::-webkit-details-marker]:hidden">
           {{ t('stemLevels.heading') }}
           <ChevronDown class="size-4 transition-transform group-open:rotate-180" />
         </summary>

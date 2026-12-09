@@ -181,7 +181,7 @@ function onKeydown(event: KeyboardEvent) {
         <div class="mt-6 flex justify-end gap-2">
           <button
             type="button"
-            class="rounded-pill px-5 py-3 text-sm font-bold uppercase tracking-[1.4px] text-text-muted transition hover:text-text disabled:opacity-60"
+            class="rounded-pill px-5 py-3 text-sm font-bold text-text-muted transition hover:text-text disabled:opacity-60"
             :disabled="saving"
             @click="emit('cancel')"
           >
@@ -189,7 +189,7 @@ function onKeydown(event: KeyboardEvent) {
           </button>
           <button
             type="submit"
-            class="inline-flex items-center gap-2 rounded-pill bg-text px-6 py-3 text-sm font-bold uppercase tracking-[1.4px] text-ground transition hover:brightness-90 disabled:opacity-60"
+            class="inline-flex items-center gap-2 rounded-pill bg-text px-6 py-3 text-sm font-bold text-ground transition hover:brightness-90 disabled:opacity-60"
             :disabled="!canSave"
           >
             <Loader2

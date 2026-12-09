@@ -65,7 +65,7 @@ const active = computed(() => isActiveJob(props.job))
     />
 
     <div class="min-w-0 flex-1">
-      <p class="truncate text-xs font-bold uppercase tracking-[1.4px] text-text-muted">
+      <p class="truncate text-xs font-bold text-text-muted">
         {{ activity }}
       </p>
       <p
@@ -99,7 +99,7 @@ const active = computed(() => isActiveJob(props.job))
         :aria-label="t('jobs.progressLabel', { activity, title })"
       >
         <div
-          class="h-full rounded-pill bg-accent transition-[width] duration-500"
+          class="h-full rounded-pill bg-neon transition-[width] duration-500"
           :style="{ width: `${job.progress}%` }"
         />
       </div>
@@ -120,11 +120,11 @@ const active = computed(() => isActiveJob(props.job))
       >
         <Loader2
           v-if="job.state === 'running'"
-          class="size-3.5 shrink-0 animate-spin text-accent"
+          class="size-3.5 shrink-0 animate-spin text-accent-text"
         />
         <CircleCheck
           v-else-if="job.state === 'succeeded'"
-          class="size-3.5 shrink-0 text-accent"
+          class="size-3.5 shrink-0 text-accent-text"
         />
         <Ban
           v-else-if="job.state === 'cancelled'"
@@ -137,7 +137,7 @@ const active = computed(() => isActiveJob(props.job))
     <button
       v-if="active"
       type="button"
-      class="inline-flex shrink-0 items-center gap-2 rounded-pill border border-border-light px-4 py-2 text-sm font-bold uppercase tracking-[1.4px] text-text transition hover:border-text disabled:opacity-60"
+      class="inline-flex shrink-0 items-center gap-2 rounded-pill border border-border-light px-4 py-2 text-sm font-bold text-text transition hover:border-text disabled:opacity-60"
       :disabled="busy"
       :aria-label="t('jobs.cancelLabel', { activity, title })"
       @click="emit('cancel')"
@@ -149,7 +149,7 @@ const active = computed(() => isActiveJob(props.job))
     <NuxtLink
       v-else-if="job.state === 'failed' && job.errorCode === 'noYoutubeMatch' && job.track"
       :to="`/tracks/${job.track.id}`"
-      class="inline-flex shrink-0 items-center gap-2 rounded-pill bg-surface-mid px-4 py-2 text-sm font-bold uppercase tracking-[1.4px] text-text transition hover:bg-card"
+      class="inline-flex shrink-0 items-center gap-2 rounded-pill bg-surface-mid px-4 py-2 text-sm font-bold text-text transition hover:bg-card"
       :aria-label="t('jobs.pasteLinkLabel', { title })"
     >
       <Link class="size-3.5" />
@@ -158,7 +158,7 @@ const active = computed(() => isActiveJob(props.job))
     <button
       v-else-if="job.state === 'failed'"
       type="button"
-      class="inline-flex shrink-0 items-center gap-2 rounded-pill bg-surface-mid px-4 py-2 text-sm font-bold uppercase tracking-[1.4px] text-text transition hover:bg-card disabled:opacity-60"
+      class="inline-flex shrink-0 items-center gap-2 rounded-pill bg-surface-mid px-4 py-2 text-sm font-bold text-text transition hover:bg-card disabled:opacity-60"
       :disabled="busy"
       :aria-label="t('jobs.retryLabel', { activity, title })"
       @click="emit('retry')"

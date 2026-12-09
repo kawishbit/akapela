@@ -77,7 +77,7 @@ watch(() => props.src, () => {
     <div class="flex items-center gap-2">
       <button
         type="button"
-        class="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink transition hover:brightness-110 disabled:bg-surface-mid disabled:text-text-muted"
+        class="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent shadow-glow text-accent-ink transition hover:brightness-110 disabled:bg-surface-mid disabled:text-text-muted"
         :disabled="error"
         :aria-label="playing ? t('common.pause') : t('common.play')"
         @click="toggle"
@@ -106,8 +106,9 @@ watch(() => props.src, () => {
       <template v-else>
         <span class="w-9 shrink-0 text-right text-xs tabular-nums text-text-muted">{{ formatDuration(positionMs) }}</span>
         <input
+          v-range-fill
           type="range"
-          class="h-9 min-w-0 flex-1 cursor-pointer accent-accent"
+          class="h-9 min-w-0 flex-1 cursor-pointer range-neon"
           min="0"
           :max="Math.max(durationMs ?? 1, 1)"
           step="100"

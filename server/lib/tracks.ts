@@ -512,7 +512,7 @@ export function replaceCoverWithUpload(
 
 /**
  * Replaces a Track's cover art with the album art of the Song confirmed on it.
- * DESIGN.md asks for exactly this: the artwork is the only colour on the Sing
+ * DESIGN.md asks for exactly this: the artwork is the main colour on the Sing
  * screen, so an album cover beats a video thumbnail. Genius is the provider
  * that has album art; LRCLIB has none, so nothing happens for it.
  *

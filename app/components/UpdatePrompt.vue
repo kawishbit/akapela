@@ -49,7 +49,7 @@ function dismiss() {
         :aria-label="t('updatePrompt.label')"
       >
         <h2 class="flex items-center gap-2 text-lg font-semibold leading-[1.3]">
-          <CloudDownload class="size-5 text-accent" />
+          <CloudDownload class="size-5 text-accent-text" />
           {{ t('updatePrompt.title', { version: offer.version }) }}
         </h2>
 
@@ -57,7 +57,7 @@ function dismiss() {
           {{ t('updatePrompt.running', { version }) }}
           <button
             type="button"
-            class="font-bold underline underline-offset-2 hover:text-accent"
+            class="font-bold underline underline-offset-2 hover:text-accent-text"
             @click="openExternal(offer.url)"
           >
             {{ t('updatePrompt.whatsNew') }}
@@ -93,7 +93,7 @@ function dismiss() {
         >
           <div class="h-1.5 overflow-hidden rounded-pill bg-surface-mid">
             <div
-              class="h-full rounded-pill bg-accent transition-[width] duration-300"
+              class="h-full rounded-pill bg-neon transition-[width] duration-300"
               :style="{ width: `${offers.progress ?? 0}%` }"
             />
           </div>
@@ -107,14 +107,14 @@ function dismiss() {
           <template v-if="offers.act === 'restart'">
             <button
               type="button"
-              class="rounded-pill px-5 py-3 text-sm font-bold uppercase tracking-[1.4px] text-text-muted transition hover:text-text"
+              class="rounded-pill px-5 py-3 text-sm font-bold text-text-muted transition hover:text-text"
               @click="later"
             >
               {{ t('updatePrompt.installOnQuit') }}
             </button>
             <button
               type="button"
-              class="rounded-pill bg-text px-6 py-3 text-sm font-bold uppercase tracking-[1.4px] text-ground transition hover:brightness-90 disabled:opacity-60 disabled:hover:brightness-100"
+              class="rounded-pill bg-text px-6 py-3 text-sm font-bold text-ground transition hover:brightness-90 disabled:opacity-60 disabled:hover:brightness-100"
               :disabled="offers.restartBlocked"
               @click="restartNow"
             >
@@ -125,7 +125,7 @@ function dismiss() {
           <template v-else-if="offers.act === 'downloading'">
             <button
               type="button"
-              class="rounded-pill bg-surface-mid px-6 py-3 text-sm font-bold uppercase tracking-[1.4px] text-text-muted"
+              class="rounded-pill bg-surface-mid px-6 py-3 text-sm font-bold text-text-muted"
               disabled
             >
               {{ t('updatePrompt.downloading') }}
@@ -135,21 +135,21 @@ function dismiss() {
           <template v-else>
             <button
               type="button"
-              class="rounded-pill px-5 py-3 text-sm font-bold uppercase tracking-[1.4px] text-text-muted transition hover:text-text"
+              class="rounded-pill px-5 py-3 text-sm font-bold text-text-muted transition hover:text-text"
               @click="skip"
             >
               {{ t('updatePrompt.skip') }}
             </button>
             <button
               type="button"
-              class="rounded-pill px-5 py-3 text-sm font-bold uppercase tracking-[1.4px] text-text-muted transition hover:text-text"
+              class="rounded-pill px-5 py-3 text-sm font-bold text-text-muted transition hover:text-text"
               @click="later"
             >
               {{ t('updatePrompt.later') }}
             </button>
             <button
               type="button"
-              class="rounded-pill bg-text px-6 py-3 text-sm font-bold uppercase tracking-[1.4px] text-ground transition hover:brightness-90"
+              class="rounded-pill bg-text px-6 py-3 text-sm font-bold text-ground transition hover:brightness-90"
               @click="offers.act === 'install' ? installNow() : openReleasePage()"
             >
               {{ offers.act === 'install' ? t('updatePrompt.updateNow') : t('updatePrompt.openDownloadPage') }}
