@@ -279,6 +279,8 @@ function setStemLevels(levels: StemLevels) {
     >
       <p class="text-sm text-text-muted">
         {{ t('stemsPanel.againHint') }}
+      </p>
+      <p class="text-sm text-text-muted">
         {{ t('separationModels.intro') }}
       </p>
       <button

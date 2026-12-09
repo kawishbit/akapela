@@ -30,7 +30,7 @@ export type ModelScale = 1 | 2 | 3
 /**
  * How each Separation Model compares, as Settings and Separate again show it.
  * Speed follows the CPU benchmark recorded in `models.ts`; Vocal removal is
- * how little of the singer each leaves in the Backing Track.
+ * how little of the original vocal each leaves in the Instrumental Stem.
  */
 const MODEL_SCALES: Record<SeparationModelName, { speed: ModelScale, vocalRemoval: ModelScale }> = {
   Inst_Main: { speed: 3, vocalRemoval: 2 },

@@ -185,21 +185,26 @@ export function useTakeRecorder(trackId: Ref<string>) {
     })
     if (!finishedCountdown || !stream) return
 
-    recorder = new TakeRecorder({
+    // A cancelled recorder can still report as it winds down; only the
+    // current one speaks for the meter and errors.
+    const current: TakeRecorder = new TakeRecorder({
       onLevel: (rms, peak) => {
+        if (recorder !== current) return
         state.value.levelRms = rms
         state.value.levelPeak = peak
       },
       onError: (message) => {
+        if (recorder !== current) return
         state.value.error = { message: t('record.captureStopped'), details: message }
       },
     })
+    recorder = current
     monitorSource = context.createMediaStreamSource(stream)
     monitorGain = context.createGain()
     monitorGain.gain.value = state.value.monitoring ? 1 : 0
     monitorSource.connect(monitorGain).connect(context.destination)
 
-    await recorder.start(context, stream)
+    await current.start(context, stream)
     void player.play()
     state.value.phase = 'recording'
   }

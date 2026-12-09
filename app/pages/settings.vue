@@ -451,7 +451,7 @@ useHead(() => ({ title: t('app.pageTitle', { page: t('settings.title') }) }))
             :key="format"
             type="button"
             role="radio"
-            class="flex min-h-12 flex-col items-start rounded-[6px] px-4 py-3 text-left transition disabled:opacity-60"
+            class="flex min-h-12 flex-col items-start rounded-[6px] px-4 py-2 text-left transition disabled:opacity-60"
             :class="format === audioFormat ? 'bg-text text-ground' : 'bg-surface-mid text-text hover:bg-card'"
             :aria-checked="format === audioFormat"
             :disabled="saving"
