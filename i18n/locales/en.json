@@ -83,11 +83,22 @@
   "separationModels": {
     "downloaded": "Downloaded",
     "notDownloaded": "Not downloaded · {size}",
-    "descriptions": {
-      "Inst_Main": "Fastest. Clean enough for most songs; stops at 17.6 kHz.",
-      "Inst_HQ_3": "About 1.5× slower. Cleaner instrumentals across the full range.",
-      "Inst_HQ_4": "About 1.2× slower. The newest instrumental model, full range.",
-      "Kim_Vocal_2": "About 1.5× slower. Listens for the voice, so less of it is left behind; stops at 17.6 kHz."
+    "intro": "Start with the recommended one; try another if you can still hear the singer.",
+    "recommended": "Recommended",
+    "speed": "Speed",
+    "vocalRemoval": "Vocal removal",
+    "scale": "{label}: {value} of 3",
+    "labels": {
+      "Inst_Main": "Fast",
+      "Inst_HQ_3": "High quality",
+      "Inst_HQ_4": "Newest",
+      "Kim_Vocal_2": "Fewest vocals left"
+    },
+    "pickIf": {
+      "Inst_Main": "Pick this if you want good results quickly; it works for most songs.",
+      "Inst_HQ_3": "Pick this if you want the cleanest backing and don't mind waiting.",
+      "Inst_HQ_4": "Pick this if the recommended one sounds a little dull or muffled.",
+      "Kim_Vocal_2": "Pick this if you can still hear the singer with the other models."
     }
   },
   "settings": {
@@ -229,6 +240,8 @@
     "separatingOnJobs": "Separating {title}: show on the Jobs page",
     "addToQueue": "Add {title} to the Queue",
     "addToQueueShort": "Add to queue",
+    "edit": "Edit {title}",
+    "editShort": "Edit",
     "delete": "Delete {title}"
   },
   "trackEdit": {
@@ -497,6 +510,8 @@
     "recording": "Recording",
     "level": "Microphone level",
     "stop": "Stop recording",
+    "cancel": "Cancel Take",
+    "cancelHint": "Stop without saving this Take",
     "preparing": "Preparing the Take…",
     "saving": "Saving the Take…",
     "saved": "Take saved",

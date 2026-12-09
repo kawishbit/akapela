@@ -279,20 +279,17 @@ function setStemLevels(levels: StemLevels) {
     >
       <p class="text-sm text-text-muted">
         {{ t('stemsPanel.againHint') }}
+        {{ t('separationModels.intro') }}
       </p>
       <button
         v-for="model in otherModels"
         :key="model.name"
         type="button"
-        class="flex min-h-12 flex-col items-start rounded-[6px] bg-surface-mid px-4 py-2 text-left text-text transition hover:bg-card disabled:opacity-60"
+        class="flex min-h-12 flex-col items-start rounded-[6px] bg-surface-mid px-4 py-3 text-left text-text transition hover:bg-card disabled:opacity-60"
         :disabled="busy"
         @click="separateAgainWith(model.name)"
       >
-        <span class="flex w-full items-baseline justify-between gap-3">
-          <span class="text-sm font-bold">{{ model.name }}</span>
-          <span class="shrink-0 text-xs text-text-muted">{{ separationModelAvailability(model, t, locale) }}</span>
-        </span>
-        <span class="text-sm text-text-muted">{{ separationModelDescription(model.name, t) }}</span>
+        <SeparationModelOption :model="model" />
       </button>
     </div>
 

@@ -212,6 +212,26 @@ export function useTakeRecorder(trackId: Ref<string>) {
     state.value.phase = 'idle'
   }
 
+  /**
+   * Stops capture and throws away what was recorded, without uploading it,
+   * then puts the Backing Track back where the Take started, so pressing
+   * Record again retries the same part of the song.
+   */
+  function cancelRecording(): void {
+    if (state.value.phase !== 'recording' || !recorder) return
+    player.pause()
+    const cancelled = recorder
+    recorder = undefined
+    // Stopping is still what releases the capture worklet; its audio is discarded.
+    void cancelled.stop()
+    disconnectMonitor()
+    state.value.levelRms = 0
+    state.value.levelPeak = 0
+    state.value.error = null
+    state.value.phase = 'idle'
+    player.seek(startPositionMs)
+  }
+
   /** Stops capture, encodes what was recorded to WAV, and uploads it. */
   async function stopRecording(): Promise<void> {
     if (state.value.phase !== 'recording' || !recorder) return
@@ -290,6 +310,7 @@ export function useTakeRecorder(trackId: Ref<string>) {
     setProcessing,
     startRecording,
     cancelCountdown,
+    cancelRecording,
     stopRecording,
     retryUpload,
     dismiss,

@@ -83,11 +83,22 @@
   "separationModels": {
     "downloaded": "Sudah diunduh",
     "notDownloaded": "Belum diunduh · {size}",
-    "descriptions": {
-      "Inst_Main": "Paling cepat. Cukup bersih untuk kebanyakan lagu; berhenti di 17,6 kHz.",
-      "Inst_HQ_3": "Sekitar 1,5× lebih lambat. Instrumental lebih bersih di seluruh rentang.",
-      "Inst_HQ_4": "Sekitar 1,2× lebih lambat. Model instrumental terbaru, rentang penuh.",
-      "Kim_Vocal_2": "Sekitar 1,5× lebih lambat. Mendengarkan suara vokal, jadi lebih sedikit yang tertinggal; berhenti di 17,6 kHz."
+    "intro": "Mulai dengan yang direkomendasikan; coba yang lain jika suara penyanyinya masih terdengar.",
+    "recommended": "Direkomendasikan",
+    "speed": "Kecepatan",
+    "vocalRemoval": "Penghapusan vokal",
+    "scale": "{label}: {value} dari 3",
+    "labels": {
+      "Inst_Main": "Cepat",
+      "Inst_HQ_3": "Kualitas tinggi",
+      "Inst_HQ_4": "Terbaru",
+      "Kim_Vocal_2": "Sisa vokal paling sedikit"
+    },
+    "pickIf": {
+      "Inst_Main": "Pilih ini jika ingin hasil bagus dengan cepat; cocok untuk kebanyakan lagu.",
+      "Inst_HQ_3": "Pilih ini jika ingin iringan paling bersih dan tidak keberatan menunggu.",
+      "Inst_HQ_4": "Pilih ini jika yang direkomendasikan terdengar agak redup atau teredam.",
+      "Kim_Vocal_2": "Pilih ini jika suara penyanyinya masih terdengar dengan model lain."
     }
   },
   "settings": {
@@ -229,6 +240,8 @@
     "separatingOnJobs": "Memisahkan {title}: tampilkan di halaman Tugas",
     "addToQueue": "Tambahkan {title} ke Antrean",
     "addToQueueShort": "Tambah ke antrean",
+    "edit": "Ubah {title}",
+    "editShort": "Ubah",
     "delete": "Hapus {title}"
   },
   "trackEdit": {
@@ -497,6 +510,8 @@
     "recording": "Merekam",
     "level": "Level mikrofon",
     "stop": "Hentikan rekaman",
+    "cancel": "Batalkan Take",
+    "cancelHint": "Hentikan tanpa menyimpan Take ini",
     "preparing": "Menyiapkan Take…",
     "saving": "Menyimpan Take…",
     "saved": "Take tersimpan",

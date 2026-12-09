@@ -7,7 +7,7 @@ import { THEME_PREFERENCES, type ThemePreference } from '~/utils/theme'
 import { LANGUAGES, LANGUAGE_NAMES } from '~/utils/language'
 import type { ErrorText } from '~/utils/errors'
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
 
 const {
   lyricsProviders,
@@ -403,6 +403,9 @@ useHead(() => ({ title: t('app.pageTitle', { page: t('settings.title') }) }))
         <p class="mt-1 text-sm text-text-muted">
           {{ t('settings.separation.modelBody') }}
         </p>
+        <p class="mt-1 text-sm text-text-muted">
+          {{ t('separationModels.intro') }}
+        </p>
         <div
           class="mt-3 flex flex-col gap-1"
           role="radiogroup"
@@ -413,23 +416,16 @@ useHead(() => ({ title: t('app.pageTitle', { page: t('settings.title') }) }))
             :key="model.name"
             type="button"
             role="radio"
-            class="flex min-h-12 flex-col items-start rounded-[6px] px-4 py-2 text-left transition disabled:opacity-60"
+            class="flex min-h-12 flex-col items-start rounded-[6px] px-4 py-3 text-left transition disabled:opacity-60"
             :class="model.name === separationModel ? 'bg-text text-ground' : 'bg-surface-mid text-text hover:bg-card'"
             :aria-checked="model.name === separationModel"
             :disabled="saving"
             @click="model.name !== separationModel && setSeparationModel(model.name)"
           >
-            <span class="flex w-full items-baseline justify-between gap-3">
-              <span class="text-sm font-bold">{{ model.name }}</span>
-              <span
-                class="shrink-0 text-xs"
-                :class="model.name === separationModel ? 'text-ground/80' : 'text-text-muted'"
-              >{{ separationModelAvailability(model, t, locale) }}</span>
-            </span>
-            <span
-              class="text-sm"
-              :class="model.name === separationModel ? 'text-ground/80' : 'text-text-muted'"
-            >{{ separationModelDescription(model.name, t) }}</span>
+            <SeparationModelOption
+              :model="model"
+              :selected="model.name === separationModel"
+            />
           </button>
         </div>
 
@@ -455,7 +451,7 @@ useHead(() => ({ title: t('app.pageTitle', { page: t('settings.title') }) }))
             :key="format"
             type="button"
             role="radio"
-            class="flex min-h-12 flex-col items-start rounded-[6px] px-4 py-2 text-left transition disabled:opacity-60"
+            class="flex min-h-12 flex-col items-start rounded-[6px] px-4 py-3 text-left transition disabled:opacity-60"
             :class="format === audioFormat ? 'bg-text text-ground' : 'bg-surface-mid text-text hover:bg-card'"
             :aria-checked="format === audioFormat"
             :disabled="saving"

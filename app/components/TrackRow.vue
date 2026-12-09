@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { AudioLines, ListPlus, RotateCcw, Trash2, XCircle } from 'lucide-vue-next'
+import { AudioLines, ListPlus, Pencil, RotateCcw, Trash2, XCircle } from 'lucide-vue-next'
 import type { TrackWithJob } from '~~/server/lib/tracks'
 
 /** A Track as one row of the Library's list view: `TrackCard`, laid out to scan rather than to browse. */
 const props = defineProps<{ track: TrackWithJob }>()
-const emit = defineEmits<{ delete: [], retry: [], retried: [] }>()
+const emit = defineEmits<{ edit: [], delete: [], retry: [], retried: [] }>()
 
 const { t } = useI18n()
 const { progress, importLabel, failure, needsLink } = useTrackStatus(() => props.track)
@@ -126,6 +126,15 @@ const { ask: askToQueue } = useAddToQueue()
     </span>
 
     <div class="relative flex shrink-0 items-center gap-1">
+      <button
+        type="button"
+        class="flex size-10 items-center justify-center rounded-full text-text-muted transition hover:bg-card hover:text-text"
+        :aria-label="t('trackCard.edit', { title: track.title })"
+        :title="t('trackCard.editShort')"
+        @click="emit('edit')"
+      >
+        <Pencil class="size-4" />
+      </button>
       <button
         v-if="track.importState === 'ready'"
         type="button"

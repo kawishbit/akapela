@@ -127,7 +127,7 @@ const meterFraction = computed(() => Math.min(1, Math.max(state.value.levelPeak,
         </button>
       </div>
 
-      <!-- Recording: a live level meter and the Stop button. -->
+      <!-- Recording: a live level meter, the Stop button, and a way to throw the Take away. -->
       <div
         v-else-if="state.phase === 'recording'"
         class="flex w-full flex-col items-center gap-3"
@@ -163,6 +163,16 @@ const meterFraction = computed(() => Math.min(1, Math.max(state.value.levelPeak,
             class="size-6"
             fill="currentColor"
           />
+        </button>
+        <!-- Throws the Take away on the spot, rather than saving it only to
+             discard it on Review. Small and below Stop, so it is not hit instead. -->
+        <button
+          type="button"
+          class="inline-flex h-10 items-center rounded-pill px-5 text-xs font-bold text-text-muted transition hover:text-text"
+          :title="t('record.cancelHint')"
+          @click="recorder.cancelRecording()"
+        >
+          {{ t('record.cancel') }}
         </button>
       </div>
 

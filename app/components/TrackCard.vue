@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { AudioLines, ListPlus, Loader2, RotateCcw, Trash2, XCircle } from 'lucide-vue-next'
+import { AudioLines, ListPlus, Loader2, Pencil, RotateCcw, Trash2, XCircle } from 'lucide-vue-next'
 import type { TrackWithJob } from '~~/server/lib/tracks'
 
 const props = defineProps<{ track: TrackWithJob }>()
-const emit = defineEmits<{ delete: [], retry: [], retried: [] }>()
+const emit = defineEmits<{ edit: [], delete: [], retry: [], retried: [] }>()
 
 const { t } = useI18n()
 const { progress, importLabel, failure, needsLink } = useTrackStatus(() => props.track)
@@ -123,24 +123,38 @@ const { ask: askToQueue } = useAddToQueue()
       </div>
     </div>
 
-    <button
-      v-if="track.importState === 'ready'"
-      type="button"
-      class="absolute right-16 top-4 flex size-10 items-center justify-center rounded-full bg-black/60 text-white shadow-[var(--shadow-medium)] transition hover:bg-black/80 focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
-      :aria-label="t('trackCard.addToQueue', { title: track.title })"
-      :title="t('trackCard.addToQueueShort')"
-      @click="askToQueue(track)"
-    >
-      <ListPlus class="size-4" />
-    </button>
+    <!-- One row of actions over the cover, so the buttons close up when a
+         Track cannot be queued yet rather than leaving a gap. -->
+    <div class="pointer-events-none absolute right-4 top-4 flex gap-2">
+      <button
+        type="button"
+        class="pointer-events-auto flex size-10 items-center justify-center rounded-full bg-black/60 text-white shadow-[var(--shadow-medium)] transition hover:bg-black/80 focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+        :aria-label="t('trackCard.edit', { title: track.title })"
+        :title="t('trackCard.editShort')"
+        @click="emit('edit')"
+      >
+        <Pencil class="size-4" />
+      </button>
 
-    <button
-      type="button"
-      class="absolute right-4 top-4 flex size-10 items-center justify-center rounded-full bg-black/60 text-text-muted shadow-[var(--shadow-medium)] transition hover:text-negative focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
-      :aria-label="t('trackCard.delete', { title: track.title })"
-      @click="emit('delete')"
-    >
-      <Trash2 class="size-4" />
-    </button>
+      <button
+        v-if="track.importState === 'ready'"
+        type="button"
+        class="pointer-events-auto flex size-10 items-center justify-center rounded-full bg-black/60 text-white shadow-[var(--shadow-medium)] transition hover:bg-black/80 focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+        :aria-label="t('trackCard.addToQueue', { title: track.title })"
+        :title="t('trackCard.addToQueueShort')"
+        @click="askToQueue(track)"
+      >
+        <ListPlus class="size-4" />
+      </button>
+
+      <button
+        type="button"
+        class="pointer-events-auto flex size-10 items-center justify-center rounded-full bg-black/60 text-text-muted shadow-[var(--shadow-medium)] transition hover:text-negative focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+        :aria-label="t('trackCard.delete', { title: track.title })"
+        @click="emit('delete')"
+      >
+        <Trash2 class="size-4" />
+      </button>
+    </div>
   </article>
 </template>
