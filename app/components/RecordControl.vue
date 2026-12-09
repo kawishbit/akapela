@@ -29,7 +29,7 @@ const meterFraction = computed(() => Math.min(1, Math.max(state.value.levelPeak,
     >
       <button
         type="button"
-        class="inline-flex h-12 items-center gap-2 rounded-pill bg-surface-mid px-6 text-sm font-bold uppercase tracking-[1.4px] text-text transition hover:bg-card disabled:opacity-60"
+        class="inline-flex h-12 items-center gap-2 rounded-pill bg-surface-mid px-6 text-sm font-bold text-text transition hover:bg-card disabled:opacity-60"
         :disabled="state.permission === 'requesting'"
         @click="recorder.enableMicrophone()"
       >
@@ -79,7 +79,7 @@ const meterFraction = computed(() => Math.min(1, Math.max(state.value.levelPeak,
 
           <button
             type="button"
-            class="inline-flex h-10 items-center gap-1.5 rounded-pill px-4 text-xs font-bold uppercase tracking-[1.4px] transition"
+            class="inline-flex h-10 items-center gap-1.5 rounded-pill px-4 text-xs font-bold transition"
             :class="state.processingEnabled ? 'bg-accent text-accent-ink hover:brightness-110' : 'bg-surface-mid text-text-muted hover:text-text'"
             :aria-pressed="state.processingEnabled"
             @click="recorder.setProcessing(!state.processingEnabled)"
@@ -90,7 +90,7 @@ const meterFraction = computed(() => Math.min(1, Math.max(state.value.levelPeak,
 
           <button
             type="button"
-            class="inline-flex h-10 items-center gap-1.5 rounded-pill px-4 text-xs font-bold uppercase tracking-[1.4px] transition"
+            class="inline-flex h-10 items-center gap-1.5 rounded-pill px-4 text-xs font-bold transition"
             :class="state.monitoring ? 'bg-accent text-accent-ink hover:brightness-110' : 'bg-surface-mid text-text-muted hover:text-text'"
             :aria-pressed="state.monitoring"
             @click="state.monitoring = !state.monitoring"
@@ -102,7 +102,7 @@ const meterFraction = computed(() => Math.min(1, Math.max(state.value.levelPeak,
 
         <button
           type="button"
-          class="flex size-16 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink shadow-[var(--shadow-medium)] transition hover:brightness-110"
+          class="flex size-16 shrink-0 items-center justify-center rounded-full bg-accent shadow-glow text-accent-ink transition hover:brightness-110"
           :aria-label="t('record.record')"
           @click="recorder.startRecording()"
         >
@@ -120,7 +120,7 @@ const meterFraction = computed(() => Math.min(1, Math.max(state.value.levelPeak,
         </p>
         <button
           type="button"
-          class="inline-flex h-10 items-center rounded-pill px-5 text-xs font-bold uppercase tracking-[1.4px] text-text-muted transition hover:text-text"
+          class="inline-flex h-10 items-center rounded-pill px-5 text-xs font-bold text-text-muted transition hover:text-text"
           @click="recorder.cancelCountdown()"
         >
           {{ t('common.cancel') }}
@@ -132,7 +132,7 @@ const meterFraction = computed(() => Math.min(1, Math.max(state.value.levelPeak,
         v-else-if="state.phase === 'recording'"
         class="flex w-full flex-col items-center gap-3"
       >
-        <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-[1.4px] text-accent">
+        <div class="flex items-center gap-2 text-xs font-bold text-accent-text">
           <span
             class="size-2 animate-pulse rounded-full bg-accent"
             aria-hidden="true"
@@ -148,14 +148,14 @@ const meterFraction = computed(() => Math.min(1, Math.max(state.value.levelPeak,
           aria-valuemax="100"
         >
           <div
-            class="h-full rounded-pill bg-accent transition-[width] duration-75"
+            class="h-full rounded-pill bg-neon transition-[width] duration-75"
             :class="{ 'bg-negative': meterFraction > 0.95 }"
             :style="{ width: `${Math.round(meterFraction * 100)}%` }"
           />
         </div>
         <button
           type="button"
-          class="flex size-16 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink shadow-[var(--shadow-medium)] transition hover:brightness-110"
+          class="flex size-16 shrink-0 items-center justify-center rounded-full bg-accent shadow-glow text-accent-ink transition hover:brightness-110"
           :aria-label="t('record.stop')"
           @click="recorder.stopRecording()"
         >
@@ -184,7 +184,7 @@ const meterFraction = computed(() => Math.min(1, Math.max(state.value.levelPeak,
           aria-valuemax="100"
         >
           <div
-            class="h-full rounded-pill bg-accent transition-[width] duration-300"
+            class="h-full rounded-pill bg-neon transition-[width] duration-300"
             :style="{ width: `${state.uploadProgress}%` }"
           />
         </div>
@@ -195,7 +195,7 @@ const meterFraction = computed(() => Math.min(1, Math.max(state.value.levelPeak,
         v-else-if="state.phase === 'done'"
         class="flex items-center gap-3 rounded-pill bg-surface-mid py-2 pl-4 pr-2"
       >
-        <CheckCircle2 class="size-4 shrink-0 text-accent" />
+        <CheckCircle2 class="size-4 shrink-0 text-accent-text" />
         <p class="text-sm font-bold text-text">
           {{ t('record.saved') }}
         </p>
@@ -221,7 +221,7 @@ const meterFraction = computed(() => Math.min(1, Math.max(state.value.levelPeak,
         <div class="flex items-center gap-2">
           <button
             type="button"
-            class="inline-flex h-10 items-center gap-1.5 rounded-pill bg-surface-mid px-5 text-xs font-bold uppercase tracking-[1.4px] text-text transition hover:bg-card"
+            class="inline-flex h-10 items-center gap-1.5 rounded-pill bg-surface-mid px-5 text-xs font-bold text-text transition hover:bg-card"
             @click="recorder.retryUpload()"
           >
             <RotateCcw class="size-3.5" />
@@ -229,7 +229,7 @@ const meterFraction = computed(() => Math.min(1, Math.max(state.value.levelPeak,
           </button>
           <button
             type="button"
-            class="inline-flex h-10 items-center rounded-pill px-4 text-xs font-bold uppercase tracking-[1.4px] text-text-muted transition hover:text-text"
+            class="inline-flex h-10 items-center rounded-pill px-4 text-xs font-bold text-text-muted transition hover:text-text"
             @click="recorder.dismiss()"
           >
             {{ t('record.discard') }}

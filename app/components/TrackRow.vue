@@ -73,7 +73,7 @@ const { ask: askToQueue } = useAddToQueue()
           aria-valuemax="100"
         >
           <span
-            class="block h-full rounded-pill bg-accent transition-[width] duration-500"
+            class="block h-full rounded-pill bg-neon transition-[width] duration-500"
             :style="{ width: `${progress}%` }"
           />
         </span>
@@ -99,7 +99,7 @@ const { ask: askToQueue } = useAddToQueue()
         <button
           v-else
           type="button"
-          class="relative inline-flex items-center justify-center gap-2 self-start rounded-pill bg-surface-mid px-4 py-2 text-sm font-bold uppercase tracking-[1.4px] text-text transition hover:bg-card group-hover:bg-card"
+          class="relative inline-flex items-center justify-center gap-2 self-start rounded-pill bg-surface-mid px-4 py-2 text-sm font-bold text-text transition hover:bg-card group-hover:bg-card"
           @click="emit('retry')"
         >
           <RotateCcw class="size-3.5" />
@@ -114,7 +114,7 @@ const { ask: askToQueue } = useAddToQueue()
       class="relative hidden shrink-0 items-center gap-1.5 rounded-pill bg-surface-mid px-3 py-1.5 text-xs font-bold text-text outline-none hover:bg-card focus-visible:ring-2 focus-visible:ring-text sm:inline-flex"
       :aria-label="t('trackCard.separatingOnJobs', { title: track.title })"
     >
-      <AudioLines class="size-3.5 text-accent" />
+      <AudioLines class="size-3.5 text-accent-text" />
       {{ t('trackCard.separating') }}
     </NuxtLink>
 

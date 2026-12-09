@@ -56,8 +56,9 @@ function onInput(key: keyof StemLevels, event: Event) {
       </div>
       <input
         :id="`${id}-${slider.key}`"
+        v-range-fill
         type="range"
-        class="h-12 w-full cursor-pointer accent-accent disabled:cursor-not-allowed disabled:opacity-60"
+        class="h-12 w-full cursor-pointer range-neon disabled:cursor-not-allowed disabled:opacity-60"
         :min="STEM_LEVEL_MIN * PERCENT_MAX"
         :max="STEM_LEVEL_MAX * PERCENT_MAX"
         step="1"

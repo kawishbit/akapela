@@ -27,7 +27,7 @@ watch(() => route.fullPath, () => scroller.value?.scrollTo({ top: 0 }))
 // choice made on the Settings page.
 useHead(() => ({
   htmlAttrs: { 'lang': language.value, 'data-theme': theme.value },
-  meta: [{ name: 'theme-color', content: theme.value === 'light' ? '#ffffff' : '#121212' }],
+  meta: [{ name: 'theme-color', content: theme.value === 'light' ? '#f8f6fc' : '#0e0a16' }],
 }))
 </script>
 

@@ -120,7 +120,7 @@ function onLowpassInput(event: Event) {
       </h2>
       <button
         type="button"
-        class="inline-flex h-11 items-center gap-2 rounded-pill border border-border-light px-4 text-xs font-bold uppercase tracking-[1.4px] text-text transition hover:border-text disabled:border-border disabled:text-text-muted"
+        class="inline-flex h-11 items-center gap-2 rounded-pill border border-border-light px-4 text-xs font-bold text-text transition hover:border-text disabled:border-border disabled:text-text-muted"
         :disabled="isDefault"
         @click="emit('reset')"
       >
@@ -142,7 +142,7 @@ function onLowpassInput(event: Event) {
         >
           <button
             type="button"
-            class="inline-flex h-10 items-center rounded-pill bg-surface-mid pl-4 pr-4 text-xs font-bold uppercase tracking-[1.4px] text-text transition hover:bg-card"
+            class="inline-flex h-10 items-center rounded-pill bg-surface-mid pl-4 pr-4 text-xs font-bold text-text transition hover:bg-card"
             :class="{ 'pr-8': !preset.builtIn }"
             @click="applyPreset(preset.id)"
           >
@@ -175,7 +175,7 @@ function onLowpassInput(event: Event) {
           >
           <button
             type="submit"
-            class="flex h-10 items-center rounded-pill bg-accent px-3 text-xs font-bold uppercase tracking-[1.4px] text-accent-ink transition hover:brightness-110 disabled:opacity-60"
+            class="flex h-10 items-center rounded-pill bg-accent shadow-glow px-3 text-xs font-bold text-accent-ink transition hover:brightness-110 disabled:opacity-60"
             :disabled="presets.saving.value || saveName.trim().length === 0"
           >
             <Loader2
@@ -196,7 +196,7 @@ function onLowpassInput(event: Event) {
         <button
           v-else
           type="button"
-          class="inline-flex h-10 items-center gap-1.5 rounded-pill border border-dashed border-border-light px-4 text-xs font-bold uppercase tracking-[1.4px] text-text-muted transition hover:border-text hover:text-text"
+          class="inline-flex h-10 items-center gap-1.5 rounded-pill border border-dashed border-border-light px-4 text-xs font-bold text-text-muted transition hover:border-text hover:text-text"
           @click="startSaveAs"
         >
           <Plus class="size-3.5" />
@@ -232,8 +232,9 @@ function onLowpassInput(event: Event) {
           </button>
           <input
             id="adjust-pitch"
+            v-range-fill
             type="range"
-            class="h-12 min-w-0 flex-1 cursor-pointer accent-accent disabled:cursor-default disabled:opacity-50"
+            class="h-12 min-w-0 flex-1 cursor-pointer range-neon disabled:cursor-default disabled:opacity-50"
             :min="PITCH_SEMITONES_MIN"
             :max="PITCH_SEMITONES_MAX"
             step="1"
@@ -284,8 +285,9 @@ function onLowpassInput(event: Event) {
           </button>
           <input
             id="adjust-tempo"
+            v-range-fill
             type="range"
-            class="h-12 min-w-0 flex-1 cursor-pointer accent-accent"
+            class="h-12 min-w-0 flex-1 cursor-pointer range-neon"
             :min="TEMPO_PERCENT_MIN"
             :max="TEMPO_PERCENT_MAX"
             step="1"
@@ -308,7 +310,7 @@ function onLowpassInput(event: Event) {
 
       <button
         type="button"
-        class="inline-flex h-12 items-center justify-center gap-2 self-start rounded-pill px-5 text-xs font-bold uppercase tracking-[1.4px] transition"
+        class="inline-flex h-12 items-center justify-center gap-2 self-start rounded-pill px-5 text-xs font-bold transition"
         :class="adjustments.linked ? 'bg-accent text-accent-ink hover:brightness-110' : 'bg-surface-mid text-text hover:bg-card'"
         :aria-pressed="adjustments.linked"
         @click="emit('change', { linked: !adjustments.linked })"
@@ -344,8 +346,9 @@ function onLowpassInput(event: Event) {
             </div>
             <input
               id="adjust-reverb"
+              v-range-fill
               type="range"
-              class="h-12 w-full cursor-pointer accent-accent"
+              class="h-12 w-full cursor-pointer range-neon"
               :min="REVERB_AMOUNT_MIN"
               :max="REVERB_AMOUNT_MAX"
               step="1"
@@ -369,8 +372,9 @@ function onLowpassInput(event: Event) {
             </div>
             <input
               id="adjust-lowpass"
+              v-range-fill
               type="range"
-              class="h-12 w-full cursor-pointer accent-accent"
+              class="h-12 w-full cursor-pointer range-neon"
               min="0"
               :max="LOWPASS_SLIDER_MAX"
               step="1"

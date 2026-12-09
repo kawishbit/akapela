@@ -213,13 +213,13 @@ async function onRetry(track: TrackWithJob) {
       class="pointer-events-none fixed inset-3 z-40 flex items-center justify-center rounded-[12px] border-2 border-dashed border-accent bg-ground/80"
       aria-hidden="true"
     >
-      <p class="text-sm font-bold uppercase tracking-[1.4px] text-text">
+      <p class="text-sm font-bold text-text">
         {{ t('library.dropToImport') }}
       </p>
     </div>
 
     <header class="mb-6 flex flex-wrap items-center justify-between gap-4">
-      <h1 class="text-2xl font-bold tracking-tight">
+      <h1 class="text-3xl font-extrabold tracking-tight">
         {{ t('library.title') }}
       </h1>
       <div class="flex flex-wrap items-center gap-2">
@@ -235,7 +235,7 @@ async function onRetry(track: TrackWithJob) {
         </NuxtLink>
         <button
           type="button"
-          class="inline-flex items-center gap-2 rounded-pill border border-border-light px-5 py-3 text-sm font-bold uppercase tracking-[1.4px] text-text transition hover:border-text"
+          class="inline-flex items-center gap-2 rounded-pill border border-border-light px-5 py-3 text-sm font-bold text-text transition hover:border-text"
           @click="openUrlForm"
         >
           <Link class="size-4" />
@@ -243,7 +243,7 @@ async function onRetry(track: TrackWithJob) {
         </button>
         <button
           type="button"
-          class="inline-flex items-center gap-2 rounded-pill bg-accent px-5 py-3 text-sm font-bold uppercase tracking-[1.4px] text-accent-ink transition hover:brightness-110 disabled:opacity-60"
+          class="inline-flex items-center gap-2 rounded-pill bg-accent shadow-glow px-5 py-3 text-sm font-bold text-accent-ink transition hover:brightness-110 disabled:opacity-60"
           :disabled="uploading"
           @click="pickFiles"
         >
@@ -300,7 +300,7 @@ async function onRetry(track: TrackWithJob) {
         <div class="flex gap-2">
           <button
             type="submit"
-            class="inline-flex flex-1 items-center justify-center gap-2 rounded-pill bg-accent px-5 py-3 text-sm font-bold uppercase tracking-[1.4px] text-accent-ink transition hover:brightness-110 disabled:opacity-60 sm:flex-none"
+            class="inline-flex flex-1 items-center justify-center gap-2 rounded-pill bg-accent shadow-glow px-5 py-3 text-sm font-bold text-accent-ink transition hover:brightness-110 disabled:opacity-60 sm:flex-none"
             :disabled="importingUrl || !url"
           >
             <Loader2
@@ -520,7 +520,7 @@ async function onRetry(track: TrackWithJob) {
         <div class="mt-6 flex flex-wrap justify-center gap-2">
           <button
             type="button"
-            class="inline-flex items-center gap-2 rounded-pill border border-border-light px-6 py-3 text-sm font-bold uppercase tracking-[1.4px] text-text transition hover:border-text"
+            class="inline-flex items-center gap-2 rounded-pill border border-border-light px-6 py-3 text-sm font-bold text-text transition hover:border-text"
             @click="openUrlForm"
           >
             <Link class="size-4" />
@@ -528,7 +528,7 @@ async function onRetry(track: TrackWithJob) {
           </button>
           <button
             type="button"
-            class="inline-flex items-center gap-2 rounded-pill bg-accent px-6 py-3 text-sm font-bold uppercase tracking-[1.4px] text-accent-ink transition hover:brightness-110"
+            class="inline-flex items-center gap-2 rounded-pill bg-accent shadow-glow px-6 py-3 text-sm font-bold text-accent-ink transition hover:brightness-110"
             @click="pickFiles"
           >
             <Plus class="size-4" />

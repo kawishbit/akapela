@@ -113,7 +113,7 @@ function matchKey(match: SongMatch, index: number) {
 
 <template>
   <section class="rounded-[8px] bg-surface p-4 sm:p-5">
-    <h2 class="text-xs font-bold uppercase tracking-[1.4px] text-text-muted">
+    <h2 class="text-lg font-extrabold tracking-tight text-text">
       {{ t('songPanel.heading') }}
     </h2>
 
@@ -134,7 +134,7 @@ function matchKey(match: SongMatch, index: number) {
       <div class="flex shrink-0 items-center gap-2">
         <button
           type="button"
-          class="inline-flex h-11 items-center rounded-pill bg-surface-mid px-5 text-sm font-bold uppercase tracking-[1.4px] text-text transition hover:bg-card"
+          class="inline-flex h-11 items-center rounded-pill bg-surface-mid px-5 text-sm font-bold text-text transition hover:bg-card"
           @click="openChooser"
         >
           {{ t('songPanel.change') }}
@@ -170,7 +170,7 @@ function matchKey(match: SongMatch, index: number) {
         >
         <button
           type="submit"
-          class="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-pill bg-surface-mid px-5 text-sm font-bold uppercase tracking-[1.4px] text-text transition hover:bg-card disabled:opacity-60"
+          class="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-pill bg-surface-mid px-5 text-sm font-bold text-text transition hover:bg-card disabled:opacity-60"
           :disabled="searching || !title.trim()"
         >
           <Loader2
@@ -206,7 +206,7 @@ function matchKey(match: SongMatch, index: number) {
           >
             <Loader2
               v-if="confirmingKey === matchKey(match, index)"
-              class="size-4 shrink-0 animate-spin text-accent"
+              class="size-4 shrink-0 animate-spin text-accent-text"
             />
             <Check
               v-else
@@ -241,7 +241,7 @@ function matchKey(match: SongMatch, index: number) {
       <div class="mt-3 flex flex-wrap items-center gap-2">
         <button
           type="button"
-          class="inline-flex h-11 items-center gap-2 rounded-pill bg-surface-mid px-5 text-sm font-bold uppercase tracking-[1.4px] text-text transition hover:bg-card disabled:opacity-60"
+          class="inline-flex h-11 items-center gap-2 rounded-pill bg-surface-mid px-5 text-sm font-bold text-text transition hover:bg-card disabled:opacity-60"
           :disabled="!canConfirmTyped || confirmingKey !== null"
           @click="confirm({ artist: artist.trim(), title: title.trim() }, 'typed')"
         >
@@ -254,7 +254,7 @@ function matchKey(match: SongMatch, index: number) {
         <button
           v-if="confirmedSong"
           type="button"
-          class="inline-flex h-11 items-center rounded-pill px-4 text-sm font-bold uppercase tracking-[1.4px] text-text-muted transition hover:text-text"
+          class="inline-flex h-11 items-center rounded-pill px-4 text-sm font-bold text-text-muted transition hover:text-text"
           @click="choosing = false"
         >
           {{ t('common.cancel') }}
@@ -268,7 +268,7 @@ function matchKey(match: SongMatch, index: number) {
       <NuxtLink
         v-if="inLibrary"
         :to="`/tracks/${inLibrary.id}`"
-        class="mt-2 inline-flex h-11 items-center rounded-pill bg-surface-mid px-5 text-sm font-bold uppercase tracking-[1.4px] text-text transition hover:bg-card"
+        class="mt-2 inline-flex h-11 items-center rounded-pill bg-surface-mid px-5 text-sm font-bold text-text transition hover:bg-card"
       >
         {{ t('songPanel.openOther', { title: inLibrary.title }) }}
       </NuxtLink>

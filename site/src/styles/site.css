@@ -1,6 +1,6 @@
 /* Hallmark · genre: atmospheric · macrostructure: Split Studio · theme: custom (the app's own) · enrichment: product demo video, real capture · nav: N9 · footer: Ft2
  * H2 knobs: ratio=6/6, right side=demo video, divider=negative space · Ft2 knobs: order=wordmark/links/credit, separator=middot, density=spaced
- * palette: Dark #121212 ground · Light #ffffff ground · accent #1ed760 (fill, with #10150f ink) · Figtree display + body · one green bloom
+ * palette: Neon Night (DESIGN.md) · Dark #0e0a16 ground · Light #f8f6fc ground · accent #87ea5c, the logo's lime (fill, with #083400 ink) · Figtree display + body · a violet and a lime bloom
  * tone: direct, plain-spoken · audience: singers who want karaoke at home, then self-hosters
  */
 @import './tokens.css';
@@ -43,6 +43,7 @@ body {
   overflow-x: clip;
   background:
     radial-gradient(48rem 32rem at 12% -6rem, var(--color-bloom), transparent 70%) no-repeat,
+    radial-gradient(40rem 28rem at 92% 8rem, var(--color-bloom-2), transparent 70%) no-repeat,
     var(--color-ground);
   font-size: var(--text-md);
 }
@@ -130,6 +131,7 @@ pre {
   width: 2rem;
   height: 2rem;
   border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-glow);
 }
 
 .bar__controls {
@@ -227,6 +229,14 @@ pre {
   font-weight: 800;
   max-width: 12ch;
 }
+/* The one neon word in the headline, marked in the page with <em>. */
+.hero h1 em {
+  font-style: normal;
+  background-image: linear-gradient(90deg, var(--color-neon-from), var(--color-neon-to));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
 
 .lede {
   max-width: var(--measure);
@@ -317,6 +327,7 @@ pre {
   border-color: var(--color-accent-border);
   background: var(--color-accent);
   color: var(--color-accent-ink);
+  box-shadow: var(--shadow-glow);
 }
 .installer.is-primary .installer__link:hover {
   border-color: var(--color-accent-border);

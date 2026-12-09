@@ -31,29 +31,35 @@
     Meiryo, 'MS Gothic', sans-serif;
   --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, monospace;
 
-  --color-ground: #121212;
-  --color-surface: #181818;
-  --color-surface-mid: #1f1f1f;
-  --color-card: #252525;
-  --color-border: #4d4d4d;
-  --color-border-light: #7c7c7c;
-  --color-text: #ffffff;
-  --color-text-muted: #b3b3b3;
-  --color-text-soft: #cbcbcb;
-  --color-warning: #ffa42b;
+  --color-ground: #0e0a16;
+  --color-surface: #171121;
+  --color-surface-mid: #1c1528;
+  --color-card: #211932;
+  --color-border: #342847;
+  --color-border-light: #5d4d78;
+  --color-text: #f6f2ff;
+  --color-text-muted: #a99cc0;
+  --color-text-soft: #cdc4de;
+  --color-warning: #ffb84d;
 
-  /* Fixed across themes, as in the app: the green stays as bright in Light,
-     so the ink on it stays dark either way. */
-  --color-accent: #1ed760;
-  --color-accent-border: #1db954;
-  --color-accent-ink: #10150f;
+  /* Fixed across themes, as in the app: the logo's lime stays as bright in
+     Light, so the logo's forest-green ink on it stays dark either way. */
+  --color-accent: #87ea5c;
+  --color-accent-border: #6fd448;
+  --color-accent-ink: #083400;
 
-  /* Green used as a line or a ring rather than a fill. In Dark that is the
-     accent itself; in Light the accent is under 2:1 on white, so it darkens. */
-  --color-accent-line: #1ed760;
-  --color-bloom: rgba(30, 215, 96, 0.13);
+  /* Lime used as a line or a ring rather than a fill. In Dark that is a
+     brighter lime; in Light lime fails contrast on the pale ground, so it
+     darkens. This is the app's `accent-text`. */
+  --color-accent-line: #9cf074;
+  /* The neon gradient (violet to lime) and the two blooms behind the page. */
+  --color-neon-from: #c46bff;
+  --color-neon-to: #87ea5c;
+  --color-bloom: rgba(196, 107, 255, 0.18);
+  --color-bloom-2: rgba(135, 234, 92, 0.1);
 
-  --shadow-heavy: rgba(0, 0, 0, 0.5) 0px 8px 24px;
+  --shadow-heavy: rgba(0, 0, 0, 0.55) 0px 8px 24px;
+  --shadow-glow: 0 0 22px rgba(135, 234, 92, 0.45);
 
   --radius-sm: 0.5rem;
   --radius-md: 0.75rem;
@@ -87,33 +93,41 @@
 
 @media (prefers-color-scheme: light) {
   :root:not([data-theme='dark']) {
-    --color-ground: #ffffff;
-    --color-surface: #f5f5f3;
-    --color-surface-mid: #ececea;
-    --color-card: #dededa;
-    --color-border: #d6d6d3;
-    --color-border-light: #a3a39f;
-    --color-text: #17181a;
-    --color-text-muted: #5c5d5f;
-    --color-text-soft: #3f4042;
+    --color-ground: #f8f6fc;
+    --color-surface: #f1edf8;
+    --color-surface-mid: #e9e3f3;
+    --color-card: #e3dcef;
+    --color-border: #ddd5ea;
+    --color-border-light: #ab9fc2;
+    --color-text: #170f26;
+    --color-text-muted: #655a7c;
+    --color-text-soft: #3d3352;
     --color-warning: #8a5a00;
-    --color-accent-line: #0b7a35;
-    --color-bloom: rgba(30, 215, 96, 0.16);
-    --shadow-heavy: rgba(20, 20, 20, 0.16) 0px 8px 24px;
+    --color-accent-line: #2f6b12;
+    --color-neon-from: #7a2fd6;
+    --color-neon-to: #3c9a17;
+    --color-bloom: rgba(122, 47, 214, 0.12);
+    --color-bloom-2: rgba(135, 234, 92, 0.18);
+    --shadow-heavy: rgba(30, 10, 60, 0.16) 0px 8px 24px;
+    --shadow-glow: 0 0 16px rgba(60, 154, 23, 0.3);
   }
 }
 :root[data-theme='light'] {
-  --color-ground: #ffffff;
-  --color-surface: #f5f5f3;
-  --color-surface-mid: #ececea;
-  --color-card: #dededa;
-  --color-border: #d6d6d3;
-  --color-border-light: #a3a39f;
-  --color-text: #17181a;
-  --color-text-muted: #5c5d5f;
-  --color-text-soft: #3f4042;
+  --color-ground: #f8f6fc;
+  --color-surface: #f1edf8;
+  --color-surface-mid: #e9e3f3;
+  --color-card: #e3dcef;
+  --color-border: #ddd5ea;
+  --color-border-light: #ab9fc2;
+  --color-text: #170f26;
+  --color-text-muted: #655a7c;
+  --color-text-soft: #3d3352;
   --color-warning: #8a5a00;
-  --color-accent-line: #0b7a35;
-  --color-bloom: rgba(30, 215, 96, 0.16);
-  --shadow-heavy: rgba(20, 20, 20, 0.16) 0px 8px 24px;
+  --color-accent-line: #2f6b12;
+  --color-neon-from: #7a2fd6;
+  --color-neon-to: #3c9a17;
+  --color-bloom: rgba(122, 47, 214, 0.12);
+  --color-bloom-2: rgba(135, 234, 92, 0.18);
+  --shadow-heavy: rgba(30, 10, 60, 0.16) 0px 8px 24px;
+  --shadow-glow: 0 0 16px rgba(60, 154, 23, 0.3);
 }

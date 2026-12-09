@@ -35,7 +35,7 @@ describe('storing artwork fetched from the web', () => {
 })
 
 describe('the placeholder cover of a Track with no artwork', () => {
-  test('is the title initial on an achromatic tile', () => {
+  test('is the title initial on a dark tile', () => {
     const svg = placeholderCoverSvg('yesterday')
 
     expect(svg).toContain('>Y</text>')

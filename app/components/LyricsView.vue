@@ -159,8 +159,10 @@ onBeforeUnmount(() => {
           :type="lineStartMs(line) === null ? undefined : 'button'"
           class="w-full text-left text-2xl font-bold leading-tight transition-colors duration-300 sm:text-3xl lg:text-4xl"
           :class="[
-            index === currentIndex ? 'text-text' : 'text-text/30',
-            lineStartMs(line) === null ? '' : 'cursor-pointer hover:text-text/60',
+            index === currentIndex ? 'text-neon' : 'text-text/30',
+            lineStartMs(line) === null ? '' : 'cursor-pointer',
+            // A hover colour would paint over the current line's gradient.
+            lineStartMs(line) === null || index === currentIndex ? '' : 'hover:text-text/60',
             line.text ? '' : 'h-3',
           ]"
           :aria-current="index === currentIndex ? 'true' : undefined"

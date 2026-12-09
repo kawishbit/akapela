@@ -77,14 +77,14 @@ onBeforeUnmount(() => {
     <div class="flex gap-2">
       <button
         type="button"
-        class="rounded-pill px-4 py-2 text-sm font-bold uppercase tracking-[1.4px] text-text-muted transition hover:text-text"
+        class="rounded-pill px-4 py-2 text-sm font-bold text-text-muted transition hover:text-text"
         @click="notNow"
       >
         {{ t('upNext.notNow') }}
       </button>
       <button
         type="button"
-        class="inline-flex items-center gap-2 rounded-pill bg-accent px-5 py-2 text-sm font-bold uppercase tracking-[1.4px] text-accent-ink transition hover:brightness-110 disabled:opacity-60"
+        class="inline-flex items-center gap-2 rounded-pill bg-accent shadow-glow px-5 py-2 text-sm font-bold text-accent-ink transition hover:brightness-110 disabled:opacity-60"
         :disabled="busy"
         @click="onSing"
       >

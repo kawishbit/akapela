@@ -95,7 +95,7 @@ function finishEditing(save: boolean) {
     <div class="min-w-0 flex-1">
       <p
         v-if="first"
-        class="text-xs font-bold uppercase tracking-[1.4px] text-accent"
+        class="text-xs font-bold text-accent-text"
       >
         {{ t('queueRow.upNow') }}
       </p>
@@ -114,7 +114,7 @@ function finishEditing(save: boolean) {
         v-if="entry.track.separationState === 'separating'"
         class="flex items-center gap-1.5 text-xs font-bold text-text-muted"
       >
-        <Loader2 class="size-3 shrink-0 animate-spin text-accent" />
+        <Loader2 class="size-3 shrink-0 animate-spin text-accent-text" />
         {{ t('queueRow.separating', { progress: entry.track.separationProgress ?? 0 }) }}
       </p>
       <p

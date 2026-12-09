@@ -66,20 +66,21 @@ function startsWith(bytes: Uint8Array, prefix: number[]): boolean {
 }
 
 /**
- * Generated placeholder cover art for Tracks that have no artwork yet. Achromatic
- * by design (DESIGN.md §8): a charcoal tile whose shade is derived from the title,
- * with the title's first letter set large in silver.
+ * Generated placeholder cover art for Tracks that have no artwork yet. Nearly
+ * colourless by design (DESIGN.md §8): a purple-black tile, in the shades of the
+ * app's own grounds, whose shade is derived from the title,
+ * with the title's first letter set large in muted lavender.
  */
 export function placeholderCoverSvg(title: string): string {
   const initial = escapeXml((title.trim()[0] ?? '?').toUpperCase())
-  // Spread titles across a handful of charcoal shades so a grid of placeholders
+  // Spread titles across a handful of ground shades so a grid of placeholders
   // is not a single flat block.
-  const shades = ['#1f1f1f', '#252525', '#272727', '#2e2e2e', '#333333']
+  const shades = ['#1c1528', '#211932', '#261d39', '#2c2241', '#322749']
   const shade = shades[hash(title) % shades.length]
   return [
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">',
     `<rect width="512" height="512" fill="${shade}"/>`,
-    '<text x="256" y="256" fill="#b3b3b3" font-family="Figtree, Helvetica Neue, Helvetica, Arial, sans-serif"',
+    '<text x="256" y="256" fill="#a99cc0" font-family="Figtree, Helvetica Neue, Helvetica, Arial, sans-serif"',
     ` font-size="288" font-weight="700" text-anchor="middle" dominant-baseline="central">${initial}</text>`,
     '</svg>',
     '',

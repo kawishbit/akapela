@@ -21,102 +21,199 @@
 }
 
 /*
- * Design tokens from DESIGN.md. The values here are the Dark theme, which
- * stays the base with no `[data-theme]` attribute set at all — every existing
- * screenshot and habit keeps working. Light overrides live in the block
- * below; `--color-accent`, `--color-accent-border`, and `--color-accent-ink`
- * are absent from it on purpose (see that block for why).
+ * Design tokens from DESIGN.md (Neon Night). The values here are the Dark
+ * theme, which stays the base with no `[data-theme]` attribute set at all.
+ * Light overrides live in the block below; `--color-accent`,
+ * `--color-accent-border`, and `--color-accent-ink` are absent from it on
+ * purpose: the lime is the logo's own colour and stays the same fill in both
+ * themes. Where the accent is *text* or a thin icon, use `accent-text`, which
+ * does change, because lime on a light ground fails contrast.
  */
 @theme {
   --font-sans:
     'Figtree', 'Helvetica Neue', Helvetica, Arial, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN',
     Meiryo, 'MS Gothic', sans-serif;
 
-  --color-ground: #121212;
-  --color-surface: #181818;
-  --color-surface-mid: #1f1f1f;
-  --color-card: #252525;
-  --color-card-alt: #272727;
-  --color-border: #4d4d4d;
-  --color-border-light: #7c7c7c;
+  --color-ground: #0e0a16;
+  --color-surface: #171121;
+  --color-surface-mid: #1c1528;
+  --color-card: #211932;
+  --color-card-alt: #261d39;
+  --color-border: #342847;
+  --color-border-light: #5d4d78;
 
-  --color-text: #ffffff;
-  --color-text-muted: #b3b3b3;
-  --color-text-soft: #cbcbcb;
-  --color-text-bright: #fdfdfd;
+  --color-text: #f6f2ff;
+  --color-text-muted: #a99cc0;
+  --color-text-soft: #cdc4de;
+  --color-text-bright: #ffffff;
 
-  --color-accent: #1ed760;
-  --color-accent-border: #1db954;
-  /* The ink that sits on `bg-accent` (and any other fill that doesn't invert
-     between themes). Fixed rather than themed: the accent green stays just as
-     bright in Light as in Dark, so the text on top of it has to stay dark
-     either way — unlike `--color-ground`, which is the page background and
-     does flip. */
-  --color-accent-ink: #10150f;
-  --color-negative: #f3727f;
-  --color-warning: #ffa42b;
-  --color-announcement: #539df5;
+  /* The logo's lime (public/logo.svg), as a fill. */
+  --color-accent: #87ea5c;
+  --color-accent-border: #6fd448;
+  /* The ink that sits on `bg-accent`: the logo's own forest green. Fixed
+     rather than themed, because the lime fill does not change either. */
+  --color-accent-ink: #083400;
+  /* The accent as text or a thin icon on a ground. */
+  --color-accent-text: #9cf074;
+  /* Violet: the lime's partner in the neon gradient. */
+  --color-violet: #c46bff;
+  /* The two ends of the neon gradient (`bg-neon`, `text-neon`). */
+  --color-neon-from: #c46bff;
+  --color-neon-to: #87ea5c;
 
-  --shadow-heavy: rgba(0, 0, 0, 0.5) 0px 8px 24px;
-  --shadow-medium: rgba(0, 0, 0, 0.3) 0px 8px 8px;
+  --color-negative: #ff6b85;
+  --color-warning: #ffb84d;
+  --color-announcement: #8fb3ff;
+
+  --shadow-heavy: rgba(0, 0, 0, 0.55) 0px 8px 24px;
+  --shadow-medium: rgba(0, 0, 0, 0.35) 0px 8px 8px;
   /* Both colors here are theme tokens, not literals, so this already
      repaints correctly under the Light override below without being
      repeated there. */
   --shadow-inset-border: var(--color-ground) 0px 1px 0px, var(--color-border-light) 0px 0px 0px 1px inset;
+  /* The neon glow on primary actions; dimmer in Light. */
+  --shadow-glow: 0 0 22px rgba(135, 234, 92, 0.45);
 
   --radius-pill: 9999px;
 }
 
 /*
- * Light theme: every surface and text token inverted. An explicit choice
- * (`[data-theme="light"]`, written by `useTheme` when a singer picks it in
- * Settings) always wins; leaving the preference on "System" sets no
- * attribute at all, so the media query below is what carries it — and steps
- * aside the moment "Dark" is chosen explicitly instead.
+ * Light theme. An explicit choice (`[data-theme="light"]`, written by
+ * `useTheme` when a singer picks it in Settings) always wins; leaving the
+ * preference on "System" sets no attribute at all, so the media query below is
+ * what carries it — and steps aside the moment "Dark" is chosen explicitly.
+ * The two blocks must stay identical.
  */
 @media (prefers-color-scheme: light) {
   :root:not([data-theme='dark']) {
-    --color-ground: #ffffff;
-    --color-surface: #f5f5f3;
-    --color-surface-mid: #ececea;
-    --color-card: #dededa;
-    --color-card-alt: #d5d5d1;
-    --color-border: #d6d6d3;
-    --color-border-light: #a3a39f;
+    --color-ground: #f8f6fc;
+    --color-surface: #f1edf8;
+    --color-surface-mid: #e9e3f3;
+    --color-card: #e3dcef;
+    --color-card-alt: #dbd2ea;
+    --color-border: #ddd5ea;
+    --color-border-light: #ab9fc2;
 
-    --color-text: #17181a;
-    --color-text-muted: #5c5d5f;
-    --color-text-soft: #3f4042;
+    --color-text: #170f26;
+    --color-text-muted: #655a7c;
+    --color-text-soft: #3d3352;
     --color-text-bright: #000000;
 
-    --color-negative: #c22a3a;
-    --color-warning: #8a5a00;
-    --color-announcement: #1f5fd6;
+    --color-accent-text: #2f6b12;
+    --color-violet: #7a2fd6;
+    --color-neon-from: #7a2fd6;
+    --color-neon-to: #3c9a17;
 
-    --shadow-heavy: rgba(20, 20, 20, 0.16) 0px 8px 24px;
-    --shadow-medium: rgba(20, 20, 20, 0.1) 0px 8px 8px;
+    --color-negative: #c8193d;
+    --color-warning: #8a5a00;
+    --color-announcement: #3a4fd6;
+
+    --shadow-heavy: rgba(30, 10, 60, 0.16) 0px 8px 24px;
+    --shadow-medium: rgba(30, 10, 60, 0.1) 0px 8px 8px;
+    --shadow-glow: 0 0 16px rgba(60, 154, 23, 0.3);
   }
 }
 :root[data-theme='light'] {
-  --color-ground: #ffffff;
-  --color-surface: #f5f5f3;
-  --color-surface-mid: #ececea;
-  --color-card: #dededa;
-  --color-card-alt: #d5d5d1;
-  --color-border: #d6d6d3;
-  --color-border-light: #a3a39f;
+  --color-ground: #f8f6fc;
+  --color-surface: #f1edf8;
+  --color-surface-mid: #e9e3f3;
+  --color-card: #e3dcef;
+  --color-card-alt: #dbd2ea;
+  --color-border: #ddd5ea;
+  --color-border-light: #ab9fc2;
 
-  --color-text: #17181a;
-  --color-text-muted: #5c5d5f;
-  --color-text-soft: #3f4042;
+  --color-text: #170f26;
+  --color-text-muted: #655a7c;
+  --color-text-soft: #3d3352;
   --color-text-bright: #000000;
 
-  --color-negative: #c22a3a;
-  --color-warning: #8a5a00;
-  --color-announcement: #1f5fd6;
+  --color-accent-text: #2f6b12;
+  --color-violet: #7a2fd6;
+  --color-neon-from: #7a2fd6;
+  --color-neon-to: #3c9a17;
 
-  --shadow-heavy: rgba(20, 20, 20, 0.16) 0px 8px 24px;
-  --shadow-medium: rgba(20, 20, 20, 0.1) 0px 8px 8px;
+  --color-negative: #c8193d;
+  --color-warning: #8a5a00;
+  --color-announcement: #3a4fd6;
+
+  --shadow-heavy: rgba(30, 10, 60, 0.16) 0px 8px 24px;
+  --shadow-medium: rgba(30, 10, 60, 0.1) 0px 8px 8px;
+  --shadow-glow: 0 0 16px rgba(60, 154, 23, 0.3);
+}
+
+/* The neon gradient as a fill: progress bars and other things that move. */
+@utility bg-neon {
+  background-image: linear-gradient(90deg, var(--color-neon-from), var(--color-neon-to));
+}
+
+/*
+ * The neon slider: a thin track filled with the gradient up to the thumb, and
+ * a white thumb ringed in lime. WebKit has no "progress" pseudo-element, so
+ * the fill width comes from `--range-fill`, which `v-range-fill`
+ * (app/plugins/range-fill.ts) keeps in step with the value.
+ */
+@utility range-neon {
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+
+  &::-webkit-slider-runnable-track {
+    height: 6px;
+    border-radius: 9999px;
+    background:
+      linear-gradient(90deg, var(--color-neon-from), var(--color-neon-to)) 0 0 / var(--range-fill, 0%) 100% no-repeat,
+      var(--color-border);
+  }
+  &::-moz-range-track {
+    height: 6px;
+    border-radius: 9999px;
+    background: var(--color-border);
+  }
+  &::-moz-range-progress {
+    height: 6px;
+    border-radius: 9999px;
+    background: linear-gradient(90deg, var(--color-neon-from), var(--color-neon-to));
+  }
+  &::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 18px;
+    height: 18px;
+    margin-top: -6px;
+    border-radius: 50%;
+    background: #ffffff;
+    box-shadow: 0 0 0 3px var(--color-neon-to), var(--shadow-glow);
+  }
+  &::-moz-range-thumb {
+    width: 18px;
+    height: 18px;
+    border: 0;
+    border-radius: 50%;
+    background: #ffffff;
+    box-shadow: 0 0 0 3px var(--color-neon-to), var(--shadow-glow);
+  }
+  &:focus-visible {
+    outline: none;
+  }
+  &:focus-visible::-webkit-slider-thumb {
+    box-shadow: 0 0 0 3px var(--color-neon-to), 0 0 0 6px var(--color-text);
+  }
+  &:focus-visible::-moz-range-thumb {
+    box-shadow: 0 0 0 3px var(--color-neon-to), 0 0 0 6px var(--color-text);
+  }
+  &:disabled::-webkit-slider-thumb {
+    box-shadow: 0 0 0 3px var(--color-border-light);
+  }
+  &:disabled::-moz-range-thumb {
+    box-shadow: 0 0 0 3px var(--color-border-light);
+  }
+}
+
+/* The neon gradient as text: the current Lyrics line. */
+@utility text-neon {
+  background-image: linear-gradient(90deg, var(--color-neon-from), var(--color-neon-to));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
 html {

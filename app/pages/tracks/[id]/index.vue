@@ -127,7 +127,7 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: track.value.tit
             v-if="track.importState === 'importing'"
             class="absolute inset-0 flex flex-col items-center justify-center gap-2 text-center"
           >
-            <Loader2 class="size-8 animate-spin text-accent" />
+            <Loader2 class="size-8 animate-spin text-accent-text" />
             <p class="text-xs font-bold">
               {{ track.job?.state === 'running' ? t('trackCard.importing', { progress: track.job.progress }) : t('trackCard.waiting') }}
             </p>
@@ -141,11 +141,11 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: track.value.tit
         </div>
 
         <div class="min-w-0 flex-1 text-center sm:text-left">
-          <p class="text-xs font-bold uppercase tracking-[1.4px] text-text-muted">
+          <p class="text-xs font-bold uppercase tracking-[1.4px] text-violet">
             {{ t('track.eyebrow') }}
           </p>
           <div class="mt-1 flex items-start justify-center gap-2 sm:justify-start">
-            <h1 class="min-w-0 break-words text-2xl font-bold tracking-tight sm:text-3xl">
+            <h1 class="min-w-0 break-words text-3xl font-extrabold tracking-tight sm:text-4xl">
               {{ track.title }}
             </h1>
             <button
@@ -170,7 +170,7 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: track.value.tit
             <button
               v-if="track.importState === 'ready'"
               type="button"
-              class="inline-flex h-14 items-center gap-3 rounded-pill bg-accent pl-5 pr-7 text-sm font-bold uppercase tracking-[1.4px] text-accent-ink transition hover:brightness-110 disabled:opacity-60"
+              class="inline-flex h-14 items-center gap-3 rounded-pill bg-accent shadow-glow pl-5 pr-7 text-sm font-bold text-accent-ink transition hover:brightness-110 disabled:opacity-60"
               :disabled="isCurrent && (playerState.loading || playerState.error !== null)"
               @click="isCurrent ? player.toggle() : player.open(track).then(() => player.play())"
             >
@@ -193,7 +193,7 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: track.value.tit
             <NuxtLink
               v-if="track.importState === 'ready'"
               :to="`/tracks/${track.id}/sing`"
-              class="inline-flex h-12 items-center gap-2 rounded-pill bg-surface-mid px-5 text-sm font-bold uppercase tracking-[1.4px] text-text transition hover:bg-card"
+              class="inline-flex h-12 items-center gap-2 rounded-pill bg-surface-mid px-5 text-sm font-bold text-text transition hover:bg-card"
             >
               <Mic2 class="size-4" />
               {{ t('common.sing') }}
@@ -201,7 +201,7 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: track.value.tit
             <button
               v-if="track.importState === 'ready'"
               type="button"
-              class="inline-flex h-12 items-center gap-2 rounded-pill border border-border-light px-5 text-sm font-bold uppercase tracking-[1.4px] text-text transition hover:border-text"
+              class="inline-flex h-12 items-center gap-2 rounded-pill border border-border-light px-5 text-sm font-bold text-text transition hover:border-text"
               @click="askToQueue(track)"
             >
               <ListPlus class="size-4" />
@@ -210,7 +210,7 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: track.value.tit
             <button
               v-if="track.importState === 'failed' && !needsLink"
               type="button"
-              class="inline-flex h-12 items-center gap-2 rounded-pill bg-surface-mid px-5 text-sm font-bold uppercase tracking-[1.4px] text-text transition hover:bg-card disabled:opacity-60"
+              class="inline-flex h-12 items-center gap-2 rounded-pill bg-surface-mid px-5 text-sm font-bold text-text transition hover:bg-card disabled:opacity-60"
               :disabled="retrying"
               @click="retry"
             >

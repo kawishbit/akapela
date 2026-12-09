@@ -65,7 +65,7 @@ async function render(take: TrackDetail['takes'][number]) {
 
 <template>
   <section class="rounded-[8px] bg-surface p-4 sm:p-5">
-    <h2 class="text-xs font-bold uppercase tracking-[1.4px] text-text-muted">
+    <h2 class="text-lg font-extrabold tracking-tight text-text">
       {{ t('takesPanel.heading') }}
     </h2>
 
@@ -102,7 +102,7 @@ async function render(take: TrackDetail['takes'][number]) {
           </NuxtLink>
           <button
             type="button"
-            class="flex h-9 shrink-0 items-center gap-1.5 rounded-pill bg-surface px-3 text-xs font-bold uppercase tracking-[1.4px] text-text transition hover:bg-card disabled:opacity-60"
+            class="flex h-9 shrink-0 items-center gap-1.5 rounded-pill bg-surface px-3 text-xs font-bold text-text transition hover:bg-card disabled:opacity-60"
             :disabled="renderingId === take.id"
             :aria-label="t('takesPanel.renderLabel', { date: formatDate(take.createdAt, locale) })"
             @click="render(take)"

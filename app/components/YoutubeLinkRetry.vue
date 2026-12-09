@@ -70,7 +70,7 @@ async function submit() {
       >
       <button
         type="submit"
-        class="inline-flex shrink-0 items-center justify-center gap-2 rounded-pill bg-surface-mid px-4 py-2 text-sm font-bold uppercase tracking-[1.4px] text-text transition hover:bg-card disabled:opacity-60"
+        class="inline-flex shrink-0 items-center justify-center gap-2 rounded-pill bg-surface-mid px-4 py-2 text-sm font-bold text-text transition hover:bg-card disabled:opacity-60"
         :disabled="busy || !url"
       >
         <Loader2

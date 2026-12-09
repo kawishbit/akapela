@@ -33,7 +33,7 @@ const listId = useId()
       <div class="flex size-14 shrink-0 items-center justify-center rounded-[6px] bg-surface-mid">
         <Loader2
           v-if="group.active"
-          class="size-6 animate-spin text-accent"
+          class="size-6 animate-spin text-accent-text"
         />
         <ListMusic
           v-else
@@ -42,7 +42,7 @@ const listId = useId()
       </div>
 
       <div class="min-w-0 flex-1">
-        <p class="truncate text-xs font-bold uppercase tracking-[1.4px] text-text-muted">
+        <p class="truncate text-xs font-bold text-text-muted">
           {{ t('jobs.playlistImport.eyebrow') }}
         </p>
         <p
@@ -67,7 +67,7 @@ const listId = useId()
         <button
           v-if="group.active"
           type="button"
-          class="inline-flex items-center gap-2 rounded-pill border border-border-light px-4 py-2 text-sm font-bold uppercase tracking-[1.4px] text-text transition hover:border-text disabled:opacity-60"
+          class="inline-flex items-center gap-2 rounded-pill border border-border-light px-4 py-2 text-sm font-bold text-text transition hover:border-text disabled:opacity-60"
           :disabled="cancelling"
           :aria-label="t('jobs.playlistImport.cancelAllLabel', { name: group.name })"
           @click="emit('cancelAll')"

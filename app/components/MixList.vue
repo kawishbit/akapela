@@ -126,7 +126,7 @@ async function confirmDelete() {
             <a
               :href="audioUrl(mix)"
               download
-              class="inline-flex h-8 shrink-0 items-center gap-1 rounded-pill bg-surface px-2.5 text-[10px] font-bold uppercase tracking-wide text-text-muted transition hover:bg-card hover:text-text"
+              class="inline-flex h-8 shrink-0 items-center gap-1 rounded-pill bg-surface px-2.5 text-xs font-bold text-text-muted transition hover:bg-card hover:text-text"
               :aria-label="t('mixList.downloadMp3')"
             >
               <Download class="size-3" />
@@ -136,7 +136,7 @@ async function confirmDelete() {
               v-if="mix.wavPath"
               :href="audioUrl(mix, 'wav')"
               download
-              class="inline-flex h-8 shrink-0 items-center gap-1 rounded-pill bg-surface px-2.5 text-[10px] font-bold uppercase tracking-wide text-text-muted transition hover:bg-card hover:text-text"
+              class="inline-flex h-8 shrink-0 items-center gap-1 rounded-pill bg-surface px-2.5 text-xs font-bold text-text-muted transition hover:bg-card hover:text-text"
               :aria-label="t('mixList.downloadWav')"
             >
               <Download class="size-3" />
@@ -165,7 +165,7 @@ async function confirmDelete() {
           <button
             v-if="status(mix).failed"
             type="button"
-            class="inline-flex shrink-0 items-center gap-1 rounded-pill bg-surface px-3 py-1.5 font-bold uppercase tracking-[1.4px] text-text transition hover:bg-card disabled:opacity-60"
+            class="inline-flex shrink-0 items-center gap-1 rounded-pill bg-surface px-3 py-1.5 font-bold text-text transition hover:bg-card disabled:opacity-60"
             :disabled="busyId === mix.id"
             @click="retry(mix)"
           >

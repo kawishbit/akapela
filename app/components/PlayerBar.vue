@@ -78,8 +78,9 @@ function onVolumeInput(event: Event) {
           <div class="hidden flex-[1.4] items-center gap-3 sm:flex">
             <span class="w-12 text-right text-xs tabular-nums text-text-muted">{{ formatDuration(shownMs) }}</span>
             <input
+              v-range-fill
               type="range"
-              class="h-11 min-w-0 flex-1 cursor-pointer accent-accent disabled:cursor-default"
+              class="h-11 min-w-0 flex-1 cursor-pointer range-neon disabled:cursor-default"
               min="0"
               :max="Math.max(state.durationMs, 1)"
               step="100"
@@ -104,8 +105,9 @@ function onVolumeInput(event: Event) {
               aria-hidden="true"
             />
             <input
+              v-range-fill
               type="range"
-              class="h-11 w-14 cursor-pointer accent-accent sm:w-24"
+              class="h-11 w-14 cursor-pointer range-neon sm:w-24"
               :min="VOLUME_MIN"
               :max="VOLUME_MAX"
               step="0.01"
@@ -118,7 +120,7 @@ function onVolumeInput(event: Event) {
 
           <button
             type="button"
-            class="flex size-12 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink transition hover:brightness-110 disabled:bg-surface-mid disabled:text-text-muted"
+            class="flex size-12 shrink-0 items-center justify-center rounded-full bg-accent shadow-glow text-accent-ink transition hover:brightness-110 disabled:bg-surface-mid disabled:text-text-muted"
             :disabled="!seekable"
             :aria-label="state.playing ? t('common.pause') : t('common.play')"
             @click="player.toggle()"
@@ -173,8 +175,9 @@ function onVolumeInput(event: Event) {
       >
         <span class="w-12 text-right text-xs tabular-nums text-text-muted">{{ formatDuration(shownMs) }}</span>
         <input
+          v-range-fill
           type="range"
-          class="h-11 min-w-0 flex-1 cursor-pointer accent-accent disabled:cursor-default"
+          class="h-11 min-w-0 flex-1 cursor-pointer range-neon disabled:cursor-default"
           min="0"
           :max="Math.max(state.durationMs, 1)"
           step="100"
