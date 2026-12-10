@@ -283,6 +283,13 @@ pre {
 }
 /* The one neon word in the headline, marked in the page with <em>. */
 .hero h1 em {
+  /* The tight tracking pulls the box in past the last glyph's edge, and a
+     clipped background only paints inside the box: pad it back out, and give
+     the space back so the full stop stays where it was. */
+  padding-inline: 0.06em;
+  margin-inline: -0.06em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
   font-style: normal;
   background-image: linear-gradient(90deg, var(--color-neon-from), var(--color-neon-to));
   -webkit-background-clip: text;
