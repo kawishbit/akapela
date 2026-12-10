@@ -9,8 +9,10 @@ import { STEM_LEVEL_MAX, STEM_LEVEL_MIN, type StemLevels } from '~~/shared/backi
  *
  * `disabled` keeps them on screen while the Backing Source is Original, so the
  * remembered levels can be seen, and says why.
+ *
+ * `vertical` stands them up as faders, for the Track page's Mixing desk.
  */
-const props = defineProps<{ levels: StemLevels, disabled?: boolean }>()
+const props = defineProps<{ levels: StemLevels, disabled?: boolean, vertical?: boolean }>()
 const emit = defineEmits<{ change: [levels: StemLevels] }>()
 
 const { t } = useI18n()
@@ -25,7 +27,10 @@ const sliders = computed(() => [
 ])
 
 function onInput(key: keyof StemLevels, event: Event) {
-  const percent = Number((event.target as HTMLInputElement).value)
+  setLevel(key, Number((event.target as HTMLInputElement).value))
+}
+
+function setLevel(key: keyof StemLevels, percent: number) {
   const level = Math.max(STEM_LEVEL_MIN, Math.min(STEM_LEVEL_MAX, Math.round(percent) / PERCENT_MAX))
   if (level !== props.levels[key]) emit('change', { ...props.levels, [key]: level })
 }
@@ -33,6 +38,58 @@ function onInput(key: keyof StemLevels, event: Event) {
 
 <template>
   <div
+    v-if="vertical"
+    class="flex items-stretch gap-2"
+    role="group"
+    :aria-label="t('stemLevels.heading')"
+    :aria-describedby="`${id}-hint`"
+  >
+    <div
+      v-for="slider in sliders"
+      :key="slider.key"
+      class="flex w-[4.5rem] flex-col items-center gap-2 text-center"
+    >
+      <EditableValue
+        class="text-sm font-extrabold"
+        :class="{ 'text-text-muted': disabled }"
+        :text="formatStemLevel(levels[slider.key])"
+        :value="Math.round(levels[slider.key] * PERCENT_MAX)"
+        :min="STEM_LEVEL_MIN * PERCENT_MAX"
+        :max="STEM_LEVEL_MAX * PERCENT_MAX"
+        unit="%"
+        :name="slider.label"
+        :disabled="disabled"
+        @commit="percent => setLevel(slider.key, percent)"
+      />
+      <input
+        :id="`${id}-${slider.key}`"
+        v-range-fill
+        type="range"
+        class="h-36 cursor-pointer range-fader disabled:cursor-not-allowed disabled:opacity-60"
+        :min="STEM_LEVEL_MIN * PERCENT_MAX"
+        :max="STEM_LEVEL_MAX * PERCENT_MAX"
+        step="1"
+        :value="Math.round(levels[slider.key] * PERCENT_MAX)"
+        :disabled="disabled"
+        :aria-label="slider.aria"
+        :aria-valuetext="formatStemLevel(levels[slider.key])"
+        @input="onInput(slider.key, $event)"
+      >
+      <label
+        :for="`${id}-${slider.key}`"
+        class="text-xs font-bold leading-tight"
+        :class="disabled ? 'text-text-muted' : 'text-text-soft'"
+      >{{ slider.label }}</label>
+    </div>
+    <p
+      :id="`${id}-hint`"
+      class="sr-only"
+    >
+      {{ disabled ? t('stemLevels.waitingForStems') : t('stemLevels.hint') }}
+    </p>
+  </div>
+  <div
+    v-else
     class="flex flex-col gap-3"
     role="group"
     :aria-label="t('stemLevels.heading')"

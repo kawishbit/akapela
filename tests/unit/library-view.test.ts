@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { pageLinks, paginate, parseLibraryView, parsePage } from '../../app/utils/library-view'
+import { libraryFilterCounts, matchesLibraryFilter, pageLinks, paginate, parseLibraryFilter, parseLibrarySort, parseLibraryView, parsePage, sortLibrary, type FilterableTrack } from '../../app/utils/library-view'
 
 describe('parseLibraryView', () => {
   test('reads the list back, and anything else as the grid', () => {
@@ -74,5 +74,58 @@ describe('pageLinks', () => {
   test('shows a single left-out page rather than a gap', () => {
     expect(pageLinks(4, 10)).toEqual([1, 2, 3, 4, 5, 'gap', 10])
     expect(pageLinks(7, 10)).toEqual([1, 'gap', 6, 7, 8, 9, 10])
+  })
+})
+
+const track = (title: string, importState: FilterableTrack['importState'], separationState: FilterableTrack['separationState']): FilterableTrack =>
+  ({ title, importState, separationState })
+
+describe('library filters', () => {
+  const ready = track('Ready', 'ready', 'none')
+  const stems = track('Stems', 'ready', 'ready')
+  const importing = track('Importing', 'importing', 'none')
+  const separating = track('Separating', 'ready', 'separating')
+  const failedImport = track('Failed import', 'failed', 'none')
+  const failedSeparation = track('Failed separation', 'ready', 'failed')
+  const all = [ready, stems, importing, separating, failedImport, failedSeparation]
+
+  test('Stems ready is a Track that can be sung over its Stems now', () => {
+    expect(all.filter(t => matchesLibraryFilter(t, 'stems'))).toEqual([stems])
+  })
+
+  test('Working on it is anything the worker is still busy with', () => {
+    expect(all.filter(t => matchesLibraryFilter(t, 'working'))).toEqual([importing, separating])
+  })
+
+  test('Needs attention is anything that failed', () => {
+    expect(all.filter(t => matchesLibraryFilter(t, 'attention'))).toEqual([failedImport, failedSeparation])
+  })
+
+  test('counts every chip at once', () => {
+    expect(libraryFilterCounts(all)).toEqual({ all: 6, stems: 1, working: 2, attention: 2 })
+  })
+
+  test('reads a filter from the query, and anything else as all', () => {
+    expect(parseLibraryFilter('working')).toBe('working')
+    expect(parseLibraryFilter(['attention'])).toBe('attention')
+    expect(parseLibraryFilter('lyrics')).toBe('all')
+    expect(parseLibraryFilter(undefined)).toBe('all')
+  })
+})
+
+describe('sortLibrary', () => {
+  const list = [track('banana', 'ready', 'none'), track('Äpfel', 'ready', 'none'), track('Track 10', 'ready', 'none'), track('Track 9', 'ready', 'none')]
+
+  test('keeps the server order for recently added', () => {
+    expect(sortLibrary(list, 'recent', 'en').map(t => t.title)).toEqual(['banana', 'Äpfel', 'Track 10', 'Track 9'])
+  })
+
+  test('sorts A to Z ignoring case and accents, with numbers in number order', () => {
+    expect(sortLibrary(list, 'az', 'en').map(t => t.title)).toEqual(['Äpfel', 'banana', 'Track 9', 'Track 10'])
+  })
+
+  test('reads a sort back, and anything else as recently added', () => {
+    expect(parseLibrarySort('az')).toBe('az')
+    expect(parseLibrarySort('za')).toBe('recent')
   })
 })

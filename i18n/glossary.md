@@ -27,6 +27,8 @@ Capitalised as in English: a `CONTEXT.md` term keeps its capital letters whereve
 | Queue | Antrean | The standard (KBBI) spelling. | Antrian, playlist, daftar putar |
 | Queue Entry | Entri Antrean | | Permintaan, slot |
 | Up next | Berikutnya | | Lagu selanjutnya, sedang diputar |
+| Tonight | Malam Ini | The home screen: who is up now, who is next, and songs to pick. A name for the screen, capitalised like a term. | Hari ini, sesi, panggung |
+| Mixing desk | Meja Mixing | The Track page's panel of Adjustments and Stem Levels. *Mixing* is the loanword audio apps use. | Mixer, konsol, panel penyesuaian |
 | Lyrics | Lirik | Synced Lyrics are *Lirik Tersinkron*, Plain Lyrics *Lirik Biasa*. | Teks, subtitel |
 | Lyrics Provider | Penyedia Lirik | | Sumber lirik, API |
 | Lyrics Offset | Offset Lirik | The loanword is what karaoke and audio apps use; *pergeseran* reads as a movement, not a setting. A judgement call: see ticket 08's comments. | Jeda, koreksi sinkron |

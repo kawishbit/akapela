@@ -84,9 +84,9 @@ async function start() {
 </script>
 
 <template>
-  <main class="mx-auto max-w-2xl px-4 pb-36 pt-6 sm:pb-28 sm:pt-8">
+  <main class="mx-auto max-w-3xl px-4 pb-44 pt-4 sm:px-6 sm:pb-32 sm:pt-6">
     <NuxtLink
-      to="/"
+      to="/library"
       class="mb-4 inline-flex h-11 items-center gap-2 rounded-pill pr-4 text-sm font-bold text-text-muted transition hover:text-text"
     >
       <ArrowLeft class="size-4" />
@@ -103,14 +103,14 @@ async function start() {
 
     <section
       v-else-if="loadError"
-      class="flex flex-col items-start gap-4 rounded-[8px] bg-surface p-5"
+      class="flex flex-col items-start gap-4 rounded-[20px] bg-surface p-5"
     >
-      <h1 class="text-3xl font-extrabold tracking-tight">
+      <h1 class="text-4xl font-black leading-none tracking-tight">
         {{ t('playlistImport.title') }}
       </h1>
       <ErrorMessage :error="loadError" />
       <NuxtLink
-        to="/"
+        to="/library"
         class="inline-flex items-center gap-2 rounded-pill bg-accent shadow-glow px-5 py-3 text-sm font-bold text-accent-ink transition hover:brightness-110"
       >
         {{ t('playlistImport.back') }}
@@ -122,7 +122,7 @@ async function start() {
         <p class="text-xs font-bold uppercase tracking-[1.4px] text-violet">
           {{ t(`playlistImport.kinds.${preview.kind}`) }} · {{ t('playlistImport.count', { count: preview.songs.length }, preview.songs.length) }}
         </p>
-        <h1 class="mt-1 break-words text-3xl font-extrabold tracking-tight">
+        <h1 class="mt-1 break-words text-4xl font-black leading-none tracking-tight">
           {{ preview.name }}
         </h1>
         <p class="mt-2 text-sm text-text-muted">
@@ -136,7 +136,7 @@ async function start() {
         </p>
       </header>
 
-      <div class="mb-4 rounded-[8px] bg-surface p-4">
+      <div class="mb-4 rounded-[20px] bg-surface p-4">
         <label class="mb-3 flex cursor-pointer items-start gap-3">
           <input
             v-model="separate"

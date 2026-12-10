@@ -3,7 +3,7 @@ import { ListPlus, Plus, Search, X } from 'lucide-vue-next'
 import type { TrackWithJob } from '~~/server/lib/tracks'
 
 /**
- * **Add a song** on the Queue page, so the one screen a guest is handed is
+ * **Add a song** under Tonight's Next up, so the one screen a guest is handed is
  * enough on its own. An inline search over the Library through the Library's
  * own `GET /api/tracks?q=`, so matching means exactly what it means there;
  * picking a result opens the same "Who's singing?" dialog every other way in
@@ -42,11 +42,11 @@ function hide() {
 </script>
 
 <template>
-  <div class="mb-6">
+  <div>
     <button
       v-if="!open"
       type="button"
-      class="inline-flex items-center gap-2 rounded-pill bg-accent shadow-glow px-5 py-3 text-sm font-bold text-accent-ink transition hover:brightness-110"
+      class="inline-flex h-11 w-full items-center justify-center gap-2 rounded-pill border border-border-light px-5 text-sm font-bold text-text transition hover:border-text"
       @click="show"
     >
       <Plus class="size-4" />
@@ -55,7 +55,7 @@ function hide() {
 
     <section
       v-else
-      class="rounded-[8px] bg-surface p-3 shadow-[var(--shadow-medium)]"
+      class="rounded-[16px] bg-card p-3 shadow-[var(--shadow-heavy)]"
       :aria-label="t('queueAdd.label')"
     >
       <div class="flex items-center gap-2">
@@ -69,7 +69,7 @@ function hide() {
             enterkeyhint="search"
             :placeholder="t('queueAdd.search')"
             :aria-label="t('queueAdd.searchLabel')"
-            class="w-full appearance-none rounded-pill bg-surface-mid py-3 pl-11 pr-4 text-base text-text shadow-[var(--shadow-inset-border)] outline-none placeholder:text-text-muted focus:shadow-[var(--shadow-inset-border),0_0_0_2px_var(--color-text)]"
+            class="w-full appearance-none rounded-pill bg-ground py-3 pl-11 pr-4 text-base text-text shadow-[var(--shadow-inset-border)] outline-none placeholder:text-text-muted focus:shadow-[var(--shadow-inset-border),0_0_0_2px_var(--color-text)]"
             @keydown.escape="hide"
           >
         </div>
@@ -94,7 +94,7 @@ function hide() {
         >
           <template #library>
             <NuxtLink
-              to="/"
+              to="/library"
               class="font-bold text-text underline"
             >{{ t('queueAdd.library') }}</NuxtLink>
           </template>
@@ -103,7 +103,7 @@ function hide() {
 
       <ul
         v-else
-        class="mt-2 flex max-h-[50vh] flex-col overflow-y-auto"
+        class="mt-2 flex max-h-72 flex-col overflow-y-auto"
         :aria-label="t('queueAdd.results')"
       >
         <li
@@ -112,7 +112,7 @@ function hide() {
         >
           <button
             type="button"
-            class="flex w-full items-center gap-3 rounded-[6px] p-2 text-left transition hover:bg-surface-mid focus-visible:bg-surface-mid focus-visible:outline-none"
+            class="flex w-full items-center gap-3 rounded-[10px] p-2 text-left transition hover:bg-card-alt focus-visible:bg-card-alt focus-visible:outline-none"
             :aria-label="t('queueAdd.add', { title: track.title })"
             @click="ask(track)"
           >

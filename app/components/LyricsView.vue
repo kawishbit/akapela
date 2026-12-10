@@ -136,7 +136,7 @@ onBeforeUnmount(() => {
   >
     <ol
       ref="list"
-      class="mx-auto flex max-w-3xl flex-col gap-5 sm:gap-6"
+      class="mx-auto flex max-w-4xl flex-col gap-5 sm:gap-7"
       :style="{ paddingBlock: `${padBlockPx}px` }"
     >
       <li
@@ -157,11 +157,11 @@ onBeforeUnmount(() => {
         <component
           :is="lineStartMs(line) === null ? 'p' : 'button'"
           :type="lineStartMs(line) === null ? undefined : 'button'"
-          class="w-full text-left text-2xl font-bold leading-tight transition-colors duration-300 sm:text-3xl lg:text-4xl"
+          class="w-full text-center text-3xl font-extrabold leading-tight tracking-tight transition-colors duration-300 sm:text-4xl lg:text-5xl"
           :class="[
-            index === currentIndex ? 'text-neon' : 'text-text/30',
+            index === currentIndex ? 'text-text' : 'text-text/30',
             lineStartMs(line) === null ? '' : 'cursor-pointer',
-            // A hover colour would paint over the current line's gradient.
+            // The current line is already at full brightness.
             lineStartMs(line) === null || index === currentIndex ? '' : 'hover:text-text/60',
             line.text ? '' : 'h-3',
           ]"

@@ -16,12 +16,24 @@ const installers: { platform: Platform, name: string, detail: string }[] = [
 ]
 
 const features = [
-  { verb: 'Import', text: ' from a YouTube link or an mp3, m4a, wav, flac, or ogg file.' },
-  { verb: 'Remove the vocals', text: ' to get an instrumental.' },
-  { verb: 'Get lyrics', text: ' from LRCLIB or Genius, or paste your own. Synced lyrics scroll as you sing.' },
-  { verb: 'Change pitch and tempo', text: ', and add reverb.' },
-  { verb: 'Sing and record', text: ', then line your voice up, set the levels, and download the result as MP3 or WAV.' },
+  { verb: 'Import', text: 'From a YouTube link, or an mp3, m4a, wav, flac, or ogg file.' },
+  { verb: 'Remove the vocals', text: 'And keep the instrumental to sing over.' },
+  { verb: 'Get lyrics', text: 'From LRCLIB or Genius, or paste your own. Synced lyrics scroll as you sing.' },
+  { verb: 'Change pitch and tempo', text: 'And add reverb, until the song sits right for you.' },
+  { verb: 'Sing and record', text: 'Then line your voice up, set the levels, and download it as MP3 or WAV.' },
 ]
+
+// Decorative only: a few lines drifting past above the headline, the way
+// Lyrics do on the Sing screen. Written for this page, not from any song.
+const lyrics = [
+  'turn the lights down low',
+  'one more song before we go',
+  'sing it like nobody is listening',
+  'take it from the top',
+]
+
+// Each feature card's glow, around the neon wheel from violet to lime.
+const hues = [280, 250, 200, 150, 110]
 
 const commands = `git clone https://github.com/kawishbit/akapela.git
 cd akapela
@@ -80,6 +92,10 @@ docker compose up -d`
         <img src="/logo.svg" alt="" width="32" height="32" />
         Akapela
       </a>
+      <nav class="bar__tabs" aria-label="On this page">
+        <a href="#what">What it does</a>
+        <a href="#server">Docker</a>
+      </nav>
       <div class="bar__controls">
         <a class="bar__link" href={repo}>GitHub</a>
         <button class="theme-toggle" type="button" data-theme-toggle hidden>
@@ -91,16 +107,19 @@ docker compose up -d`
 
     <main>
       <section class="hero wrap" aria-labelledby="pitch">
-        <div class="hero__text">
-          <h1 id="pitch">Self-hosted <em>karaoke</em>.</h1>
-          <p class="lede">
-            Import a song from YouTube or a file, remove the vocals, sing along to synced lyrics with the pitch and tempo you like, and keep the recording.
-          </p>
-          <p class="promise">
-            Everything stays on your machine. The only outside services Akapela talks to are the lyrics providers you choose to use.
-          </p>
+        <div class="lyrics" aria-hidden="true">
+          {lyrics.map((line, index) => (
+            <span class={index === 2 ? 'is-now' : undefined} style={`--i: ${index}`}>{line}</span>
+          ))}
+        </div>
 
-          <div class="get" id="download" data-downloads>
+        <h1 id="pitch">Self-hosted <em>karaoke</em>.</h1>
+        <p class="lede">
+          Import a song from YouTube or a file, remove the vocals, sing along to synced lyrics with the pitch and tempo you like, and keep the recording.
+        </p>
+
+        <div class="get" id="download" data-downloads>
+          <div class="get__row">
             <ul class="installers" data-platform-list>
               {installers.map(({ platform, name, detail }) => (
                 <li class="installer" data-platform={platform}>
@@ -112,21 +131,31 @@ docker compose up -d`
                 </li>
               ))}
             </ul>
-            <p class="get__note" data-desktop-note hidden>
-              Akapela is a desktop app for Windows, macOS, and Linux. Open this page on your computer to install it.
-            </p>
-
-            <div class="firstrun">
-              <p class="firstrun__lead">The installers aren’t signed yet, so the first launch needs one extra click:</p>
-              <ul data-platform-list>
-                <li data-platform="windows"><b>Windows:</b> on “Windows protected your PC”, choose <b>More info → Run anyway</b>.</li>
-                <li data-platform="mac"><b>macOS:</b> choose <b>Done</b>, then <b>System Settings → Privacy &amp; Security → Open Anyway</b>.</li>
-              </ul>
-            </div>
+            <a class="docker-link" href="#server">
+              <span class="installer__name">Run with Docker</span>
+              <span class="installer__detail">On a server</span>
+            </a>
           </div>
+          <p class="get__note" data-desktop-note hidden>
+            Akapela is a desktop app for Windows, macOS, and Linux. Open this page on your computer to install it.
+          </p>
+
+          <details class="firstrun">
+            <summary>The installers aren’t signed yet, so the first launch needs one extra click</summary>
+            <ul data-platform-list>
+              <li data-platform="windows"><b>Windows:</b> on “Windows protected your PC”, choose <b>More info → Run anyway</b>.</li>
+              <li data-platform="mac"><b>macOS:</b> choose <b>Done</b>, then <b>System Settings → Privacy &amp; Security → Open Anyway</b>.</li>
+            </ul>
+          </details>
         </div>
 
-        <figure class="demo">
+        <p class="promise">
+          Everything stays on your machine. The only outside services Akapela talks to are the lyrics providers you choose to use.
+        </p>
+      </section>
+
+      <section class="stage wrap" aria-label="Akapela in use">
+        <figure class="stage__frame">
           <img
             src="/demo.gif"
             width="900"
@@ -137,37 +166,41 @@ docker compose up -d`
       </section>
 
       <section class="section wrap" aria-labelledby="what">
-        <div class="section__head">
-          <h2 id="what">What it does</h2>
-        </div>
+        <h2 id="what">What it does</h2>
         <ul class="features">
-          {features.map(({ verb, text }) => (
-            <li class="feature"><strong>{verb}</strong>{text}</li>
+          {features.map(({ verb, text }, index) => (
+            <li class="feature" style={`--hue: ${hues[index]}`}>
+              <span class="feature__step" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
+              <strong>{verb}</strong>
+              <span>{text}</span>
+            </li>
           ))}
         </ul>
       </section>
 
       <section class="section wrap" aria-labelledby="server">
-        <div class="section__head">
-          <h2 id="server">On a server, with Docker</h2>
-          <p>To reach it from every device in the house, you need Docker with Compose and Git.</p>
-        </div>
         <div class="server">
-          <div class="commands">
-            <pre><code data-commands>{commands}</code></pre>
-            <button class="copy" type="button" data-copy hidden>Copy</button>
+          <div class="server__head">
+            <h2 id="server">On a server, with Docker</h2>
+            <p>To reach it from every device in the house, you need Docker with Compose and Git.</p>
+            <p>
+              For the port, the data folder, the Genius token, updating, and backups, see{' '}
+              <a class="more" href={`${repo}/blob/main/docs/self-hosting.md`}>Self-hosting</a>.
+              If something breaks, see{' '}
+              <a class="more" href={`${repo}/blob/main/docs/troubleshooting.md`}>Troubleshooting</a>.
+            </p>
           </div>
-          <p class="server__then">Then open <code>http://localhost:3000</code>.</p>
-          <div class="warning" role="note">
-            <strong>There is no login.</strong>
-            <p>Anyone who can reach the port can see and use your library. Keep it on your own network, or put it behind a VPN or a reverse proxy with authentication.</p>
+          <div class="server__body">
+            <div class="commands">
+              <pre><code data-commands>{commands}</code></pre>
+              <button class="copy" type="button" data-copy hidden>Copy</button>
+            </div>
+            <p class="server__then">Then open <code>http://localhost:3000</code>.</p>
+            <div class="warning" role="note">
+              <strong>There is no login.</strong>
+              <p>Anyone who can reach the port can see and use your library. Keep it on your own network, or put it behind a VPN or a reverse proxy with authentication.</p>
+            </div>
           </div>
-          <p>
-            For the port, the data folder, the Genius token, updating, and backups, see
-            <a class="more" href={`${repo}/blob/main/docs/self-hosting.md`}>Self-hosting</a>.
-            If something breaks, see
-            <a class="more" href={`${repo}/blob/main/docs/troubleshooting.md`}>Troubleshooting</a>.
-          </p>
         </div>
       </section>
     </main>

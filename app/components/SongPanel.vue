@@ -112,7 +112,7 @@ function matchKey(match: SongMatch, index: number) {
 </script>
 
 <template>
-  <section class="rounded-[8px] bg-surface p-4 sm:p-5">
+  <section class="rounded-[20px] bg-surface p-5">
     <h2 class="text-lg font-extrabold tracking-tight text-text">
       {{ t('songPanel.heading') }}
     </h2>

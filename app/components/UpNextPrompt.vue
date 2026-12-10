@@ -64,7 +64,7 @@ onBeforeUnmount(() => {
 <template>
   <section
     v-if="showing && first"
-    class="mb-6 flex flex-wrap items-center gap-3 rounded-[8px] bg-surface-mid p-4 shadow-[0_0_0_2px_var(--color-accent)]"
+    class="mb-6 flex flex-wrap items-center gap-3 rounded-[20px] bg-surface p-4 shadow-[0_0_0_2px_var(--color-accent)]"
     aria-labelledby="up-next-label"
   >
     <p

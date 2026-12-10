@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowLeft, ListChecks, Loader2 } from 'lucide-vue-next'
+import { ListChecks, Loader2 } from 'lucide-vue-next'
 import type { JobListEntry } from '~~/server/lib/job-actions'
 import type { ErrorText } from '~/utils/errors'
 import type { PlaylistImportGroup } from '~/utils/playlist-import'
@@ -85,16 +85,8 @@ async function onClearFinished() {
 </script>
 
 <template>
-  <main class="mx-auto max-w-2xl px-4 pb-36 pt-6 sm:pb-28 sm:pt-8">
-    <NuxtLink
-      to="/"
-      class="mb-4 inline-flex h-11 items-center gap-2 rounded-pill pr-4 text-sm font-bold text-text-muted transition hover:text-text"
-    >
-      <ArrowLeft class="size-4" />
-      {{ t('common.library') }}
-    </NuxtLink>
-
-    <h1 class="mb-6 text-3xl font-extrabold tracking-tight">
+  <main class="mx-auto max-w-3xl px-4 pb-44 pt-4 sm:px-6 sm:pb-32 sm:pt-6">
+    <h1 class="mb-6 text-4xl font-black leading-none tracking-tight sm:text-5xl">
       {{ t('jobs.title') }}
     </h1>
 
@@ -113,14 +105,14 @@ async function onClearFinished() {
 
     <div
       v-else-if="jobs.length === 0"
-      class="flex flex-col items-center gap-4 rounded-[8px] bg-surface px-6 py-12 text-center"
+      class="flex flex-col items-center gap-4 rounded-[20px] bg-surface px-6 py-12 text-center"
     >
       <ListChecks class="size-10 text-text-muted" />
       <p class="text-base text-text-muted">
         {{ t('jobs.empty') }}
       </p>
       <NuxtLink
-        to="/"
+        to="/library"
         class="inline-flex items-center gap-2 rounded-pill bg-accent shadow-glow px-5 py-3 text-sm font-bold text-accent-ink transition hover:brightness-110"
       >
         {{ t('jobs.goToLibrary') }}

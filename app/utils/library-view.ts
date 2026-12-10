@@ -73,3 +73,64 @@ export function pageLinks(page: number, pageCount: number): (number | 'gap')[] {
   }
   return links
 }
+
+/** How the Library is ordered: newest import first, which is how the server lists it, or by title. */
+export type LibrarySort = 'recent' | 'az'
+export const LIBRARY_SORTS: LibrarySort[] = ['recent', 'az']
+
+/** A stored or requested order, or newest first when it is anything else. */
+export function parseLibrarySort(value: unknown): LibrarySort {
+  return value === 'az' ? 'az' : 'recent'
+}
+
+/**
+ * The Library's filter chips. Each one answers a question a singer actually
+ * asks of a long Library: what can I sing over Stems right now, what is the
+ * worker still busy with, and what went wrong and wants me.
+ */
+export type LibraryFilter = 'all' | 'stems' | 'working' | 'attention'
+export const LIBRARY_FILTERS: LibraryFilter[] = ['all', 'stems', 'working', 'attention']
+
+/** A requested filter, or every Track when it is anything else. */
+export function parseLibraryFilter(value: unknown): LibraryFilter {
+  const raw = Array.isArray(value) ? value[0] : value
+  return LIBRARY_FILTERS.includes(raw as LibraryFilter) ? raw as LibraryFilter : 'all'
+}
+
+/** What a filter chip needs to know about a Track. */
+export interface FilterableTrack {
+  title: string
+  importState: 'importing' | 'ready' | 'failed'
+  separationState: 'none' | 'separating' | 'ready' | 'failed'
+}
+
+/** Whether `track` belongs under `filter`. */
+export function matchesLibraryFilter(track: FilterableTrack, filter: LibraryFilter): boolean {
+  switch (filter) {
+    case 'all':
+      return true
+    case 'stems':
+      return track.importState === 'ready' && track.separationState === 'ready'
+    case 'working':
+      return track.importState === 'importing' || track.separationState === 'separating'
+    case 'attention':
+      return track.importState === 'failed' || track.separationState === 'failed'
+  }
+}
+
+/** How many Tracks each filter chip would show, so the chips can say so. */
+export function libraryFilterCounts(tracks: readonly FilterableTrack[]): Record<LibraryFilter, number> {
+  return Object.fromEntries(LIBRARY_FILTERS.map(filter =>
+    [filter, tracks.filter(track => matchesLibraryFilter(track, filter)).length])) as Record<LibraryFilter, number>
+}
+
+/**
+ * The Library in the chosen order. The server already sends newest first, so
+ * `recent` keeps its order; `az` sorts by title the way the singer's Language
+ * sorts, ignoring case and accents.
+ */
+export function sortLibrary<T extends Pick<FilterableTrack, 'title'>>(tracks: readonly T[], sort: LibrarySort, locale: string): T[] {
+  if (sort === 'recent') return [...tracks]
+  const collator = new Intl.Collator(locale, { sensitivity: 'base', numeric: true })
+  return [...tracks].sort((a, b) => collator.compare(a.title, b.title))
+}

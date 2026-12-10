@@ -1,5 +1,4 @@
 import type { TrackWithJob } from '~~/server/lib/tracks'
-import type { ErrorText } from '~/utils/errors'
 
 const POLL_MS = 1000
 
@@ -9,20 +8,23 @@ const POLL_MS = 1000
  * progress, completion, and failure show up without a reload.
  */
 export function useLibrary() {
-  const { t } = useI18n()
   const player = usePlayer()
   // Every import is a Job; asking the shared list again is what wakes the
   // Jobs badge's poll.
   const { refresh: refreshJobs } = useJobs()
   const query = ref('')
-  const uploadError = ref<ErrorText | null>(null)
-  const uploading = ref(0)
+  // Bumped by `useImporter` whenever a Track arrives from anywhere, so every
+  // Library on screen (the Library page, Tonight's shelf) picks it up.
+  const version = useState<number>('akapela-library-version', () => 0)
 
+  // Keyed by the search, so Tonight's whole Library and a searched Library
+  // page never hand each other a cached list.
   const { data, refresh, status } = useAsyncData<TrackWithJob[]>(
-    'library',
+    () => query.value ? `library:${query.value}` : 'library',
     () => $fetch<TrackWithJob[]>('/api/tracks', { query: { q: query.value || undefined } }),
-    { default: () => [], watch: [query] },
+    { default: () => [] },
   )
+  watch(version, () => void refresh())
   const tracks = computed(() => data.value ?? [])
   // A separating card links to its Job, so it is watched until it is done too.
   const importing = computed(() => tracks.value.some(track =>
@@ -44,40 +46,6 @@ export function useLibrary() {
   watch(importing, schedulePoll, { immediate: true })
   onBeforeUnmount(stopPolling)
 
-  async function upload(files: Iterable<File>) {
-    uploadError.value = null
-    const failures: ErrorText[] = []
-    for (const file of files) {
-      uploading.value++
-      try {
-        const form = new FormData()
-        form.append('file', file, file.name)
-        await $fetch('/api/tracks', { method: 'POST', body: form })
-        // Show each Track as soon as it exists rather than after the whole batch.
-        await Promise.all([refresh(), refreshJobs()])
-      }
-      catch (error) {
-        const { message, details } = describeError(error, t)
-        failures.push({ message: t('library.uploadFailed', { file: file.name, reason: message }), details })
-      }
-      finally {
-        uploading.value--
-      }
-    }
-    if (failures.length) {
-      uploadError.value = {
-        message: failures.map(f => f.message).join('\n'),
-        details: failures.map(f => f.details).filter(Boolean).join('\n\n') || null,
-      }
-    }
-  }
-
-  /** Starts an import from a YouTube URL. Rejects with the server's message when the URL is refused. */
-  async function importUrl(url: string) {
-    await $fetch('/api/tracks', { method: 'POST', body: { url } })
-    await Promise.all([refresh(), refreshJobs()])
-  }
-
   async function remove(track: TrackWithJob) {
     await $fetch(`/api/tracks/${track.id}`, { method: 'DELETE' })
     if (player.state.value.track?.id === track.id) player.close()
@@ -93,10 +61,6 @@ export function useLibrary() {
     query,
     tracks,
     loading: computed(() => status.value === 'pending' && tracks.value.length === 0),
-    uploading: computed(() => uploading.value > 0),
-    uploadError,
-    upload,
-    importUrl,
     remove,
     retry,
     /** Fetches the list again, and the Jobs with it: after something else started an import. */

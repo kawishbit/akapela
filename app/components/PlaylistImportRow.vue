@@ -28,7 +28,7 @@ const listId = useId()
 </script>
 
 <template>
-  <li class="rounded-[8px] bg-surface">
+  <li class="rounded-[16px] bg-surface">
     <div class="flex items-center gap-3 p-3">
       <div class="flex size-14 shrink-0 items-center justify-center rounded-[6px] bg-surface-mid">
         <Loader2

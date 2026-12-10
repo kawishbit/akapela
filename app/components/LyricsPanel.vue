@@ -114,7 +114,7 @@ async function saveTyped() {
 </script>
 
 <template>
-  <section class="rounded-[8px] bg-surface p-4 sm:p-5">
+  <section class="rounded-[20px] bg-surface p-5">
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <h2 class="text-lg font-extrabold tracking-tight text-text">
         {{ t('lyricsPanel.heading') }}
