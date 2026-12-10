@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowLeft, CloudDownload, CloudUpload, Cpu, Gauge, ExternalLink, FolderOpen, Headphones, Loader2, Minus, Monitor, Moon, Plus, RefreshCw, Search, Settings2, Sun } from 'lucide-vue-next'
+import { CloudDownload, CloudUpload, Cpu, Gauge, ExternalLink, FolderOpen, Headphones, Loader2, Minus, Monitor, Moon, Plus, RefreshCw, Search, Settings2, Sun } from 'lucide-vue-next'
 import type { LyricsProviderName } from '~~/shared/lyrics'
 import { AUDIO_FORMAT_LABELS } from '~~/shared/audio-format'
 import { RELEASES_URL } from '~/utils/update-prompt'
@@ -188,21 +188,13 @@ useHead(() => ({ title: t('app.pageTitle', { page: t('settings.title') }) }))
 </script>
 
 <template>
-  <main class="mx-auto max-w-2xl px-4 pb-36 pt-6 sm:pb-28 sm:pt-8">
-    <NuxtLink
-      to="/"
-      class="mb-4 inline-flex h-11 items-center gap-2 rounded-pill pr-4 text-sm font-bold text-text-muted transition hover:text-text"
-    >
-      <ArrowLeft class="size-4" />
-      {{ t('common.library') }}
-    </NuxtLink>
-
-    <h1 class="mb-6 text-3xl font-extrabold tracking-tight">
+  <main class="mx-auto max-w-3xl px-4 pb-44 pt-4 sm:px-6 sm:pb-32 sm:pt-6">
+    <h1 class="mb-6 text-4xl font-black leading-none tracking-tight sm:text-5xl">
       {{ t('settings.title') }}
     </h1>
 
     <div class="flex flex-col gap-4">
-      <section class="rounded-[8px] bg-surface p-4 sm:p-5">
+      <section class="rounded-[20px] bg-surface p-5">
         <h2 class="text-lg font-extrabold tracking-tight text-text">
           {{ t('settings.language.heading') }}
         </h2>
@@ -233,7 +225,7 @@ useHead(() => ({ title: t('app.pageTitle', { page: t('settings.title') }) }))
         </div>
       </section>
 
-      <section class="rounded-[8px] bg-surface p-4 sm:p-5">
+      <section class="rounded-[20px] bg-surface p-5">
         <h2 class="text-lg font-extrabold tracking-tight text-text">
           {{ t('settings.appearance.heading') }}
         </h2>
@@ -265,7 +257,7 @@ useHead(() => ({ title: t('app.pageTitle', { page: t('settings.title') }) }))
         </div>
       </section>
 
-      <section class="rounded-[8px] bg-surface p-4 sm:p-5">
+      <section class="rounded-[20px] bg-surface p-5">
         <h2 class="text-lg font-extrabold tracking-tight text-text">
           {{ t('settings.lyricsProvider.heading') }}
         </h2>
@@ -294,7 +286,7 @@ useHead(() => ({ title: t('app.pageTitle', { page: t('settings.title') }) }))
         </div>
       </section>
 
-      <section class="rounded-[8px] bg-surface p-4 sm:p-5">
+      <section class="rounded-[20px] bg-surface p-5">
         <h2 class="text-lg font-extrabold tracking-tight text-text">
           {{ t('settings.recording.heading') }}
         </h2>
@@ -329,7 +321,7 @@ useHead(() => ({ title: t('app.pageTitle', { page: t('settings.title') }) }))
         </div>
       </section>
 
-      <section class="rounded-[8px] bg-surface p-4 sm:p-5">
+      <section class="rounded-[20px] bg-surface p-5">
         <h2 class="text-lg font-extrabold tracking-tight text-text">
           {{ t('settings.separation.heading') }}
         </h2>
@@ -431,7 +423,7 @@ useHead(() => ({ title: t('app.pageTitle', { page: t('settings.title') }) }))
 
       </section>
 
-      <section class="rounded-[8px] bg-surface p-4 sm:p-5">
+      <section class="rounded-[20px] bg-surface p-5">
         <h2 class="text-lg font-extrabold tracking-tight text-text">
           {{ t('settings.storage.heading') }}
         </h2>
@@ -470,7 +462,7 @@ useHead(() => ({ title: t('app.pageTitle', { page: t('settings.title') }) }))
            server, so there is nothing here to show or change. -->
       <section
         v-if="isDesktop && libraryDir !== ''"
-        class="rounded-[8px] bg-surface p-4 sm:p-5"
+        class="rounded-[20px] bg-surface p-5"
       >
         <h2 class="text-lg font-extrabold tracking-tight text-text">
           {{ t('settings.library.heading') }}
@@ -511,7 +503,7 @@ useHead(() => ({ title: t('app.pageTitle', { page: t('settings.title') }) }))
 
       <section
         v-if="ytDlpUpdatable"
-        class="rounded-[8px] bg-surface p-4 sm:p-5"
+        class="rounded-[20px] bg-surface p-5"
       >
         <h2 class="text-lg font-extrabold tracking-tight text-text">
           {{ t('settings.ytDlp.heading') }}
@@ -552,7 +544,7 @@ useHead(() => ({ title: t('app.pageTitle', { page: t('settings.title') }) }))
         />
       </section>
 
-      <section class="rounded-[8px] bg-surface p-4 sm:p-5">
+      <section class="rounded-[20px] bg-surface p-5">
         <h2 class="text-lg font-extrabold tracking-tight text-text">
           {{ t('settings.backup.heading') }}
         </h2>
@@ -604,7 +596,7 @@ useHead(() => ({ title: t('app.pageTitle', { page: t('settings.title') }) }))
 
       <section
         v-if="isDesktop"
-        class="rounded-[8px] bg-surface p-4 sm:p-5"
+        class="rounded-[20px] bg-surface p-5"
       >
         <h2 class="text-lg font-extrabold tracking-tight text-text">
           {{ t('settings.about.heading') }}

@@ -41,7 +41,7 @@ const active = computed(() => isActiveJob(props.job))
 <template>
   <li
     :id="job.id"
-    class="flex scroll-mt-24 items-center gap-3 rounded-[8px] bg-surface p-3 transition-shadow"
+    class="flex scroll-mt-24 items-center gap-3 rounded-[16px] bg-surface p-3 transition-shadow"
     :class="{ 'shadow-[0_0_0_2px_var(--color-accent)]': highlighted }"
   >
     <NuxtLink

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronDown, Link2, Link2Off, Loader2, Minus, Plus, RotateCcw, X } from 'lucide-vue-next'
+import { Link2, Link2Off, Loader2, Minus, Plus, RotateCcw, X } from 'lucide-vue-next'
 import {
   DEFAULT_ADJUSTMENTS,
   LOWPASS_HZ_MAX,
@@ -15,7 +15,13 @@ import {
 } from '~~/shared/adjustments'
 import { presetAdjustments } from '~~/shared/preset'
 
+/**
+ * The Mixing desk: Pitch and Tempo as big readouts with fine steps, and the
+ * effects as vertical faders. The Track page puts its Stem Levels in the
+ * `faders` slot, so everything that changes the sound sits on one desk.
+ */
 const props = defineProps<{ adjustments: Adjustments }>()
+defineSlots<{ faders?: () => unknown }>()
 const emit = defineEmits<{ change: [patch: Partial<Adjustments>], reset: [] }>()
 
 const { t, locale } = useI18n()
@@ -111,27 +117,15 @@ function onLowpassInput(event: Event) {
 
 <template>
   <section
-    class="rounded-[8px] bg-surface p-4 shadow-[var(--shadow-medium)] sm:p-5"
+    class="rounded-[24px] bg-surface p-5 sm:p-6"
     :aria-label="t('adjustments.heading')"
   >
-    <div class="mb-4 flex items-center justify-between gap-3">
-      <h2 class="text-lg font-semibold">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <h2 class="text-xl font-extrabold tracking-tight">
         {{ t('adjustments.heading') }}
       </h2>
-      <button
-        type="button"
-        class="inline-flex h-11 items-center gap-2 rounded-pill border border-border-light px-4 text-xs font-bold text-text transition hover:border-text disabled:border-border disabled:text-text-muted"
-        :disabled="isDefault"
-        @click="emit('reset')"
-      >
-        <RotateCcw class="size-3.5" />
-        {{ t('adjustments.reset') }}
-      </button>
-    </div>
-
-    <div class="flex flex-col gap-5">
       <div
-        class="flex flex-wrap items-center gap-2"
+        class="flex flex-wrap items-center gap-1.5"
         role="group"
         :aria-label="t('adjustments.presets')"
       >
@@ -142,7 +136,7 @@ function onLowpassInput(event: Event) {
         >
           <button
             type="button"
-            class="inline-flex h-10 items-center rounded-pill bg-surface-mid pl-4 pr-4 text-xs font-bold text-text transition hover:bg-card"
+            class="inline-flex h-9 items-center rounded-pill bg-card px-3.5 text-xs font-bold text-text transition hover:bg-card-alt"
             :class="{ 'pr-8': !preset.builtIn }"
             @click="applyPreset(preset.id)"
           >
@@ -158,7 +152,6 @@ function onLowpassInput(event: Event) {
             <X class="size-3.5" />
           </button>
         </div>
-
         <form
           v-if="savingAs"
           class="flex items-center gap-1.5"
@@ -170,12 +163,12 @@ function onLowpassInput(event: Event) {
             autofocus
             :placeholder="t('adjustments.presetName')"
             maxlength="60"
-            class="h-10 w-36 rounded-pill border border-border-light bg-surface px-3 text-xs font-bold text-text outline-none focus:border-text"
+            class="h-9 w-36 rounded-pill border border-border-light bg-ground px-3 text-xs font-bold text-text outline-none focus:border-text"
             @keydown.escape="cancelSaveAs"
           >
           <button
             type="submit"
-            class="flex h-10 items-center rounded-pill bg-accent shadow-glow px-3 text-xs font-bold text-accent-ink transition hover:brightness-110 disabled:opacity-60"
+            class="flex h-9 items-center rounded-pill bg-accent px-3 text-xs font-bold text-accent-ink shadow-glow transition hover:brightness-110 disabled:opacity-60"
             :disabled="presets.saving.value || saveName.trim().length === 0"
           >
             <Loader2
@@ -186,7 +179,7 @@ function onLowpassInput(event: Event) {
           </button>
           <button
             type="button"
-            class="flex size-10 items-center justify-center rounded-full text-text-muted transition hover:bg-surface-mid hover:text-text"
+            class="flex size-9 items-center justify-center rounded-full text-text-muted transition hover:bg-surface-mid hover:text-text"
             :aria-label="t('adjustments.cancelSave')"
             @click="cancelSaveAs"
           >
@@ -196,196 +189,230 @@ function onLowpassInput(event: Event) {
         <button
           v-else
           type="button"
-          class="inline-flex h-10 items-center gap-1.5 rounded-pill border border-dashed border-border-light px-4 text-xs font-bold text-text-muted transition hover:border-text hover:text-text"
+          class="inline-flex h-9 items-center gap-1.5 rounded-pill border border-dashed border-border-light px-3.5 text-xs font-bold text-text-muted transition hover:border-text hover:text-text"
           @click="startSaveAs"
         >
           <Plus class="size-3.5" />
           {{ t('adjustments.saveAs') }}
         </button>
-      </div>
-
-      <ErrorMessage
-        :error="presets.saveError.value"
-      />
-
-      <div>
-        <div class="mb-1 flex items-baseline justify-between">
-          <label
-            for="adjust-pitch"
-            class="text-sm font-bold"
-          >{{ t('adjustments.pitch') }}</label>
-          <output
-            for="adjust-pitch"
-            class="text-2xl font-bold tabular-nums"
-            :class="adjustments.linked ? 'text-text-muted' : 'text-text'"
-          >{{ formatPitch(heardPitch, locale) }}</output>
-        </div>
-        <div class="flex items-center gap-2">
-          <button
-            type="button"
-            class="flex size-12 shrink-0 items-center justify-center rounded-full bg-surface-mid text-text transition hover:bg-card disabled:text-text-muted disabled:hover:bg-surface-mid"
-            :disabled="adjustments.linked || adjustments.pitchSemitones <= PITCH_SEMITONES_MIN"
-            :aria-label="t('adjustments.lowerPitch')"
-            @click="setPitch(adjustments.pitchSemitones - 1)"
-          >
-            <Minus class="size-5" />
-          </button>
-          <input
-            id="adjust-pitch"
-            v-range-fill
-            type="range"
-            class="h-12 min-w-0 flex-1 cursor-pointer range-neon disabled:cursor-default disabled:opacity-50"
-            :min="PITCH_SEMITONES_MIN"
-            :max="PITCH_SEMITONES_MAX"
-            step="1"
-            :value="Math.round(heardPitch)"
-            :disabled="adjustments.linked"
-            :aria-label="t('adjustments.pitchSlider')"
-            :aria-valuetext="formatPitch(heardPitch, locale)"
-            @input="onPitchInput"
-          >
-          <button
-            type="button"
-            class="flex size-12 shrink-0 items-center justify-center rounded-full bg-surface-mid text-text transition hover:bg-card disabled:text-text-muted disabled:hover:bg-surface-mid"
-            :disabled="adjustments.linked || adjustments.pitchSemitones >= PITCH_SEMITONES_MAX"
-            :aria-label="t('adjustments.raisePitch')"
-            @click="setPitch(adjustments.pitchSemitones + 1)"
-          >
-            <Plus class="size-5" />
-          </button>
-        </div>
-        <p
-          v-if="adjustments.linked"
-          class="mt-1 text-xs text-text-muted"
+        <button
+          type="button"
+          class="inline-flex h-9 items-center gap-1.5 rounded-pill px-3 text-xs font-bold text-text-muted transition hover:text-text disabled:opacity-40 disabled:hover:text-text-muted"
+          :disabled="isDefault"
+          @click="emit('reset')"
         >
-          {{ t('adjustments.followingTempo') }}
-        </p>
+          <RotateCcw class="size-3.5" />
+          {{ t('adjustments.reset') }}
+        </button>
+      </div>
+    </div>
+
+    <ErrorMessage
+      class="mt-3"
+      :error="presets.saveError.value"
+    />
+
+    <div class="mt-5 grid gap-4 xl:grid-cols-[minmax(0,1fr)_auto]">
+      <div class="flex flex-col gap-3">
+        <div class="grid gap-3 sm:grid-cols-2">
+          <!-- Pitch -->
+          <div class="flex flex-col items-center gap-3 rounded-[18px] bg-card p-4">
+            <label
+              for="adjust-pitch"
+              class="text-sm font-bold text-text-muted"
+            >{{ t('adjustments.pitch') }}</label>
+            <EditableValue
+              class="text-5xl font-black tracking-tight"
+              :class="adjustments.linked ? 'text-text-muted' : 'text-text'"
+              :text="formatPitch(heardPitch, locale)"
+              :value="adjustments.pitchSemitones"
+              :min="PITCH_SEMITONES_MIN"
+              :max="PITCH_SEMITONES_MAX"
+              unit="st"
+              :name="t('adjustments.pitch')"
+              :disabled="adjustments.linked"
+              @commit="setPitch"
+            />
+            <div class="flex w-full items-center gap-2">
+              <button
+                type="button"
+                class="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface text-text transition hover:bg-ground disabled:text-text-muted disabled:hover:bg-surface"
+                :disabled="adjustments.linked || adjustments.pitchSemitones <= PITCH_SEMITONES_MIN"
+                :aria-label="t('adjustments.lowerPitch')"
+                @click="setPitch(adjustments.pitchSemitones - 1)"
+              >
+                <Minus class="size-4" />
+              </button>
+              <input
+                id="adjust-pitch"
+                v-range-fill
+                type="range"
+                class="h-10 min-w-0 flex-1 cursor-pointer range-neon disabled:cursor-default disabled:opacity-50"
+                :min="PITCH_SEMITONES_MIN"
+                :max="PITCH_SEMITONES_MAX"
+                step="1"
+                :value="Math.round(heardPitch)"
+                :disabled="adjustments.linked"
+                :aria-label="t('adjustments.pitchSlider')"
+                :aria-valuetext="formatPitch(heardPitch, locale)"
+                @input="onPitchInput"
+              >
+              <button
+                type="button"
+                class="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface text-text transition hover:bg-ground disabled:text-text-muted disabled:hover:bg-surface"
+                :disabled="adjustments.linked || adjustments.pitchSemitones >= PITCH_SEMITONES_MAX"
+                :aria-label="t('adjustments.raisePitch')"
+                @click="setPitch(adjustments.pitchSemitones + 1)"
+              >
+                <Plus class="size-4" />
+              </button>
+            </div>
+            <p
+              v-if="adjustments.linked"
+              class="-mt-1 text-xs text-text-muted"
+            >
+              {{ t('adjustments.followingTempo') }}
+            </p>
+          </div>
+
+          <!-- Tempo -->
+          <div class="flex flex-col items-center gap-3 rounded-[18px] bg-card p-4">
+            <label
+              for="adjust-tempo"
+              class="text-sm font-bold text-text-muted"
+            >{{ t('adjustments.tempo') }}</label>
+            <EditableValue
+              class="text-5xl font-black tracking-tight"
+              :text="formatTempo(adjustments.tempoPercent)"
+              :value="adjustments.tempoPercent"
+              :min="TEMPO_PERCENT_MIN"
+              :max="TEMPO_PERCENT_MAX"
+              unit="%"
+              :name="t('adjustments.tempo')"
+              @commit="setTempo"
+            />
+            <div class="flex w-full items-center gap-2">
+              <button
+                type="button"
+                class="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface text-text transition hover:bg-ground disabled:text-text-muted disabled:hover:bg-surface"
+                :disabled="adjustments.tempoPercent <= TEMPO_PERCENT_MIN"
+                :aria-label="t('adjustments.slower')"
+                @click="setTempo(adjustments.tempoPercent - 1)"
+              >
+                <Minus class="size-4" />
+              </button>
+              <input
+                id="adjust-tempo"
+                v-range-fill
+                type="range"
+                class="h-10 min-w-0 flex-1 cursor-pointer range-neon"
+                :min="TEMPO_PERCENT_MIN"
+                :max="TEMPO_PERCENT_MAX"
+                step="1"
+                :value="adjustments.tempoPercent"
+                :aria-label="t('adjustments.tempoSlider')"
+                :aria-valuetext="formatTempo(adjustments.tempoPercent)"
+                @input="onTempoInput"
+              >
+              <button
+                type="button"
+                class="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface text-text transition hover:bg-ground disabled:text-text-muted disabled:hover:bg-surface"
+                :disabled="adjustments.tempoPercent >= TEMPO_PERCENT_MAX"
+                :aria-label="t('adjustments.faster')"
+                @click="setTempo(adjustments.tempoPercent + 1)"
+              >
+                <Plus class="size-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          class="inline-flex h-11 items-center justify-center gap-2 self-start rounded-pill px-5 text-xs font-bold transition"
+          :class="adjustments.linked ? 'bg-accent text-accent-ink hover:brightness-110' : 'bg-card text-text hover:bg-card-alt'"
+          :aria-pressed="adjustments.linked"
+          @click="emit('change', { linked: !adjustments.linked })"
+        >
+          <Link2
+            v-if="adjustments.linked"
+            class="size-4"
+          />
+          <Link2Off
+            v-else
+            class="size-4"
+          />
+          {{ t('adjustments.link') }}
+        </button>
       </div>
 
-      <div>
-        <div class="mb-1 flex items-baseline justify-between">
-          <label
-            for="adjust-tempo"
-            class="text-sm font-bold"
-          >{{ t('adjustments.tempo') }}</label>
-          <output
-            for="adjust-tempo"
-            class="text-2xl font-bold tabular-nums"
-          >{{ formatTempo(adjustments.tempoPercent) }}</output>
-        </div>
-        <div class="flex items-center gap-2">
-          <button
-            type="button"
-            class="flex size-12 shrink-0 items-center justify-center rounded-full bg-surface-mid text-text transition hover:bg-card disabled:text-text-muted disabled:hover:bg-surface-mid"
-            :disabled="adjustments.tempoPercent <= TEMPO_PERCENT_MIN"
-            :aria-label="t('adjustments.slower')"
-            @click="setTempo(adjustments.tempoPercent - 1)"
-          >
-            <Minus class="size-5" />
-          </button>
+      <!-- The faders: the Track's Stem Levels when it has Stems, then the effects. -->
+      <div class="flex items-stretch justify-center gap-2 overflow-x-auto rounded-[18px] bg-card p-4">
+        <slot name="faders" />
+        <div
+          v-if="$slots.faders"
+          class="mx-1 w-px shrink-0 bg-border"
+          aria-hidden="true"
+        />
+        <div class="flex w-[4.5rem] flex-col items-center gap-2 text-center">
+          <EditableValue
+            class="text-sm font-extrabold"
+            :text="formatReverbAmount(adjustments.reverbAmount)"
+            :value="adjustments.reverbAmount"
+            :min="REVERB_AMOUNT_MIN"
+            :max="REVERB_AMOUNT_MAX"
+            unit="%"
+            :name="t('adjustments.reverb')"
+            @commit="setReverb"
+          />
           <input
-            id="adjust-tempo"
+            id="adjust-reverb"
             v-range-fill
             type="range"
-            class="h-12 min-w-0 flex-1 cursor-pointer range-neon"
-            :min="TEMPO_PERCENT_MIN"
-            :max="TEMPO_PERCENT_MAX"
+            class="h-36 cursor-pointer range-fader"
+            :min="REVERB_AMOUNT_MIN"
+            :max="REVERB_AMOUNT_MAX"
             step="1"
-            :value="adjustments.tempoPercent"
-            :aria-label="t('adjustments.tempoSlider')"
-            :aria-valuetext="formatTempo(adjustments.tempoPercent)"
-            @input="onTempoInput"
+            :value="adjustments.reverbAmount"
+            :aria-label="t('adjustments.reverbSlider')"
+            :aria-valuetext="formatReverbAmount(adjustments.reverbAmount)"
+            @input="onReverbInput"
           >
-          <button
-            type="button"
-            class="flex size-12 shrink-0 items-center justify-center rounded-full bg-surface-mid text-text transition hover:bg-card disabled:text-text-muted disabled:hover:bg-surface-mid"
-            :disabled="adjustments.tempoPercent >= TEMPO_PERCENT_MAX"
-            :aria-label="t('adjustments.faster')"
-            @click="setTempo(adjustments.tempoPercent + 1)"
+          <label
+            for="adjust-reverb"
+            class="text-xs font-bold leading-tight text-text-soft"
+          >{{ t('adjustments.reverb') }}</label>
+        </div>
+        <div class="flex w-[4.5rem] flex-col items-center gap-2 text-center">
+          <EditableValue
+            class="whitespace-nowrap text-sm font-extrabold"
+            :text="formatLowpassHz(adjustments.lowpassHz, t('adjustments.lowpassOff'), locale)"
+            :value="adjustments.lowpassHz"
+            :min="LOWPASS_HZ_MIN"
+            :max="LOWPASS_HZ_MAX"
+            unit="Hz"
+            :name="t('adjustments.lowpass')"
+            @commit="setLowpass"
+          />
+          <input
+            id="adjust-lowpass"
+            v-range-fill
+            type="range"
+            class="h-36 cursor-pointer range-fader"
+            min="0"
+            :max="LOWPASS_SLIDER_MAX"
+            step="1"
+            :value="lowpassSliderValue"
+            :aria-label="t('adjustments.lowpassSlider')"
+            :aria-valuetext="formatLowpassHz(adjustments.lowpassHz, t('adjustments.lowpassOff'), locale)"
+            @input="onLowpassInput"
           >
-            <Plus class="size-5" />
-          </button>
+          <label
+            for="adjust-lowpass"
+            class="text-xs font-bold leading-tight text-text-soft"
+          >{{ t('adjustments.lowpass') }}</label>
         </div>
       </div>
-
-      <button
-        type="button"
-        class="inline-flex h-12 items-center justify-center gap-2 self-start rounded-pill px-5 text-xs font-bold transition"
-        :class="adjustments.linked ? 'bg-accent text-accent-ink hover:brightness-110' : 'bg-surface-mid text-text hover:bg-card'"
-        :aria-pressed="adjustments.linked"
-        @click="emit('change', { linked: !adjustments.linked })"
-      >
-        <Link2
-          v-if="adjustments.linked"
-          class="size-4"
-        />
-        <Link2Off
-          v-else
-          class="size-4"
-        />
-        {{ t('adjustments.link') }}
-      </button>
-
-      <details class="group border-t border-border-light pt-4">
-        <summary class="flex cursor-pointer list-none items-center justify-between text-sm font-bold [&::-webkit-details-marker]:hidden">
-          {{ t('adjustments.effects') }}
-          <ChevronDown class="size-4 text-text-muted transition-transform group-open:rotate-180" />
-        </summary>
-
-        <div class="mt-4 flex flex-col gap-5">
-          <div>
-            <div class="mb-1 flex items-baseline justify-between">
-              <label
-                for="adjust-reverb"
-                class="text-sm font-bold"
-              >{{ t('adjustments.reverb') }}</label>
-              <output
-                for="adjust-reverb"
-                class="text-2xl font-bold tabular-nums"
-              >{{ formatReverbAmount(adjustments.reverbAmount) }}</output>
-            </div>
-            <input
-              id="adjust-reverb"
-              v-range-fill
-              type="range"
-              class="h-12 w-full cursor-pointer range-neon"
-              :min="REVERB_AMOUNT_MIN"
-              :max="REVERB_AMOUNT_MAX"
-              step="1"
-              :value="adjustments.reverbAmount"
-              :aria-label="t('adjustments.reverbSlider')"
-              :aria-valuetext="formatReverbAmount(adjustments.reverbAmount)"
-              @input="onReverbInput"
-            >
-          </div>
-
-          <div>
-            <div class="mb-1 flex items-baseline justify-between">
-              <label
-                for="adjust-lowpass"
-                class="text-sm font-bold"
-              >{{ t('adjustments.lowpass') }}</label>
-              <output
-                for="adjust-lowpass"
-                class="text-2xl font-bold tabular-nums"
-              >{{ formatLowpassHz(adjustments.lowpassHz, t('adjustments.lowpassOff'), locale) }}</output>
-            </div>
-            <input
-              id="adjust-lowpass"
-              v-range-fill
-              type="range"
-              class="h-12 w-full cursor-pointer range-neon"
-              min="0"
-              :max="LOWPASS_SLIDER_MAX"
-              step="1"
-              :value="lowpassSliderValue"
-              :aria-label="t('adjustments.lowpassSlider')"
-              :aria-valuetext="formatLowpassHz(adjustments.lowpassHz, t('adjustments.lowpassOff'), locale)"
-              @input="onLowpassInput"
-            >
-          </div>
-        </div>
-      </details>
     </div>
   </section>
 </template>

@@ -7,7 +7,7 @@ import type { ErrorText } from '~/utils/errors'
 // The Lyrics fill the screen here; the persistent player bar would only steal
 // room from them, so this page carries its own transport.
 // Nothing interrupts a Take: an Update waits until the singer leaves this page.
-definePageMeta({ playerBar: false, updatePrompt: false })
+definePageMeta({ playerBar: false, immersive: true, updatePrompt: false })
 
 const SAVE_DEBOUNCE_MS = 400
 
@@ -158,6 +158,16 @@ function onVolumeInput(event: Event) {
   player.setVolume(Number((event.target as HTMLInputElement).value))
 }
 
+/**
+ * Who sings after this, so the room can see it coming: the first entry in the
+ * Queue that is not the one being sung now.
+ */
+const { entries: queueEntries } = useQueue()
+const nextEntry = computed(() => queueEntries.value.find(entry => entry.id !== turn.entry.value?.id) ?? null)
+
+/** The banner: the singer's name when the Queue said who, otherwise the song. */
+const singerName = computed(() => turn.entry.value?.singerName ?? null)
+
 useHead(() => ({ title: track.value ? t('app.pageTitle', { page: t('sing.pageTitle', { title: track.value.title }) }) : 'Akapela' }))
 </script>
 
@@ -166,7 +176,7 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: t('sing.pageTit
     class="inset-0 flex flex-col overflow-hidden bg-ground"
     :class="hasTitleBar ? 'absolute' : 'fixed'"
   >
-    <!-- Besides the neon current line, the cover art is the only colour on the page (DESIGN.md §1). -->
+    <!-- The cover art is the only colour on the page (DESIGN.md §1). -->
     <div
       v-if="track"
       class="pointer-events-none absolute inset-0"
@@ -175,36 +185,57 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: t('sing.pageTit
       <img
         :src="`/api/tracks/${track.id}/cover?v=${track.updatedAt}`"
         alt=""
-        class="size-full scale-125 object-cover opacity-40 blur-3xl"
+        class="size-full scale-125 object-cover opacity-45 blur-3xl"
       >
-      <div class="absolute inset-0 bg-gradient-to-b from-ground/60 via-ground/75 to-ground" />
+      <div class="absolute inset-0 bg-gradient-to-b from-ground/55 via-ground/75 to-ground" />
     </div>
 
-    <header class="relative z-10 flex items-center gap-3 px-4 pt-4 sm:px-6 sm:pt-6">
+    <header class="relative z-10 flex items-center gap-3 px-4 pt-4 sm:gap-4 sm:px-6 sm:pt-6">
       <NuxtLink
         :to="`/tracks/${id}`"
-        class="flex size-11 shrink-0 items-center justify-center rounded-full text-text-muted transition hover:bg-surface-mid hover:text-text"
+        class="flex size-11 shrink-0 items-center justify-center rounded-full bg-card/70 text-text backdrop-blur transition hover:bg-card"
         :aria-label="t('sing.back')"
       >
         <ChevronDown class="size-6" />
       </NuxtLink>
-      <div class="min-w-0 flex-1 text-center">
-        <p class="truncate text-sm font-bold text-text">
-          {{ songLabel }}<span
-            v-if="turn.entry.value?.singerName"
-            class="font-normal text-text-muted"
-          > · {{ turn.entry.value.singerName }}</span>
+      <SingerAvatar
+        v-if="singerName"
+        :name="singerName"
+        :size="44"
+        class="hidden sm:flex"
+      />
+      <div class="min-w-0 flex-1">
+        <p class="truncate text-lg font-black tracking-tight text-text sm:text-2xl">
+          {{ singerName ? t('sing.isSinging', { name: singerName }) : songLabel }}
         </p>
-        <p
-          v-if="adjustments"
-          class="truncate text-xs text-text-muted"
-        >
-          {{ formatPitch(effectivePitchSemitones(adjustments), locale) }} · {{ formatTempo(adjustments.tempoPercent) }}
+        <p class="truncate text-xs text-text-muted sm:text-sm">
+          <template v-if="singerName">
+            {{ songLabel }}<template v-if="adjustments"> · </template>
+          </template>
+          <template v-if="adjustments">
+            {{ formatPitch(effectivePitchSemitones(adjustments), locale) }} · {{ formatTempo(adjustments.tempoPercent) }}
+          </template>
           <template v-if="backingSourceLabel"> · {{ backingSourceLabel }}</template>
           <template v-if="lyricsLabel"> · {{ lyricsLabel }}</template>
         </p>
       </div>
-      <div class="size-11 shrink-0" />
+      <p
+        v-if="nextEntry"
+        class="hidden max-w-xs shrink-0 items-center gap-2.5 rounded-pill bg-card/70 py-1.5 pl-1.5 pr-4 text-sm backdrop-blur md:flex"
+      >
+        <SingerAvatar
+          :name="nextEntry.singerName"
+          :size="30"
+        />
+        <span class="min-w-0 truncate">
+          <span class="text-text-muted">{{ t('sing.next') }}</span>
+          <b class="font-extrabold">{{ nextEntry.singerName ?? nextEntry.track.title }}</b>
+          <span
+            v-if="nextEntry.singerName"
+            class="text-text-muted"
+          > · {{ nextEntry.track.title }}</span>
+        </span>
+      </p>
     </header>
 
     <div class="relative z-10 min-h-0 flex-1">
@@ -221,7 +252,7 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: t('sing.pageTit
         v-else
         class="flex h-full flex-col items-center justify-center px-6 text-center"
       >
-        <h1 class="text-lg font-semibold">
+        <h1 class="text-3xl font-black tracking-tight">
           {{ notFound ? t('track.notFound') : t('sing.noLyrics') }}
         </h1>
         <p class="mt-2 max-w-sm text-sm text-text-muted">
@@ -240,7 +271,7 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: t('sing.pageTit
         </p>
         <NuxtLink
           :to="`/tracks/${id}`"
-          class="mt-6 inline-flex h-12 items-center rounded-pill bg-surface-mid px-6 text-sm font-bold text-text transition hover:bg-card"
+          class="mt-6 inline-flex h-12 items-center rounded-pill bg-card px-6 text-sm font-bold text-text transition hover:bg-card-alt"
         >
           {{ t('sing.openTrack') }}
         </NuxtLink>
@@ -249,18 +280,12 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: t('sing.pageTit
 
     <footer
       class="relative z-10 flex flex-col items-center gap-3 px-4 pt-3 sm:px-6"
-      style="padding-bottom: calc(max(0.5rem, env(safe-area-inset-bottom)) + 1.5rem)"
+      style="padding-bottom: calc(max(0.5rem, env(safe-area-inset-bottom)) + 1.25rem)"
     >
       <ErrorMessage
         v-if="saveError"
         class="text-xs"
         :error="{ message: t('sing.offsetNotSaved', { reason: saveError.message }), details: saveError.details }"
-      />
-
-      <LyricsOffsetControl
-        v-if="track?.lyrics && transportAvailable"
-        :offset-ms="offsetMs"
-        @change="setOffset"
       />
 
       <div
@@ -271,7 +296,7 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: t('sing.pageTit
         <input
           v-range-fill
           type="range"
-          class="h-11 min-w-0 flex-1 cursor-pointer range-neon disabled:cursor-default"
+          class="h-10 min-w-0 flex-1 cursor-pointer range-neon disabled:cursor-default"
           min="0"
           :max="Math.max(durationMs, 1)"
           step="100"
@@ -282,65 +307,102 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: t('sing.pageTit
           @change="onSeek"
         >
         <span class="w-12 text-xs tabular-nums text-text-muted">-{{ formatDuration(Math.max(0, durationMs - shownMs)) }}</span>
-        <button
-          type="button"
-          class="flex size-14 shrink-0 items-center justify-center rounded-full bg-accent shadow-glow text-accent-ink transition hover:brightness-110 disabled:bg-surface-mid disabled:text-text-muted"
-          :disabled="!isCurrent || playerState.error !== null"
-          :aria-label="playerState.playing ? t('common.pause') : t('common.play')"
-          @click="player.toggle()"
-        >
-          <Loader2
-            v-if="playerState.loading"
-            class="size-6 animate-spin"
-          />
-          <Pause
-            v-else-if="playerState.playing"
-            class="size-6"
-            fill="currentColor"
-          />
-          <Play
-            v-else
-            class="size-6 translate-x-px"
-            fill="currentColor"
-          />
-        </button>
       </div>
 
+      <ErrorMessage
+        v-if="isCurrent"
+        :error="playerState.error"
+      />
+
+      <!-- On a phone the offset gets its own row; beside the record button there is no room. -->
       <div
-        v-if="track?.importState === 'ready' && transportAvailable"
-        class="flex w-full max-w-3xl items-center gap-3"
+        v-if="track?.lyrics && transportAvailable"
+        class="sm:hidden"
       >
-        <VolumeX
-          v-if="playerState.volume <= VOLUME_MIN"
-          class="size-4 shrink-0 text-text-muted"
-          aria-hidden="true"
+        <LyricsOffsetControl
+          :offset-ms="offsetMs"
+          @change="setOffset"
         />
-        <Volume2
-          v-else
-          class="size-4 shrink-0 text-text-muted"
-          aria-hidden="true"
-        />
-        <input
-          v-range-fill
-          type="range"
-          class="h-11 w-full max-w-40 cursor-pointer range-neon"
-          :min="VOLUME_MIN"
-          :max="VOLUME_MAX"
-          step="0.01"
-          :value="playerState.volume"
-          :aria-label="t('playerBar.volume')"
-          :aria-valuetext="formatGain(playerState.volume)"
-          @input="onVolumeInput"
-        >
       </div>
+
+      <RecordControl
+        v-if="track?.importState === 'ready'"
+        :recorder="recorder"
+      >
+        <template #before>
+          <div
+            v-if="transportAvailable"
+            class="flex items-center gap-3 sm:gap-5"
+          >
+            <!-- Volume: a speaker that opens a slider on wide screens, just the slider's job on a phone. -->
+            <div class="hidden items-center gap-2 sm:flex">
+              <VolumeX
+                v-if="playerState.volume <= VOLUME_MIN"
+                class="size-4 shrink-0 text-text-muted"
+                aria-hidden="true"
+              />
+              <Volume2
+                v-else
+                class="size-4 shrink-0 text-text-muted"
+                aria-hidden="true"
+              />
+              <input
+                v-range-fill
+                type="range"
+                class="h-10 w-24 cursor-pointer range-neon"
+                :min="VOLUME_MIN"
+                :max="VOLUME_MAX"
+                step="0.01"
+                :value="playerState.volume"
+                :aria-label="t('playerBar.volume')"
+                :aria-valuetext="formatGain(playerState.volume)"
+                @input="onVolumeInput"
+              >
+            </div>
+            <button
+              type="button"
+              class="flex size-14 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink shadow-glow transition hover:brightness-110 disabled:bg-card disabled:text-text-muted disabled:shadow-none sm:size-16"
+              :disabled="!isCurrent || playerState.error !== null"
+              :aria-label="playerState.playing ? t('common.pause') : t('common.play')"
+              @click="player.toggle()"
+            >
+              <Loader2
+                v-if="playerState.loading"
+                class="size-6 animate-spin"
+              />
+              <Pause
+                v-else-if="playerState.playing"
+                class="size-6"
+                fill="currentColor"
+              />
+              <Play
+                v-else
+                class="size-6 translate-x-px"
+                fill="currentColor"
+              />
+            </button>
+          </div>
+        </template>
+        <template #after>
+          <div
+            v-if="track?.lyrics && transportAvailable"
+            class="hidden sm:block"
+          >
+            <LyricsOffsetControl
+              :offset-ms="offsetMs"
+              @change="setOffset"
+            />
+          </div>
+        </template>
+      </RecordControl>
 
       <!-- Live while playing and while recording: fading the Guide Vocal out
            mid-song is a real use. The Take keeps the levels it started at. -->
       <details
         v-if="isCurrent && backingSource === 'stems' && stemLevels"
-        class="group w-full max-w-3xl"
+        class="group w-full max-w-md"
       >
-        <summary class="flex h-11 cursor-pointer list-none items-center justify-center gap-2 text-xs font-bold text-text-muted transition hover:text-text [&::-webkit-details-marker]:hidden">
+        <summary class="flex h-10 cursor-pointer list-none items-center justify-center gap-2 text-xs font-bold text-text-muted transition hover:text-text [&::-webkit-details-marker]:hidden">
           {{ t('stemLevels.heading') }}
           <ChevronDown class="size-4 transition-transform group-open:rotate-180" />
         </summary>
@@ -350,16 +412,6 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: t('sing.pageTit
           @change="player.setStemLevels($event)"
         />
       </details>
-
-      <ErrorMessage
-        v-if="isCurrent"
-        :error="playerState.error"
-      />
-
-      <RecordControl
-        v-if="track?.importState === 'ready'"
-        :recorder="recorder"
-      />
     </footer>
   </main>
 </template>

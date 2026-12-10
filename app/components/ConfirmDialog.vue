@@ -35,7 +35,7 @@ function onKeydown(event: KeyboardEvent) {
       @keydown="onKeydown"
     >
       <div
-        class="w-full max-w-sm rounded-[8px] bg-card p-6 shadow-[var(--shadow-heavy)]"
+        class="w-full max-w-sm rounded-[20px] bg-card p-6 shadow-[var(--shadow-heavy)]"
         role="alertdialog"
         aria-modal="true"
         :aria-label="title"

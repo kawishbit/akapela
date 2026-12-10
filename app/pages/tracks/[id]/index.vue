@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowLeft, ListPlus, Loader2, Mic2, Pause, Pencil, Play, XCircle } from 'lucide-vue-next'
+import { Layers, ListPlus, Loader2, Mic2, Pause, Pencil, Play, XCircle } from 'lucide-vue-next'
 import type { ErrorText } from '~/utils/errors'
 
 const { t } = useI18n()
@@ -83,29 +83,40 @@ async function onEdited() {
   await refresh()
 }
 
+// The Stem Levels are faders on the Mixing desk, beside Pitch, Tempo and the effects.
+const stemLevels = useTrackStemLevels(() => track.value, () => void refresh())
+
+/** What the poster says about the Backing Track: Stems and the model that made them, or the original audio. */
+const backingLabel = computed(() => {
+  const current = track.value
+  if (!current) return null
+  if (current.backingSource === 'stems' && current.stemsModel) {
+    return t('track.onStems', { model: separationModelExplanation(current.stemsModel, t).label })
+  }
+  return t('backingSources.original')
+})
+
 useHead(() => ({ title: track.value ? t('app.pageTitle', { page: track.value.title }) : 'Akapela' }))
 </script>
 
 <template>
-  <main class="mx-auto max-w-6xl px-4 pb-36 pt-4 sm:pb-28 sm:pt-6">
-    <NuxtLink
-      to="/"
-      class="mb-4 inline-flex h-11 items-center gap-2 rounded-pill pr-4 text-sm font-bold text-text-muted transition hover:text-text"
-    >
-      <ArrowLeft class="size-4" />
-      {{ t('common.library') }}
-    </NuxtLink>
-
+  <main class="mx-auto max-w-7xl px-4 pb-44 pt-4 sm:px-6 sm:pb-32">
     <section
       v-if="notFound"
-      class="flex flex-col items-center rounded-[8px] bg-surface px-6 py-16 text-center shadow-[var(--shadow-medium)]"
+      class="flex flex-col items-center rounded-[24px] bg-surface px-6 py-16 text-center"
     >
-      <h1 class="text-lg font-semibold">
+      <h1 class="text-2xl font-extrabold tracking-tight">
         {{ t('track.notFound') }}
       </h1>
       <p class="mt-2 text-sm text-text-muted">
         {{ t('track.notFoundBody') }}
       </p>
+      <NuxtLink
+        to="/library"
+        class="mt-6 inline-flex h-11 items-center rounded-pill bg-card px-5 text-sm font-bold text-text transition hover:bg-card-alt"
+      >
+        {{ t('common.library') }}
+      </NuxtLink>
     </section>
 
     <template v-else-if="track">
@@ -113,104 +124,129 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: track.value.tit
         :track-id="track.id"
         :recorded="false"
       />
-      <header class="mb-6 flex flex-col gap-5 sm:flex-row sm:items-end">
-        <div class="relative mx-auto w-full max-w-64 shrink-0 sm:mx-0 sm:w-56">
-          <img
-            :src="`/api/tracks/${track.id}/cover?v=${track.updatedAt}`"
-            :alt="t('trackCard.cover', { title: track.title })"
-            class="aspect-square w-full rounded-[6px] bg-surface-mid object-cover shadow-[var(--shadow-heavy)]"
-            :class="{ 'opacity-40': track.importState !== 'ready' }"
-            width="512"
-            height="512"
-          >
-          <div
-            v-if="track.importState === 'importing'"
-            class="absolute inset-0 flex flex-col items-center justify-center gap-2 text-center"
-          >
-            <Loader2 class="size-8 animate-spin text-accent-text" />
-            <p class="text-xs font-bold">
-              {{ track.job?.state === 'running' ? t('trackCard.importing', { progress: track.job.progress }) : t('trackCard.waiting') }}
-            </p>
-          </div>
-          <div
-            v-else-if="track.importState === 'failed'"
-            class="absolute inset-0 flex items-center justify-center"
-          >
-            <XCircle class="size-12 text-negative" />
-          </div>
-        </div>
 
-        <div class="min-w-0 flex-1 text-center sm:text-left">
-          <p class="text-xs font-bold uppercase tracking-[1.4px] text-violet">
-            {{ t('track.eyebrow') }}
-          </p>
-          <div class="mt-1 flex items-start justify-center gap-2 sm:justify-start">
-            <h1 class="min-w-0 break-words text-3xl font-extrabold tracking-tight sm:text-4xl">
-              {{ track.title }}
-            </h1>
+      <div class="grid gap-6 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)] xl:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
+        <!-- The poster: the cover is the card, everything about the song sits on it. -->
+        <div class="flex flex-col gap-4 lg:sticky lg:top-24 lg:self-start">
+          <section class="relative flex aspect-[4/5] flex-col justify-end overflow-hidden rounded-[24px] bg-surface-mid shadow-[var(--shadow-heavy)] lg:aspect-[3/4]">
+            <img
+              :src="`/api/tracks/${track.id}/cover?v=${track.updatedAt}`"
+              :alt="t('trackCard.cover', { title: track.title })"
+              class="absolute inset-0 size-full object-cover"
+              :class="{ 'opacity-40': track.importState !== 'ready' }"
+              width="512"
+              height="512"
+            >
+            <div
+              class="absolute inset-0 bg-gradient-to-b from-transparent from-30% to-black/85"
+              aria-hidden="true"
+            />
+            <div
+              v-if="track.importState === 'importing'"
+              class="absolute inset-x-0 top-1/3 flex flex-col items-center gap-2 text-center text-white"
+            >
+              <Loader2 class="size-9 animate-spin text-accent" />
+              <p class="text-sm font-bold">
+                {{ track.job?.state === 'running' ? t('trackCard.importing', { progress: track.job.progress }) : t('trackCard.waiting') }}
+              </p>
+            </div>
+            <div
+              v-else-if="track.importState === 'failed'"
+              class="absolute inset-x-0 top-1/3 flex justify-center"
+            >
+              <XCircle class="size-14 text-negative" />
+            </div>
+
             <button
               type="button"
-              class="flex size-9 shrink-0 items-center justify-center rounded-full text-text-muted transition hover:bg-surface-mid hover:text-text"
+              class="absolute right-3 top-3 flex size-10 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur transition hover:bg-black/75"
               :aria-label="t('track.editLabel')"
               :title="t('common.edit')"
               @click="editing = true"
             >
               <Pencil class="size-4" />
             </button>
-          </div>
-          <p class="mt-1 text-sm text-text-muted">
-            <span>{{ track.artist ?? t('common.unknownArtist') }}</span>
-            <span v-if="track.importState === 'ready'"> · {{ formatDuration(track.durationMs) }}</span>
-          </p>
-          <p class="mt-1 truncate text-xs text-text-muted">
-            {{ sourceLabel }}
-          </p>
 
-          <div class="mt-5 flex flex-wrap items-center justify-center gap-3 sm:justify-start">
+            <div class="relative p-5 text-white sm:p-6">
+              <span
+                v-if="track.importState === 'ready' && backingLabel"
+                class="mb-3 inline-flex items-center gap-1.5 rounded-pill bg-black/45 px-3 py-1 text-xs font-bold backdrop-blur"
+              >
+                <Layers class="size-3.5 text-accent" />
+                {{ backingLabel }}
+              </span>
+              <h1 class="break-words text-4xl font-black leading-[0.95] tracking-tight sm:text-5xl">
+                {{ track.title }}
+              </h1>
+              <p class="mt-2 text-sm text-white/80">
+                <span>{{ track.artist ?? t('common.unknownArtist') }}</span>
+                <span v-if="track.importState === 'ready'"> · {{ formatDuration(track.durationMs) }}</span>
+              </p>
+              <p class="mt-0.5 truncate text-xs text-white/60">
+                {{ sourceLabel }}
+              </p>
+
+              <div
+                v-if="track.importState === 'ready'"
+                class="mt-5 flex flex-wrap items-center gap-2"
+              >
+                <NuxtLink
+                  :to="`/tracks/${track.id}/sing`"
+                  class="inline-flex h-12 items-center gap-2 rounded-pill bg-accent px-6 text-sm font-extrabold text-accent-ink shadow-glow transition hover:brightness-110"
+                >
+                  <Mic2 class="size-4" />
+                  {{ t('common.sing') }}
+                </NuxtLink>
+                <button
+                  type="button"
+                  class="inline-flex h-12 items-center gap-2 rounded-pill bg-black/45 px-5 text-sm font-bold text-white backdrop-blur transition hover:bg-black/65 disabled:opacity-60"
+                  :disabled="isCurrent && (playerState.loading || playerState.error !== null)"
+                  @click="isCurrent ? player.toggle() : player.open(track).then(() => player.play())"
+                >
+                  <Loader2
+                    v-if="isCurrent && playerState.loading"
+                    class="size-4 animate-spin"
+                  />
+                  <Pause
+                    v-else-if="isCurrent && playerState.playing"
+                    class="size-4"
+                    fill="currentColor"
+                  />
+                  <Play
+                    v-else
+                    class="size-4"
+                    fill="currentColor"
+                  />
+                  {{ isCurrent && playerState.playing ? t('common.pause') : t('common.play') }}
+                </button>
+                <button
+                  type="button"
+                  class="flex size-12 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur transition hover:bg-black/65"
+                  :aria-label="t('common.addToQueue')"
+                  :title="t('common.addToQueue')"
+                  @click="askToQueue(track)"
+                >
+                  <ListPlus class="size-5" />
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <div
+            v-if="track.importState === 'failed'"
+            class="flex flex-col gap-3 rounded-[20px] bg-surface p-5"
+          >
+            <ErrorMessage :error="failure" />
+            <YoutubeLinkRetry
+              v-if="needsLink"
+              :track-id="track.id"
+              :title="track.title"
+              @retried="refresh()"
+            />
             <button
-              v-if="track.importState === 'ready'"
+              v-else
               type="button"
-              class="inline-flex h-14 items-center gap-3 rounded-pill bg-accent shadow-glow pl-5 pr-7 text-sm font-bold text-accent-ink transition hover:brightness-110 disabled:opacity-60"
-              :disabled="isCurrent && (playerState.loading || playerState.error !== null)"
-              @click="isCurrent ? player.toggle() : player.open(track).then(() => player.play())"
-            >
-              <Loader2
-                v-if="isCurrent && playerState.loading"
-                class="size-5 animate-spin"
-              />
-              <Pause
-                v-else-if="isCurrent && playerState.playing"
-                class="size-5"
-                fill="currentColor"
-              />
-              <Play
-                v-else
-                class="size-5"
-                fill="currentColor"
-              />
-              {{ isCurrent && playerState.playing ? t('common.pause') : t('common.play') }}
-            </button>
-            <NuxtLink
-              v-if="track.importState === 'ready'"
-              :to="`/tracks/${track.id}/sing`"
-              class="inline-flex h-12 items-center gap-2 rounded-pill bg-surface-mid px-5 text-sm font-bold text-text transition hover:bg-card"
-            >
-              <Mic2 class="size-4" />
-              {{ t('common.sing') }}
-            </NuxtLink>
-            <button
-              v-if="track.importState === 'ready'"
-              type="button"
-              class="inline-flex h-12 items-center gap-2 rounded-pill border border-border-light px-5 text-sm font-bold text-text transition hover:border-text"
-              @click="askToQueue(track)"
-            >
-              <ListPlus class="size-4" />
-              {{ t('common.addToQueue') }}
-            </button>
-            <button
-              v-if="track.importState === 'failed' && !needsLink"
-              type="button"
-              class="inline-flex h-12 items-center gap-2 rounded-pill bg-surface-mid px-5 text-sm font-bold text-text transition hover:bg-card disabled:opacity-60"
+              class="inline-flex h-11 items-center gap-2 self-start rounded-pill bg-card px-5 text-sm font-bold text-text transition hover:bg-card-alt disabled:opacity-60"
               :disabled="retrying"
               @click="retry"
             >
@@ -221,73 +257,81 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: track.value.tit
               {{ t('track.retryImport') }}
             </button>
           </div>
-
-          <ErrorMessage
-            v-if="track.importState === 'failed'"
-            class="mt-3"
-            :error="failure"
-          />
-          <YoutubeLinkRetry
-            v-if="track.importState === 'failed' && needsLink"
-            class="mt-4 text-left"
-            :track-id="track.id"
-            :title="track.title"
-            @retried="refresh()"
-          />
           <ErrorMessage
             v-if="isCurrent"
-            class="mt-3"
             :error="playerState.error"
           />
-          <ErrorMessage
-            class="mt-3"
-            :error="actionError"
-          />
+          <ErrorMessage :error="actionError" />
         </div>
-      </header>
 
-      <SongPanel
-        v-if="track.importState === 'ready'"
-        class="mb-4"
-        :track="track"
-        @confirmed="track = $event"
-      />
+        <!-- Everything that changes the sound, then the words, the Takes, and where they came from. -->
+        <div
+          v-if="track.importState === 'ready'"
+          class="flex min-w-0 flex-col gap-4"
+        >
+          <AdjustmentsPanel
+            v-if="adjustments"
+            :adjustments="adjustments"
+            @change="player.setAdjustments($event)"
+            @reset="player.resetAdjustments()"
+          >
+            <template
+              v-if="track.hasStems && stemLevels.levels.value"
+              #faders
+            >
+              <StemLevelSliders
+                vertical
+                :levels="stemLevels.levels.value"
+                :disabled="track.backingSource !== 'stems'"
+                @change="stemLevels.set"
+              />
+            </template>
+          </AdjustmentsPanel>
+          <ErrorMessage
+            v-if="isCurrent && playerState.saveError"
+            :error="{
+              message: t('track.adjustmentsNotSaved', { reason: playerState.saveError.message }),
+              details: playerState.saveError.details,
+            }"
+          />
+          <ErrorMessage :error="stemLevels.error.value" />
 
-      <LyricsPanel
-        v-if="track.importState === 'ready'"
-        class="mb-4"
-        :track="track"
-        @changed="track = $event"
-      />
+          <div class="grid items-start gap-4 2xl:grid-cols-2">
+            <div class="flex min-w-0 flex-col gap-4">
+              <LyricsPanel
+                :track="track"
+                @changed="track = $event"
+              />
+              <SongPanel
+                :track="track"
+                @confirmed="track = $event"
+              />
+            </div>
+            <div class="flex min-w-0 flex-col gap-4">
+              <TakesPanel
+                :track="track"
+                @changed="refresh()"
+              />
+              <StemsPanel
+                :track="track"
+                @changed="refresh()"
+              />
+            </div>
+          </div>
+        </div>
 
-      <StemsPanel
-        v-if="track.importState === 'ready'"
-        class="mb-4"
-        :track="track"
-        @changed="refresh()"
-      />
-
-      <TakesPanel
-        v-if="track.importState === 'ready'"
-        class="mb-4"
-        :track="track"
-        @changed="refresh()"
-      />
-
-      <AdjustmentsPanel
-        v-if="track.importState === 'ready' && adjustments"
-        :adjustments="adjustments"
-        @change="player.setAdjustments($event)"
-        @reset="player.resetAdjustments()"
-      />
-      <ErrorMessage
-        v-if="isCurrent && playerState.saveError"
-        class="mt-3"
-        :error="{
-          message: t('track.adjustmentsNotSaved', { reason: playerState.saveError.message }),
-          details: playerState.saveError.details,
-        }"
-      />
+        <section
+          v-else
+          class="flex flex-col justify-center rounded-[24px] bg-surface p-8 text-text-muted lg:min-h-96"
+        >
+          <p class="text-lg font-bold text-text">
+            {{ track.importState === 'importing' ? t('track.importingTitle') : t('track.failedTitle') }}
+          </p>
+          <p class="mt-2 max-w-md text-sm">
+            {{ track.importState === 'importing' ? t('track.importingBody') : t('track.failedBody') }}
+          </p>
+        </section>
+      </div>
 
       <TrackEditDialog
         :open="editing"
@@ -300,7 +344,7 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: track.value.tit
 
     <ErrorMessage
       v-else-if="error"
-      class="rounded-[6px] bg-surface p-3"
+      class="rounded-[12px] bg-surface p-3"
       :error="describeError(error, t)"
     />
   </main>

@@ -22,14 +22,14 @@ const isNotFound = computed(() => props.error.statusCode === 404)
 const failure = computed(() => describeError(props.error, t))
 
 function goHome() {
-  clearError({ redirect: '/' })
+  clearError({ redirect: '/library' })
 }
 </script>
 
 <template>
   <div class="flex min-h-dvh flex-col items-center justify-center gap-4 bg-ground p-6 text-center text-text">
     <AlertTriangle class="size-10 text-negative" />
-    <h1 class="text-lg font-semibold">
+    <h1 class="text-3xl font-black tracking-tight">
       {{ isNotFound ? t('errorPage.notFoundTitle') : failure.message }}
     </h1>
     <p
@@ -49,7 +49,7 @@ function goHome() {
     </details>
     <button
       type="button"
-      class="rounded-full bg-accent shadow-glow px-4 py-2 text-sm font-medium text-accent-ink transition hover:brightness-110"
+      class="h-12 rounded-full bg-accent px-6 text-sm font-bold text-accent-ink shadow-glow transition hover:brightness-110"
       @click="goHome"
     >
       {{ t('errorPage.back') }}

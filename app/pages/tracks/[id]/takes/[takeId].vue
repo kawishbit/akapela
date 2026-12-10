@@ -258,7 +258,7 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: t('review.pageT
 </script>
 
 <template>
-  <main class="mx-auto max-w-2xl px-4 pb-12 pt-4 sm:pt-6">
+  <main class="mx-auto max-w-3xl px-4 pb-44 pt-4 sm:px-6 sm:pb-12 sm:pt-6">
     <NuxtLink
       :to="`/tracks/${id}`"
       class="mb-4 inline-flex h-11 items-center gap-2 rounded-pill pr-4 text-sm font-bold text-text-muted transition hover:text-text"
@@ -269,7 +269,7 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: t('review.pageT
 
     <section
       v-if="takeNotFound"
-      class="flex flex-col items-center rounded-[8px] bg-surface px-6 py-16 text-center shadow-[var(--shadow-medium)]"
+      class="flex flex-col items-center rounded-[20px] bg-surface px-6 py-16 text-center shadow-[var(--shadow-medium)]"
     >
       <h1 class="text-lg font-semibold">
         {{ t('review.notFound') }}
@@ -301,7 +301,7 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: t('review.pageT
       </header>
 
       <section
-        class="mb-4 flex flex-col gap-4 rounded-[8px] bg-surface p-4 shadow-[var(--shadow-medium)] sm:p-5"
+        class="mb-4 flex flex-col gap-4 rounded-[20px] bg-surface p-4 shadow-[var(--shadow-medium)] sm:p-5"
         :aria-label="t('review.playback')"
       >
         <div class="flex justify-center">
@@ -470,7 +470,7 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: t('review.pageT
       </section>
 
       <section
-        class="mb-4 flex flex-col gap-5 rounded-[8px] bg-surface p-4 shadow-[var(--shadow-medium)] sm:p-5"
+        class="mb-4 flex flex-col gap-5 rounded-[20px] bg-surface p-4 shadow-[var(--shadow-medium)] sm:p-5"
         aria-labelledby="review-voice-heading"
       >
         <div>
@@ -531,7 +531,7 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: t('review.pageT
       </section>
 
       <section
-        class="mb-4 flex flex-col gap-5 rounded-[8px] bg-surface p-4 shadow-[var(--shadow-medium)] sm:p-5"
+        class="mb-4 flex flex-col gap-5 rounded-[20px] bg-surface p-4 shadow-[var(--shadow-medium)] sm:p-5"
         aria-labelledby="review-backing-heading"
       >
         <div>
@@ -626,7 +626,7 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: t('review.pageT
       </section>
 
       <section
-        class="mb-4 flex flex-col gap-5 rounded-[8px] bg-surface p-4 shadow-[var(--shadow-medium)] sm:p-5"
+        class="mb-4 flex flex-col gap-5 rounded-[20px] bg-surface p-4 shadow-[var(--shadow-medium)] sm:p-5"
         aria-labelledby="review-effects-heading"
       >
         <div>
@@ -728,7 +728,7 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: t('review.pageT
       </section>
 
       <section
-        class="mb-4 flex flex-col gap-3 rounded-[8px] bg-surface p-4 shadow-[var(--shadow-medium)] sm:p-5"
+        class="mb-4 flex flex-col gap-3 rounded-[20px] bg-surface p-4 shadow-[var(--shadow-medium)] sm:p-5"
         :aria-label="t('review.render')"
       >
         <div class="flex items-center justify-between">

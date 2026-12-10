@@ -107,7 +107,7 @@ function onKeydown(event: KeyboardEvent) {
       @keydown="onKeydown"
     >
       <form
-        class="w-full max-w-md rounded-[8px] bg-card p-6 shadow-[var(--shadow-heavy)]"
+        class="w-full max-w-md rounded-[20px] bg-card p-6 shadow-[var(--shadow-heavy)]"
         role="dialog"
         aria-modal="true"
         :aria-label="t('trackEdit.title')"

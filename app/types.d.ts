@@ -1,7 +1,13 @@
 declare module '#app' {
   interface PageMeta {
-    /** Whether the persistent player bar belongs on this page. Defaults to true. */
+    /** Whether the floating mini player belongs on this page. Defaults to true. */
     playerBar?: boolean
+    /**
+     * A page that takes the whole screen (Sing): no header, no phone tabs, no
+     * mini player. Where Akapela draws its own title bar that bar stays, since
+     * it carries the window controls. Defaults to false.
+     */
+    immersive?: boolean
     /** Whether the Desktop App may ask about an Update here. Defaults to true; false holds the prompt back until the singer leaves. */
     updatePrompt?: boolean
   }

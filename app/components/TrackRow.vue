@@ -16,12 +16,12 @@ const { ask: askToQueue } = useAddToQueue()
 
 <template>
   <li
-    class="group relative flex items-center gap-3 rounded-[8px] px-2 py-2 transition hover:bg-surface-mid sm:gap-4 sm:px-3"
+    class="group relative flex items-center gap-3 rounded-[12px] px-2 py-2 transition hover:bg-card sm:gap-4 sm:px-3"
     :aria-busy="track.importState === 'importing'"
   >
     <NuxtLink
       :to="`/tracks/${track.id}`"
-      class="absolute inset-0 rounded-[8px] outline-none focus-visible:ring-2 focus-visible:ring-text"
+      class="absolute inset-0 rounded-[12px] outline-none focus-visible:ring-2 focus-visible:ring-text"
       :aria-label="t('trackCard.open', { title: track.title })"
     />
 

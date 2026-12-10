@@ -209,10 +209,6 @@
     "label": "Jobs",
     "labelActive": "Jobs, {count} queued or running"
   },
-  "queueLink": {
-    "label": "Queue",
-    "labelCount": "Queue, {count} entry | Queue, {count} entries"
-  },
   "updatePrompt": {
     "label": "An Update is available",
     "title": "Akapela {version} is available",
@@ -242,7 +238,8 @@
     "addToQueueShort": "Add to queue",
     "edit": "Edit {title}",
     "editShort": "Edit",
-    "delete": "Delete {title}"
+    "delete": "Delete {title}",
+    "failed": "Import failed"
   },
   "trackEdit": {
     "title": "Edit Track",
@@ -254,7 +251,7 @@
     "hint": "Cover art can be a PNG, JPEG, or WebP. The Song used to find Lyrics is not changed here."
   },
   "library": {
-    "title": "Your Library",
+    "title": "Library",
     "deleteTitle": "Delete this Track?",
     "deleteMessage": "“{title}” and every file under it will be removed. This cannot be undone.",
     "deleteMessageQueued": "“{title}” and every file under it will be removed. This cannot be undone. It's in the Queue, and will come off it. | “{title}” and every file under it will be removed. This cannot be undone. It's in the Queue {count} times, and will come off it.",
@@ -285,7 +282,23 @@
     "noMatches": "No matches for “{query}”",
     "noMatchesHint": "Try another title or artist.",
     "emptyTitle": "Nothing to sing yet",
-    "emptyBody": "Paste a YouTube link or import an audio file ({formats}) to add your first Track."
+    "emptyBody": "Paste a YouTube link or import an audio file ({formats}) to add your first Track.",
+    "searchingFor": "Matching “{query}”",
+    "sort": {
+      "label": "Order",
+      "recent": "Recently added",
+      "az": "A to Z"
+    },
+    "filters": {
+      "label": "Show",
+      "all": "All",
+      "stems": "Stems ready",
+      "working": "Working on it",
+      "attention": "Needs attention"
+    },
+    "noFilterMatches": "Nothing here right now",
+    "noFilterMatchesHint": "Pick another chip above to see the rest of your Library.",
+    "dropTitle": "Drop songs here"
   },
   "playlistImport": {
     "title": "Import a playlist",
@@ -331,7 +344,12 @@
     "eyebrow": "Track",
     "editLabel": "Edit title, artist, and cover art",
     "retryImport": "Retry import",
-    "adjustmentsNotSaved": "Adjustments could not be saved: {reason}"
+    "adjustmentsNotSaved": "Adjustments could not be saved: {reason}",
+    "onStems": "Stems · {model}",
+    "importingTitle": "Importing",
+    "importingBody": "The Mixing desk, Lyrics and Takes open up once the import is done.",
+    "failedTitle": "This import didn't finish",
+    "failedBody": "Retry it from the card on the left. Nothing else can happen until it has audio."
   },
   "songPanel": {
     "heading": "Song",
@@ -594,7 +612,7 @@
     "leaveForNow": "Leave it for now"
   },
   "adjustments": {
-    "heading": "Adjustments",
+    "heading": "Mixing desk",
     "reset": "Reset",
     "presets": "Presets",
     "deletePreset": "Delete Preset {name}",
@@ -627,7 +645,9 @@
     "noSong": "Confirm which Song this Track is and Akapela will fetch its Lyrics.",
     "openTrack": "Open the Track",
     "offsetNotSaved": "The Lyrics Offset could not be saved: {reason}",
-    "pageTitle": "Sing {title}"
+    "pageTitle": "Sing {title}",
+    "isSinging": "{name} is singing",
+    "next": "Next: "
   },
   "effectsTargets": {
     "vocal": "Vocal",
@@ -681,5 +701,65 @@
     "hint": "Enter adds it. Escape adds it with no name.",
     "add": "Add",
     "added": "Added {title} to the Queue"
+  },
+  "nav": {
+    "home": "Akapela, Tonight",
+    "main": "Main",
+    "tonight": "Tonight",
+    "tonightCount": "Tonight, {count} singer waiting | Tonight, {count} singers waiting",
+    "library": "Library",
+    "jobs": "Jobs",
+    "settings": "Settings",
+    "import": "Import",
+    "searchOrPaste": "Search or paste a link",
+    "searchLabel": "Search the Library, or paste a link to import",
+    "enterToImport": "Press Enter to import this link"
+  },
+  "importDialog": {
+    "title": "Import songs",
+    "close": "Close"
+  },
+  "importForm": {
+    "chooseFiles": "Choose files",
+    "formats": "{formats}, or drop them anywhere"
+  },
+  "tonight": {
+    "stage": "Who is singing",
+    "upNow": "Up now",
+    "startSinging": "Start singing",
+    "skip": "Skip",
+    "skipLabel": "Skip {name}",
+    "nextUp": "Next up",
+    "nobodyTitle": "Nobody's up yet",
+    "nobodyBody": "Pick a song below, say who's singing it, and they're up.",
+    "nobodyNext": "Nobody after them yet.",
+    "pickASong": "Pick a song",
+    "seeAll": "See all {count} | See all {count}",
+    "slotsHint": "Your songs show up here",
+    "firstTitle": "Nothing to sing yet",
+    "firstBody": "Paste a YouTube link or a Spotify playlist, or bring in an audio file. Akapela takes the vocals out and finds the lyrics.",
+    "howTitle": "What happens next",
+    "steps": {
+      "import": {
+        "title": "Import",
+        "body": "The song lands in your Library in a minute or so."
+      },
+      "separate": {
+        "title": "Separate",
+        "body": "The vocals come out, leaving the Instrumental to sing over."
+      },
+      "lyrics": {
+        "title": "Lyrics",
+        "body": "The Lyrics are looked up and follow the music."
+      },
+      "sing": {
+        "title": "Sing",
+        "body": "Add a singer to Tonight and hit Start singing."
+      }
+    }
+  },
+  "editableValue": {
+    "hint": "Click to type a value",
+    "label": "{name}: {value}. Click to type a value"
   }
 }

@@ -209,10 +209,6 @@
     "label": "Tugas",
     "labelActive": "Tugas, {count} mengantre atau berjalan"
   },
-  "queueLink": {
-    "label": "Antrean",
-    "labelCount": "Antrean, {count} entri"
-  },
   "updatePrompt": {
     "label": "Ada Pembaruan",
     "title": "Akapela {version} sudah tersedia",
@@ -242,7 +238,8 @@
     "addToQueueShort": "Tambah ke antrean",
     "edit": "Ubah {title}",
     "editShort": "Ubah",
-    "delete": "Hapus {title}"
+    "delete": "Hapus {title}",
+    "failed": "Impor gagal"
   },
   "trackEdit": {
     "title": "Ubah Trek",
@@ -254,7 +251,7 @@
     "hint": "Sampul bisa berupa PNG, JPEG, atau WebP. Lagu yang dipakai untuk mencari Lirik tidak diubah di sini."
   },
   "library": {
-    "title": "Pustaka Kamu",
+    "title": "Pustaka",
     "deleteTitle": "Hapus Trek ini?",
     "deleteMessage": "“{title}” dan semua berkasnya akan dihapus. Ini tidak bisa dibatalkan.",
     "deleteMessageQueued": "“{title}” dan semua berkasnya akan dihapus. Ini tidak bisa dibatalkan. Trek ini ada di Antrean {count} kali, dan akan dikeluarkan dari sana.",
@@ -285,7 +282,23 @@
     "noMatches": "Tidak ada yang cocok untuk “{query}”",
     "noMatchesHint": "Coba judul atau artis lain.",
     "emptyTitle": "Belum ada yang bisa dinyanyikan",
-    "emptyBody": "Tempel tautan YouTube atau impor berkas audio ({formats}) untuk menambahkan Trek pertamamu."
+    "emptyBody": "Tempel tautan YouTube atau impor berkas audio ({formats}) untuk menambahkan Trek pertamamu.",
+    "searchingFor": "Cocok dengan “{query}”",
+    "sort": {
+      "label": "Urutan",
+      "recent": "Baru ditambahkan",
+      "az": "A sampai Z"
+    },
+    "filters": {
+      "label": "Tampilkan",
+      "all": "Semua",
+      "stems": "Stem siap",
+      "working": "Sedang dikerjakan",
+      "attention": "Perlu perhatian"
+    },
+    "noFilterMatches": "Belum ada apa-apa di sini",
+    "noFilterMatchesHint": "Pilih pilihan lain di atas untuk melihat sisa Pustaka-mu.",
+    "dropTitle": "Jatuhkan lagu di sini"
   },
   "playlistImport": {
     "title": "Impor playlist",
@@ -331,7 +344,12 @@
     "eyebrow": "Trek",
     "editLabel": "Ubah judul, artis, dan sampul",
     "retryImport": "Coba impor lagi",
-    "adjustmentsNotSaved": "Penyesuaian tidak bisa disimpan: {reason}"
+    "adjustmentsNotSaved": "Penyesuaian tidak bisa disimpan: {reason}",
+    "onStems": "Stem · {model}",
+    "importingTitle": "Mengimpor",
+    "importingBody": "Meja Mixing, Lirik, dan Take terbuka setelah impornya selesai.",
+    "failedTitle": "Impor ini tidak selesai",
+    "failedBody": "Coba lagi dari kartu di sebelah kiri. Tidak ada yang bisa dilakukan sampai Trek-nya punya audio."
   },
   "songPanel": {
     "heading": "Lagu",
@@ -594,7 +612,7 @@
     "leaveForNow": "Tunda dulu"
   },
   "adjustments": {
-    "heading": "Penyesuaian",
+    "heading": "Meja Mixing",
     "reset": "Atur ulang",
     "presets": "Preset",
     "deletePreset": "Hapus Preset {name}",
@@ -627,7 +645,9 @@
     "noSong": "Konfirmasi Lagu apa Trek ini, lalu Akapela akan mengambil Liriknya.",
     "openTrack": "Buka Trek",
     "offsetNotSaved": "Offset Lirik tidak bisa disimpan: {reason}",
-    "pageTitle": "Nyanyikan {title}"
+    "pageTitle": "Nyanyikan {title}",
+    "isSinging": "{name} sedang bernyanyi",
+    "next": "Berikutnya: "
   },
   "effectsTargets": {
     "vocal": "Vokal",
@@ -681,5 +701,65 @@
     "hint": "Enter untuk menambahkan. Escape untuk menambahkan tanpa nama.",
     "add": "Tambah",
     "added": "{title} ditambahkan ke Antrean"
+  },
+  "nav": {
+    "home": "Akapela, Malam Ini",
+    "main": "Utama",
+    "tonight": "Malam Ini",
+    "tonightCount": "Malam Ini, {count} penyanyi menunggu",
+    "library": "Pustaka",
+    "jobs": "Tugas",
+    "settings": "Pengaturan",
+    "import": "Impor",
+    "searchOrPaste": "Cari atau tempel tautan",
+    "searchLabel": "Cari di Pustaka, atau tempel tautan untuk diimpor",
+    "enterToImport": "Tekan Enter untuk mengimpor tautan ini"
+  },
+  "importDialog": {
+    "title": "Impor lagu",
+    "close": "Tutup"
+  },
+  "importForm": {
+    "chooseFiles": "Pilih berkas",
+    "formats": "{formats}, atau jatuhkan di mana saja"
+  },
+  "tonight": {
+    "stage": "Siapa yang bernyanyi",
+    "upNow": "Sekarang giliran",
+    "startSinging": "Mulai nyanyi",
+    "skip": "Lewati",
+    "skipLabel": "Lewati {name}",
+    "nextUp": "Berikutnya",
+    "nobodyTitle": "Belum ada yang giliran",
+    "nobodyBody": "Pilih lagu di bawah, sebutkan siapa yang menyanyikannya, dan mereka langsung giliran.",
+    "nobodyNext": "Belum ada yang menyusul.",
+    "pickASong": "Pilih lagu",
+    "seeAll": "Lihat semua {count}",
+    "slotsHint": "Lagu-lagumu akan muncul di sini",
+    "firstTitle": "Belum ada yang bisa dinyanyikan",
+    "firstBody": "Tempel tautan YouTube atau playlist Spotify, atau masukkan berkas audio. Akapela membuang vokalnya dan mencarikan liriknya.",
+    "howTitle": "Yang terjadi berikutnya",
+    "steps": {
+      "import": {
+        "title": "Impor",
+        "body": "Lagunya masuk ke Pustaka-mu dalam semenit atau lebih."
+      },
+      "separate": {
+        "title": "Pisahkan",
+        "body": "Vokalnya dibuang, menyisakan Stem Instrumental untuk dinyanyikan."
+      },
+      "lyrics": {
+        "title": "Lirik",
+        "body": "Liriknya dicarikan dan mengikuti musik."
+      },
+      "sing": {
+        "title": "Nyanyi",
+        "body": "Tambahkan penyanyi ke Malam Ini lalu tekan Mulai nyanyi."
+      }
+    }
+  },
+  "editableValue": {
+    "hint": "Klik untuk mengetik nilai",
+    "label": "{name}: {value}. Klik untuk mengetik nilai"
   }
 }

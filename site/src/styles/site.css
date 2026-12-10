@@ -1,6 +1,7 @@
-/* Hallmark · genre: atmospheric · macrostructure: Split Studio · theme: custom (the app's own) · enrichment: product demo video, real capture · nav: N9 · footer: Ft2
- * H2 knobs: ratio=6/6, right side=demo video, divider=negative space · Ft2 knobs: order=wordmark/links/credit, separator=middot, density=spaced
- * palette: Neon Night (DESIGN.md) · Dark #0e0a16 ground · Light #f8f6fc ground · accent #87ea5c, the logo's lime (fill, with #083400 ink) · Figtree display + body · a violet and a lime bloom
+/* Stage · the app's own layout, as a poster: a centred hero with Lyrics
+ * drifting past, downloads as pills, the demo framed as the Tonight stage,
+ * features as poster cards, and the Docker route as one raised panel.
+ * palette: Neon Night (DESIGN.md) · Dark #0e0a16 ground · Light #f8f6fc ground · accent #87ea5c, the logo's lime (fill, with #083400 ink) · Figtree
  * tone: direct, plain-spoken · audience: singers who want karaoke at home, then self-hosters
  */
 @import './tokens.css';
@@ -107,14 +108,14 @@ pre {
   }
 }
 
-/* ── Bar (N9: mark hard-left, two quiet controls hard-right) ───────────── */
+/* ── Bar: mark left, the page's tabs as one pill, quiet controls right ─── */
 
 .bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-sm);
-  padding-block: var(--space-md);
+  padding-block: var(--space-sm);
 }
 
 .bar__mark {
@@ -134,6 +135,35 @@ pre {
   box-shadow: var(--shadow-glow);
 }
 
+.bar__tabs {
+  display: none;
+  gap: var(--space-3xs);
+  padding: var(--space-3xs);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+}
+@media (min-width: 40rem) {
+  .bar__tabs {
+    display: flex;
+  }
+}
+.bar__tabs a {
+  padding: 0.4rem var(--space-sm);
+  border-radius: var(--radius-pill);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out);
+}
+.bar__tabs a:hover {
+  background: var(--color-card);
+  color: var(--color-text);
+}
+
 .bar__controls {
   display: flex;
   align-items: center;
@@ -145,7 +175,7 @@ pre {
   border-radius: var(--radius-pill);
   color: var(--color-text-muted);
   font-size: var(--text-sm);
-  font-weight: 600;
+  font-weight: 700;
   text-decoration: none;
   white-space: nowrap;
   transition: color var(--dur-fast) var(--ease-out);
@@ -160,18 +190,18 @@ pre {
   width: 2.5rem;
   height: 2.5rem;
   padding: 0;
-  border: 1px solid var(--color-border);
+  border: 0;
   border-radius: var(--radius-pill);
-  background: transparent;
+  background: var(--color-surface);
   color: var(--color-text-muted);
   cursor: pointer;
   transition:
     color var(--dur-fast) var(--ease-out),
-    border-color var(--dur-fast) var(--ease-out);
+    background-color var(--dur-fast) var(--ease-out);
 }
 .theme-toggle:hover {
+  background: var(--color-card);
   color: var(--color-text);
-  border-color: var(--color-border-light);
 }
 .theme-toggle:active {
   transform: scale(0.96);
@@ -202,32 +232,54 @@ pre {
   display: block;
 }
 
-/* ── Hero (H2 split diptych: pitch + downloads | the demo) ─────────────── */
+/* ── Hero: centred, with Lyrics drifting past above the headline ───────── */
 
 .hero {
   display: grid;
-  gap: var(--space-xl);
-  padding-block: var(--space-lg) var(--space-3xl);
+  justify-items: center;
+  gap: var(--space-md);
+  padding-block: var(--space-xl) var(--space-2xl);
+  text-align: center;
 }
-@media (min-width: 60rem) {
-  .hero {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: start;
-    gap: var(--space-2xl);
-    padding-block-start: var(--space-2xl);
+
+.lyrics {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3xs);
+  margin-block-end: var(--space-xs);
+  font-size: clamp(1rem, 0.8rem + 1vw, 1.5rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  mask-image: linear-gradient(180deg, transparent, #000 35%, #000 70%, transparent);
+}
+.lyrics span {
+  color: var(--color-text-muted);
+  opacity: 0.45;
+  white-space: nowrap;
+  animation: drift 14s var(--ease-out) infinite alternate;
+  animation-delay: calc(var(--i) * -3.5s);
+}
+.lyrics .is-now {
+  color: var(--color-text);
+  opacity: 1;
+  font-size: 1.2em;
+}
+@keyframes drift {
+  from {
+    transform: translateX(-1.5rem);
+  }
+  to {
+    transform: translateX(1.5rem);
   }
 }
 
-.hero__text {
-  display: grid;
-  gap: var(--space-md);
-  min-width: 0;
-}
-
 .hero h1 {
-  font-size: var(--text-display);
-  font-weight: 800;
-  max-width: 12ch;
+  font-size: clamp(3rem, 1.4rem + 7vw, 7.5rem);
+  font-weight: 900;
+  line-height: 0.95;
+  letter-spacing: -0.045em;
+  max-width: 10ch;
 }
 /* The one neon word in the headline, marked in the page with <em>. */
 .hero h1 em {
@@ -239,7 +291,7 @@ pre {
 }
 
 .lede {
-  max-width: var(--measure);
+  max-width: 38rem;
   color: var(--color-text-soft);
   font-size: var(--text-lg);
   line-height: 1.5;
@@ -248,69 +300,80 @@ pre {
 .promise {
   max-width: var(--measure);
   color: var(--color-text-muted);
+  font-size: var(--text-sm);
 }
 
-/* ── Downloads ──────────────────────────────────────────────────────────── */
+/* ── Downloads: one row of pills, the visitor's own platform lit ───────── */
 
 .get {
   display: grid;
+  justify-items: center;
   gap: var(--space-sm);
+  width: 100%;
   margin-block-start: var(--space-xs);
   scroll-margin-top: var(--space-lg);
 }
 
+.get__row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-start;
+  gap: var(--space-xs);
+}
+
 .installers {
-  display: grid;
-  gap: var(--space-2xs);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-start;
+  gap: var(--space-xs);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .installer {
-  display: flex;
-  align-items: center;
-  gap: var(--space-xs);
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3xs);
   min-width: 0;
 }
 
-.installer__link {
+.installer__link,
+.docker-link {
   display: grid;
-  flex: 1 1 auto;
+  justify-items: center;
+  gap: 0.0625rem;
   min-width: 0;
-  gap: 0.125rem;
   padding: var(--space-xs) var(--space-md);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-pill);
   background: var(--color-surface);
   text-decoration: none;
   transition:
-    border-color var(--dur-fast) var(--ease-out),
-    background-color var(--dur-fast) var(--ease-out);
+    background-color var(--dur-fast) var(--ease-out),
+    filter var(--dur-fast) var(--ease-out);
 }
-.installer__link:hover {
-  border-color: var(--color-border-light);
-  background: var(--color-surface-mid);
+.installer__link:hover,
+.docker-link:hover {
+  background: var(--color-card);
 }
-.installer__link:active {
+.installer__link:active,
+.docker-link:active {
   transform: translateY(1px);
 }
 
 .installer__name {
-  font-weight: 700;
+  font-weight: 800;
   white-space: nowrap;
 }
 .installer__detail {
   color: var(--color-text-muted);
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .installer__sum {
-  flex: none;
-  padding: var(--space-2xs);
   color: var(--color-text-muted);
   font-size: var(--text-xs);
   font-weight: 600;
@@ -320,27 +383,19 @@ pre {
   color: var(--color-text);
 }
 
-/* The visitor's own platform, once the script knows it: one filled button,
-   the other two quieter beneath it. */
+/* The visitor's own platform, once the script knows it: the one lit pill. */
 .installer.is-primary .installer__link {
-  padding-block: var(--space-sm);
-  border-color: var(--color-accent-border);
+  padding-inline: var(--space-lg);
   background: var(--color-accent);
   color: var(--color-accent-ink);
   box-shadow: var(--shadow-glow);
 }
 .installer.is-primary .installer__link:hover {
-  border-color: var(--color-accent-border);
-  background: var(--color-accent-border);
-}
-.installer.is-primary .installer__name {
-  font-size: var(--text-lg);
+  background: var(--color-accent);
+  filter: brightness(1.08);
 }
 .installer.is-primary .installer__detail {
   color: var(--color-accent-ink);
-}
-.installer.is-primary + .installer {
-  margin-block-start: var(--space-2xs);
 }
 
 .get__note {
@@ -349,24 +404,28 @@ pre {
   font-size: var(--text-sm);
 }
 
-/* ── First launch ───────────────────────────────────────────────────────── */
+/* ── First launch: folded away until asked ──────────────────────────────── */
 
 .firstrun {
-  display: grid;
-  gap: var(--space-2xs);
-  padding: var(--space-sm) var(--space-md);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
+  max-width: 34rem;
   font-size: var(--text-sm);
+  text-align: start;
 }
-.firstrun__lead {
+.firstrun summary {
   color: var(--color-text-muted);
+  cursor: pointer;
+  text-align: center;
+}
+.firstrun summary:hover {
+  color: var(--color-text);
 }
 .firstrun ul {
   display: grid;
   gap: var(--space-3xs);
-  margin: 0;
-  padding: 0;
+  margin: var(--space-xs) 0 0;
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
   list-style: none;
 }
 .firstrun li {
@@ -376,95 +435,137 @@ pre {
   color: var(--color-text);
 }
 
-/* ── The demo ───────────────────────────────────────────────────────────── */
+/* ── The stage: the demo, framed as Tonight's card ─────────────────────── */
 
-.demo {
-  display: grid;
-  gap: var(--space-xs);
-  margin: 0;
-  min-width: 0;
+.stage {
+  padding-block-end: var(--space-2xl);
 }
-.demo img {
+
+.stage__frame {
+  position: relative;
+  margin: 0 auto;
+  max-width: 60rem;
+}
+/* The glow behind the card, the app's blurred-cover backdrop. */
+.stage__frame::before {
+  content: '';
+  position: absolute;
+  inset: 8% 4% -4%;
+  z-index: -1;
+  border-radius: 2rem;
+  background: linear-gradient(120deg, var(--color-neon-from), var(--color-neon-to));
+  filter: blur(60px);
+  opacity: 0.35;
+}
+.stage__frame img {
   display: block;
   width: 100%;
   height: auto;
   aspect-ratio: 4 / 3;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
+  border-radius: 1.5rem;
   background: var(--color-surface);
   box-shadow: var(--shadow-heavy);
 }
 
-/* ── Sections below the fold (split: heading | body) ────────────────────── */
+/* ── Sections below the fold ────────────────────────────────────────────── */
 
 .section {
   display: grid;
   gap: var(--space-lg);
   padding-block: var(--space-2xl);
 }
-@media (min-width: 60rem) {
-  .section {
-    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-    gap: var(--space-2xl);
-    padding-block: var(--space-2xl);
-  }
+.section h2 {
+  font-size: clamp(2rem, 1.4rem + 2.4vw, 3.5rem);
+  font-weight: 900;
+  letter-spacing: -0.04em;
 }
 
-.section__head {
-  display: grid;
-  gap: var(--space-sm);
-  align-content: start;
-}
-.section__head h2 {
-  font-size: var(--text-xl);
-  font-weight: 800;
-}
-.section__head p {
-  max-width: var(--measure);
-  color: var(--color-text-muted);
-}
-
-/* What it does: five verbs, each a row on one raised panel. */
+/* What it does: five poster cards, each with its own glow. */
 .features {
   display: grid;
-  gap: var(--space-3xs);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+}
+@media (min-width: 60rem) {
+  .features {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+.features {
+  gap: var(--space-sm);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .feature {
-  padding: var(--space-sm) var(--space-md);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
+  position: relative;
+  display: grid;
+  align-content: end;
+  gap: var(--space-2xs);
+  min-height: 16rem;
+  padding: var(--space-md);
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background:
+    radial-gradient(120% 80% at 100% 0%, hsl(var(--hue) 80% 60% / 0.35), transparent 70%),
+    var(--color-surface);
   color: var(--color-text-soft);
 }
-.feature:first-child {
-  border-top-left-radius: var(--radius-lg);
-  border-top-right-radius: var(--radius-lg);
-}
-.feature:last-child {
-  border-bottom-left-radius: var(--radius-lg);
-  border-bottom-right-radius: var(--radius-lg);
+.feature__step {
+  position: absolute;
+  top: var(--space-sm);
+  left: var(--space-md);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: 800;
 }
 .feature strong {
+  display: block;
   color: var(--color-text);
-  font-size: var(--text-lg);
-  font-weight: 800;
-  letter-spacing: -0.01em;
+  font-size: var(--text-xl);
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
 }
 
-/* On a server: the commands, the warning, the link. */
+/* On a server: one raised panel, the words beside the commands. */
 .server {
   display: grid;
-  gap: var(--space-md);
+  gap: var(--space-lg);
+  padding: var(--space-md);
+  border-radius: 1.5rem;
+  background:
+    radial-gradient(60% 80% at 0% 0%, var(--color-bloom), transparent 70%),
+    var(--color-surface);
+}
+@media (min-width: 40rem) {
+  .server {
+    padding: var(--space-xl);
+  }
+}
+@media (min-width: 60rem) {
+  .server {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: var(--space-xl);
+  }
+}
+
+.server__head,
+.server__body {
+  display: grid;
+  gap: var(--space-sm);
+  align-content: start;
   min-width: 0;
+}
+.server__head p {
+  max-width: var(--measure);
+  color: var(--color-text-muted);
 }
 
 .commands {
   position: relative;
   min-width: 0;
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
+  border-radius: var(--radius-lg);
+  background: var(--color-ground);
 }
 .commands pre {
   margin: 0;
@@ -478,20 +579,19 @@ pre {
   position: absolute;
   top: var(--space-xs);
   right: var(--space-xs);
-  padding: var(--space-3xs) var(--space-xs);
-  border: 1px solid var(--color-border);
+  padding: var(--space-3xs) var(--space-sm);
+  border: 0;
   border-radius: var(--radius-pill);
-  background: var(--color-surface-mid);
+  background: var(--color-card);
   color: var(--color-text-soft);
   font: inherit;
   font-size: var(--text-xs);
   font-weight: 700;
   white-space: nowrap;
   cursor: pointer;
-  transition: border-color var(--dur-fast) var(--ease-out);
+  transition: color var(--dur-fast) var(--ease-out);
 }
 .copy:hover {
-  border-color: var(--color-border-light);
   color: var(--color-text);
 }
 .copy:active {
@@ -507,7 +607,7 @@ pre {
   gap: var(--space-3xs);
   padding: var(--space-sm) var(--space-md);
   border: 1px solid var(--color-warning);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
 }
 .warning strong {
   color: var(--color-warning);
@@ -521,7 +621,7 @@ pre {
   white-space: nowrap;
 }
 
-/* ── Footer (Ft2 inline single line) ────────────────────────────────────── */
+/* ── Footer ─────────────────────────────────────────────────────────────── */
 
 .foot {
   display: flex;
@@ -546,7 +646,11 @@ pre {
   *::after {
     transition-duration: 1ms !important;
   }
+  .lyrics span {
+    animation: none;
+  }
   .installer__link:active,
+  .docker-link:active,
   .copy:active,
   .theme-toggle:active {
     transform: none;

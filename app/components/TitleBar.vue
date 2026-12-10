@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronLeft, ChevronRight, Copy, Minus, Settings, Square, X } from 'lucide-vue-next'
+import { ChevronLeft, ChevronRight, Copy, Minus, Square, X } from 'lucide-vue-next'
 
 /**
  * Akapela's own title bar, replacing the OS default the way Spotify's does.
@@ -11,6 +11,10 @@ import { ChevronLeft, ChevronRight, Copy, Minus, Settings, Square, X } from 'luc
  * bar only reserves the draggable space around them on the left. Everywhere
  * else the window has no frame at all, so the right end of this bar draws
  * minimize/maximize/close itself.
+ *
+ * Between the two ends sits Akapela's own navigation (`AppNav.vue`): the
+ * tabs, the search-or-paste box, Import and Settings, so the bar is the header
+ * rather than a strip above it.
  *
  * In the installed PWA the browser keeps its own window controls — a page
  * cannot remove them — and lays them over whichever end of this strip the OS
@@ -25,7 +29,7 @@ const { canGoBack, canGoForward, back, forward } = useNavigationHistory()
 
 const isMac = computed(() => platform.value === 'darwin')
 const overlay = computed(() => mode.value === 'overlay')
-const navButton = computed(() => overlay.value ? 'size-7' : 'size-9')
+const navButton = computed(() => overlay.value ? 'size-7' : 'size-8')
 </script>
 
 <template>
@@ -34,17 +38,25 @@ const navButton = computed(() => overlay.value ? 'size-7' : 'size-9')
     class="z-50 flex shrink-0 select-none items-center bg-ground [-webkit-app-region:drag] [app-region:drag]"
     :class="overlay
       ? 'titlebar-overlay'
-      : ['h-11', isMac ? 'pl-24 pr-3' : 'pl-2']"
+      : ['h-14', isMac ? 'pl-24 pr-3' : 'pl-3']"
   >
     <div
       class="flex h-full items-center [-webkit-app-region:no-drag] [app-region:no-drag]"
       :class="overlay ? 'gap-1.5' : 'gap-2'"
     >
-      <img
-        src="/logo.svg"
-        alt=""
-        :class="overlay ? 'mr-4 size-5 rounded-[5px]' : 'mr-5 size-7 rounded-[7px]'"
+      <NuxtLink
+        to="/"
+        class="shrink-0"
+        :class="overlay ? 'mr-3' : 'mr-4'"
+        :aria-label="t('nav.home')"
       >
+        <img
+          src="/logo.svg"
+          alt=""
+          class="shadow-glow"
+          :class="overlay ? 'size-6 rounded-[6px]' : 'size-8 rounded-[8px]'"
+        >
+      </NuxtLink>
       <button
         type="button"
         class="flex items-center justify-center rounded-full bg-surface-mid text-text transition hover:bg-card disabled:opacity-40 disabled:hover:bg-surface-mid"
@@ -67,22 +79,11 @@ const navButton = computed(() => overlay.value ? 'size-7' : 'size-9')
       </button>
     </div>
 
-    <div class="flex-1" />
-
+    <!-- The space either side of the navigation stays draggable; only the controls themselves opt out. -->
     <div
-      class="flex h-full items-center [-webkit-app-region:no-drag] [app-region:no-drag]"
-      :class="overlay ? 'gap-1' : 'gap-2'"
+      class="ml-4 flex min-w-0 flex-1 items-center [&_a]:[-webkit-app-region:no-drag] [&_a]:[app-region:no-drag] [&_button]:[-webkit-app-region:no-drag] [&_button]:[app-region:no-drag] [&_form]:[-webkit-app-region:no-drag] [&_form]:[app-region:no-drag]"
     >
-      <QueueLink :size="overlay ? 'xs' : 'sm'" />
-      <JobsLink :size="overlay ? 'xs' : 'sm'" />
-      <NuxtLink
-        to="/settings"
-        class="flex items-center justify-center rounded-full text-text-muted transition hover:bg-surface-mid hover:text-text"
-        :class="navButton"
-        :aria-label="t('titleBar.settings')"
-      >
-        <Settings :class="overlay ? 'size-4' : 'size-5'" />
-      </NuxtLink>
+      <AppNav :size="overlay ? 'sm' : 'md'" />
     </div>
 
     <div
