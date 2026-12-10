@@ -19,9 +19,22 @@
  * - `hopLength` and `overlap` are `Separator`'s library-wide MDX defaults
  *   (`separator.py`'s `mdx_params`), not per-model entries in that registry.
  *
- * The frequency cutoff each description gives is `dimF × 44100 / nFft`: the
- * model never sees the spectrum above it, so what is up there lands in the
+ * A model's frequency cutoff is `dimF × 44100 / nFft` (17.6 kHz for
+ * `Inst_Main` and `Kim_Vocal_2`, the full range for the other two): the model
+ * never sees the spectrum above it, so what is up there lands in the
  * secondary Stem's subtraction instead of being separated.
+ *
+ * Speed, measured 2026-12-10 on one machine (Intel Core Ultra 7 255HX, 20
+ * logical cores): the same 4-minute 44.1 kHz stereo song through
+ * `separate-cli.ts`, CPU only, at the default core limit (19 threads), wall
+ * time including model load and WAV writes:
+ *
+ * - `Inst_Main`: 57 s
+ * - `Inst_HQ_4`: 67 s (1.2× `Inst_Main`)
+ * - `Kim_Vocal_2`: 85 s (1.5×)
+ * - `Inst_HQ_3`: 86 s (1.5×)
+ *
+ * The Speed scale Settings shows (`app/utils/separation.ts`) follows this order.
  *
  * Imports nothing, so `separate-cli.ts` can load it under plain Node, and the
  * compose image, which copies only this directory, carries it.
@@ -49,8 +62,6 @@ export interface MdxNetConfig {
 
 export interface SeparationModel {
   name: SeparationModelName
-  /** One line for Settings: how fast, how clean, and where it stops listening. */
-  description: string
   fileName: string
   partialMd5: string
   /** The file's size, which Settings shows on a model not yet downloaded. */
@@ -65,7 +76,6 @@ const MODEL_REPO = 'https://github.com/TRvlvr/model_repo/releases/download/all_p
 export const SEPARATION_MODELS: Record<SeparationModelName, SeparationModel> = {
   Inst_Main: {
     name: 'Inst_Main',
-    description: 'Fastest. Clean enough for most songs; stops at 17.6 kHz.',
     fileName: 'UVR-MDX-NET-Inst_Main.onnx',
     downloadBytes: 52_786_726,
     partialMd5: '1c56ec0224f1d559c42fd6fd2a67b154',
@@ -73,7 +83,6 @@ export const SEPARATION_MODELS: Record<SeparationModelName, SeparationModel> = {
   },
   Inst_HQ_3: {
     name: 'Inst_HQ_3',
-    description: 'About 1.5× slower. Cleaner instrumentals across the full range.',
     fileName: 'UVR-MDX-NET-Inst_HQ_3.onnx',
     downloadBytes: 66_759_214,
     partialMd5: '55657dd70583b0fedfba5f67df11d711',
@@ -81,7 +90,6 @@ export const SEPARATION_MODELS: Record<SeparationModelName, SeparationModel> = {
   },
   Inst_HQ_4: {
     name: 'Inst_HQ_4',
-    description: 'About 1.2× slower. The newest instrumental model, full range.',
     fileName: 'UVR-MDX-NET-Inst_HQ_4.onnx',
     downloadBytes: 59_074_342,
     partialMd5: '0f2a6bc5b49d87d64728ee40e23bceb1',
@@ -89,7 +97,6 @@ export const SEPARATION_MODELS: Record<SeparationModelName, SeparationModel> = {
   },
   Kim_Vocal_2: {
     name: 'Kim_Vocal_2',
-    description: 'About 1.5× slower. Listens for the voice, so less of it is left behind; stops at 17.6 kHz.',
     fileName: 'Kim_Vocal_2.onnx',
     downloadBytes: 66_759_214,
     partialMd5: '970b3f9492014d18fefeedfe4773cb42',

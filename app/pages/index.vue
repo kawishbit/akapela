@@ -45,6 +45,16 @@ const { shown: hasTitleBar } = useTitleBar()
 const fileInput = ref<HTMLInputElement | null>(null)
 const pendingDelete = ref<TrackWithJob | null>(null)
 
+// The same dialog the Track page opens, so a Track can be renamed or given
+// cover art without leaving the Library. Held by id, so the dialog follows the
+// list as it refreshes: an import finishing unlocks the cover while it is open.
+const editingId = ref<string | null>(null)
+const editing = computed(() => (editingId.value ? tracks.value.find(track => track.id === editingId.value) ?? null : null))
+async function onEdited() {
+  editingId.value = null
+  await refresh()
+}
+
 // Deleting a Track takes its Queue Entries with it; say so, so it is not a
 // surprise mid-party.
 const { entries: queueEntries } = useQueue()
@@ -403,6 +413,7 @@ async function onRetry(track: TrackWithJob) {
           v-for="track in currentPage.items"
           :key="track.id"
           :track="track"
+          @edit="editingId = track.id"
           @delete="pendingDelete = track"
           @retry="onRetry(track)"
           @retried="refresh()"
@@ -419,6 +430,7 @@ async function onRetry(track: TrackWithJob) {
             v-for="track in currentPage.items"
             :key="track.id"
             :track="track"
+            @edit="editingId = track.id"
             @delete="pendingDelete = track"
             @retry="onRetry(track)"
             @retried="refresh()"
@@ -546,6 +558,15 @@ async function onRetry(track: TrackWithJob) {
       :busy="deleting"
       @confirm="confirmDelete"
       @cancel="pendingDelete = null"
+    />
+
+    <TrackEditDialog
+      v-if="editing"
+      open
+      :track="editing"
+      @saved="onEdited"
+      @changed="refresh()"
+      @cancel="editingId = null"
     />
   </main>
 </template>

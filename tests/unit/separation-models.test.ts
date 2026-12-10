@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { otherSeparationModels, separationModelAvailability, separationModelDescription } from '../../app/utils/separation'
-import { SEPARATION_MODEL_NAMES } from '../../server/lib/separators/models'
+import { otherSeparationModels, separationModelAvailability, separationModelExplanation } from '../../app/utils/separation'
+import { DEFAULT_SEPARATION_MODEL, SEPARATION_MODEL_NAMES } from '../../server/lib/separators/models'
 import { englishTranslate } from './i18n'
 
 const t = englishTranslate()
@@ -27,8 +27,39 @@ describe('separationModelAvailability', () => {
   })
 })
 
-describe('separationModelDescription', () => {
-  test.each(SEPARATION_MODEL_NAMES)('%s has words in en.json', (name) => {
-    expect(separationModelDescription(name, t)).not.toContain('separationModels.')
+describe('separationModelExplanation', () => {
+  test('leads with a friendly label and keeps the technical name as it is', () => {
+    const explained = separationModelExplanation('Inst_HQ_3', t)
+    expect(explained.label).toBe('High quality')
+    expect(explained.technicalName).toBe('Inst_HQ_3')
+  })
+
+  test('says when to pick it, in plain words', () => {
+    expect(separationModelExplanation('Kim_Vocal_2', t).pickIf)
+      .toBe('Pick this if you can still hear the singer with the other models.')
+  })
+
+  test('recommends the default model, and only that one', () => {
+    const recommended = SEPARATION_MODEL_NAMES.filter(name => separationModelExplanation(name, t).recommended)
+    expect(recommended).toEqual([DEFAULT_SEPARATION_MODEL])
+    expect(separationModelExplanation('Inst_Main', t).label).toBe('Fast')
+  })
+
+  test('rates speed in the order the CPU benchmark in models.ts measured', () => {
+    // Inst_Main 57 s, Inst_HQ_4 67 s, then Kim_Vocal_2 and Inst_HQ_3 at 85-86 s.
+    const speed = Object.fromEntries(SEPARATION_MODEL_NAMES.map(name => [name, separationModelExplanation(name, t).speed]))
+    expect(speed).toEqual({ Inst_Main: 3, Inst_HQ_4: 2, Inst_HQ_3: 1, Kim_Vocal_2: 1 })
+  })
+
+  test('rates vocal removal from one to three', () => {
+    expect(SEPARATION_MODEL_NAMES.map(name => separationModelExplanation(name, t).vocalRemoval)).toEqual([2, 3, 3, 3])
+  })
+
+  test.each(SEPARATION_MODEL_NAMES)('%s has its words in en.json, with no jargon', (name) => {
+    const { label, pickIf } = separationModelExplanation(name, t)
+    for (const text of [label, pickIf]) {
+      expect(text).not.toContain('separationModels.')
+      expect(text).not.toMatch(/kHz|×|\d(\.\d+)?x\b/i)
+    }
   })
 })

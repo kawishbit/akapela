@@ -1,4 +1,4 @@
-import type { SeparationModelName } from '~~/server/lib/separators/models'
+import { DEFAULT_SEPARATION_MODEL, type SeparationModelName } from '~~/server/lib/separators/models'
 import { formatMegabytes } from './format'
 import type { Translate } from './i18n'
 
@@ -24,10 +24,41 @@ export function separationModelAvailability(model: { downloaded: boolean, downlo
     : t('separationModels.notDownloaded', { size: formatMegabytes(model.downloadBytes, locale) })
 }
 
+/** A one-to-three rating, shown as dots. */
+export type ModelScale = 1 | 2 | 3
+
 /**
- * What a Separation Model is good for, in the singer's Language. The name
- * itself is never translated; it is what the model is called everywhere.
+ * How each Separation Model compares, as Settings and Separate again show it.
+ * Speed follows the CPU benchmark recorded in `models.ts`; Vocal removal is
+ * how little of the original vocal each leaves in the Instrumental Stem.
  */
-export function separationModelDescription(name: SeparationModelName, t: Translate): string {
-  return t(`separationModels.descriptions.${name}`)
+const MODEL_SCALES: Record<SeparationModelName, { speed: ModelScale, vocalRemoval: ModelScale }> = {
+  Inst_Main: { speed: 3, vocalRemoval: 2 },
+  Inst_HQ_3: { speed: 1, vocalRemoval: 3 },
+  Inst_HQ_4: { speed: 2, vocalRemoval: 3 },
+  Kim_Vocal_2: { speed: 1, vocalRemoval: 3 },
+}
+
+export interface SeparationModelExplanation {
+  /** What a singer calls it, in their Language. */
+  label: string
+  /** What the model is called everywhere else, UVR forums included; never translated. */
+  technicalName: SeparationModelName
+  speed: ModelScale
+  vocalRemoval: ModelScale
+  /** One plain sentence on when to choose it. */
+  pickIf: string
+  /** The default, which is the one to start with. */
+  recommended: boolean
+}
+
+/** Everything a Separation Model's option says about it, in the singer's Language. */
+export function separationModelExplanation(name: SeparationModelName, t: Translate): SeparationModelExplanation {
+  return {
+    label: t(`separationModels.labels.${name}`),
+    technicalName: name,
+    ...MODEL_SCALES[name],
+    pickIf: t(`separationModels.pickIf.${name}`),
+    recommended: name === DEFAULT_SEPARATION_MODEL,
+  }
 }

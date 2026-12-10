@@ -47,7 +47,7 @@ watch(() => props.open, async (open) => {
   error.value = null
   await nextTick()
   titleInput.value?.focus()
-})
+}, { immediate: true })
 onBeforeUnmount(clearPreview)
 
 // The import writes the Source's artwork, so the cover waits until it is done.

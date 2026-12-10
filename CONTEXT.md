@@ -43,7 +43,7 @@ Running vocal removal on one Track: the Job that makes its Stems, and the state 
 _Avoid_: Splitting, extraction, isolation
 
 **Separation Model**:
-The vocal-removal model a Separation runs, picked from a curated list with a default the singer can change. Recorded on the Stems it produced, so a Track can say which one made them and be separated again with another.
+The vocal-removal model a Separation runs, picked from a curated list with a default the singer can change. Recorded on the Stems it produced, so a Track can say which one made them and be separated again with another. Each has a friendly label, shown in the singer's Language, as well as its own name, which is never translated so it can still be looked up.
 _Avoid_: Model (alone), quality, preset (a Preset is a bundle of Adjustments)
 
 **Audio Format**:
