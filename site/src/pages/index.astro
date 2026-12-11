@@ -1,5 +1,6 @@
 ---
 import '../styles/site.css'
+import Covers from '../components/Covers.astro'
 import { RELEASE_PAGE, REPO as repo, type Platform } from '../lib/downloads'
 
 const title = 'Akapela — self-hosted karaoke'
@@ -28,17 +29,6 @@ const features = [
 const lyrics = [
   'turn the lights down low',
   'one more song before we go',
-]
-
-// Decorative only: a row of made-up song covers under the downloads, each a
-// letter on a glow from around the neon wheel.
-const covers = [
-  { letter: 'T', h1: 200, h2: 240 },
-  { letter: 'O', h1: 30, h2: 330 },
-  { letter: 'S', h1: 10, h2: 330 },
-  { letter: 'K', h1: 150, h2: 190 },
-  { letter: 'L', h1: 280, h2: 300 },
-  { letter: 'M', h1: 48, h2: 20 },
 ]
 
 // The mark beside each download, drawn the way the app draws its icons.
@@ -147,23 +137,38 @@ docker compose up -d`
                 <li class="installer" data-platform={platform}>
                   <a class="installer__link" href={RELEASE_PAGE} target="_blank" rel="noopener" data-installer-link>
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" set:html={icons[platform]} />
-                    <span class="installer__name"><span class="installer__for">Download for </span>{name}</span>
+                    <span class="installer__text">
+                      <span class="installer__name"><span class="installer__for">Download for </span>{name}</span>
+                      <span class="installer__detail">{detail}</span>
+                    </span>
                   </a>
-                  <span class="installer__detail">
-                    {detail}<span data-installer-version></span>
-                    <a class="installer__sum" href={RELEASE_PAGE} aria-label={`SHA-256 checksum for the ${name} download`} data-installer-sum hidden>SHA-256</a>
-                  </span>
                 </li>
               ))}
             </ul>
             <div class="installer">
-              <a class="docker-link" href="#server">
+              <a class="installer__link installer__link--docker" href="#server">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" set:html={icons.docker} />
-                <span class="installer__name">Docker</span>
+                <span class="installer__text">
+                  <span class="installer__name">Docker</span>
+                  <span class="installer__detail">On a server</span>
+                </span>
               </a>
-              <span class="installer__detail">On a server</span>
             </div>
           </div>
+          <!-- Filled in once the Release is read: its version, and a checksum
+               per installer. Without the script, or without the Release, it
+               stays hidden and the buttons still reach the Release page. -->
+          <p class="get__meta" data-release-meta hidden>
+            <span data-release-version></span>
+            <span class="get__sums" data-sums hidden>
+              SHA-256
+              <span class="get__sum-list" data-platform-list>
+                {installers.map(({ platform, name }) => (
+                  <a href={RELEASE_PAGE} data-platform={platform} data-sum aria-label={`SHA-256 checksum for the ${name} download`} hidden>{name}</a>
+                ))}
+              </span>
+            </span>
+          </p>
           <p class="get__note" data-desktop-note hidden>
             Akapela is a desktop app for Windows, macOS, and Linux. Open this page on your computer to install it.
           </p>
@@ -177,11 +182,7 @@ docker compose up -d`
           </details>
         </div>
 
-        <div class="covers" aria-hidden="true">
-          {covers.map(({ letter, h1, h2 }) => (
-            <span class="cover" style={`--h1: ${h1}; --h2: ${h2}`}>{letter}</span>
-          ))}
-        </div>
+        <Covers />
 
         <p class="promise">
           Everything stays on your machine. The only outside services Akapela talks to are the lyrics providers you choose to use.
@@ -194,7 +195,7 @@ docker compose up -d`
             src="/demo.gif"
             width="900"
             height="675"
-            alt="Akapela demo: Tonight's queue, searching the Library, typing a Tempo and moving a fader on a Track's Mixing desk, then singing as the Lyrics follow the Backing Track"
+            alt="Akapela demo: Tonight's queue, searching the Library, slowing the Tempo and bringing in a little Guide Vocal on a Track's Mixing desk, then singing as the Lyrics follow the Backing Track"
           />
         </figure>
       </section>
@@ -285,20 +286,26 @@ docker compose up -d`
           item.classList.toggle('is-primary', platform === plan.primary)
 
           const link = item.querySelector<HTMLAnchorElement>('[data-installer-link]')!
-          const version = item.querySelector<HTMLElement>('[data-installer-version]')!
-          const sum = item.querySelector<HTMLAnchorElement>('[data-installer-sum]')!
           if (!installer) continue
           // A direct link downloads rather than navigates, so it needs no new tab.
           link.href = installer.href
           link.removeAttribute('target')
           link.removeAttribute('rel')
           link.title = installer.fileName
-          if (plan.version) version.textContent = ` · ${plan.version}`
-          if (installer.sha256Href) {
-            sum.href = installer.sha256Href
-            sum.hidden = false
-          }
         }
+
+        let anySum = false
+        for (const sum of document.querySelectorAll<HTMLAnchorElement>('[data-sum]')) {
+          const platform = sum.dataset.platform
+          const href = isPlatform(platform) ? plan.installers[platform]?.sha256Href : undefined
+          if (!href) continue
+          sum.href = href
+          sum.hidden = false
+          anySum = true
+        }
+        document.querySelector<HTMLElement>('[data-release-version]')!.textContent = plan.version ? `Version ${plan.version}` : ''
+        document.querySelector<HTMLElement>('[data-sums]')!.hidden = !anySum
+        document.querySelector<HTMLElement>('[data-release-meta]')!.hidden = !plan.version && !anySum
 
         document.querySelector<HTMLElement>('[data-desktop-note]')!.hidden = plan.primary !== null
       }

@@ -1,0 +1,122 @@
+---
+// Decorative only: a shelf of album covers under the downloads, the way a
+// Library looks once it has a few songs in it. Every cover, title, and artist
+// is made up and drawn here, so there is nothing to license and nothing to
+// download.
+---
+
+<div class="covers" aria-hidden="true">
+  <!-- Night Drive: a striped sun setting over a grid road. -->
+  <svg class="cover" viewBox="0 0 100 100">
+    <defs>
+      <linearGradient id="nd-sky" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#1b0b33" />
+        <stop offset="0.62" stop-color="#7a1f6b" />
+        <stop offset="0.62" stop-color="#12061f" />
+      </linearGradient>
+      <linearGradient id="nd-sun" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#ffe066" />
+        <stop offset="1" stop-color="#ff3d8b" />
+      </linearGradient>
+      <clipPath id="nd-cut">
+        <rect x="0" y="0" width="100" height="44" />
+        <rect x="0" y="46" width="100" height="3" />
+        <rect x="0" y="51.5" width="100" height="2.5" />
+        <rect x="0" y="56.5" width="100" height="2" />
+        <rect x="0" y="60.5" width="100" height="1.5" />
+      </clipPath>
+    </defs>
+    <rect width="100" height="100" fill="url(#nd-sky)" />
+    <circle cx="50" cy="50" r="24" fill="url(#nd-sun)" clip-path="url(#nd-cut)" />
+    <g stroke="#ff4fb0" stroke-width="0.6" opacity="0.7">
+      <path d="M0 68h100M0 74h100M0 82h100M0 93h100" />
+      <path d="M50 62 50 100M50 62 30 100M50 62 10 100M50 62-14 100M50 62 70 100M50 62 90 100M50 62 114 100" />
+    </g>
+    <text x="7" y="13" fill="#fff" font-size="7" font-weight="800" letter-spacing="-0.2">Night Drive</text>
+    <text x="7" y="20" fill="#ffd1ec" font-size="4.2" font-weight="500">The Overpasses</text>
+  </svg>
+
+  <!-- Paper Moons: rings off-centre, one full moon. -->
+  <svg class="cover" viewBox="0 0 100 100">
+    <rect width="100" height="100" fill="#0f2350" />
+    <g fill="none" stroke="#f3e9d2" stroke-width="0.8" opacity="0.55">
+      <circle cx="62" cy="40" r="14" />
+      <circle cx="62" cy="40" r="22" />
+      <circle cx="62" cy="40" r="30" />
+      <circle cx="62" cy="40" r="38" />
+      <circle cx="62" cy="40" r="46" />
+    </g>
+    <circle cx="62" cy="40" r="9" fill="#f3e9d2" />
+    <circle cx="26" cy="72" r="5" fill="#f7b267" />
+    <text x="7" y="86" fill="#f3e9d2" font-size="7" font-weight="800" letter-spacing="-0.2">Paper Moons</text>
+    <text x="7" y="93" fill="#9fb3dd" font-size="4.2" font-weight="500">Ida Marlow</text>
+  </svg>
+
+  <!-- Glasshouse: a Bauhaus poster in four shapes. -->
+  <svg class="cover" viewBox="0 0 100 100">
+    <rect width="100" height="100" fill="#efe6d4" />
+    <path d="M0 100V40a60 60 0 0 1 60 60z" fill="#e2482f" />
+    <rect x="56" y="14" width="30" height="30" fill="#1f4fa3" />
+    <path d="M44 62a20 20 0 0 1 40 0z" fill="#f2b632" />
+    <rect x="44" y="62" width="40" height="5" fill="#1b1b1b" />
+    <circle cx="24" cy="22" r="6" fill="#1b1b1b" />
+    <text x="93" y="84" fill="#1b1b1b" font-size="7" font-weight="900" text-anchor="end" letter-spacing="-0.2">Glasshouse</text>
+    <text x="93" y="91" fill="#5a5246" font-size="4.2" font-weight="600" text-anchor="end">Kite Season</text>
+  </svg>
+
+  <!-- Low Tide: stacked waves fading into the water. -->
+  <svg class="cover" viewBox="0 0 100 100">
+    <defs>
+      <linearGradient id="lt-sea" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#0d7a6e" />
+        <stop offset="1" stop-color="#06302f" />
+      </linearGradient>
+    </defs>
+    <rect width="100" height="100" fill="url(#lt-sea)" />
+    <g fill="none" stroke="#d8fff4" stroke-width="1.6" stroke-linecap="round">
+      <path d="M-5 38q8.75-7 17.5 0t17.5 0 17.5 0 17.5 0 17.5 0 17.5 0" opacity="1" />
+      <path d="M-5 47q8.75-7 17.5 0t17.5 0 17.5 0 17.5 0 17.5 0 17.5 0" opacity="0.8" />
+      <path d="M-5 56q8.75-7 17.5 0t17.5 0 17.5 0 17.5 0 17.5 0 17.5 0" opacity="0.6" />
+      <path d="M-5 65q8.75-7 17.5 0t17.5 0 17.5 0 17.5 0 17.5 0 17.5 0" opacity="0.42" />
+      <path d="M-5 74q8.75-7 17.5 0t17.5 0 17.5 0 17.5 0 17.5 0 17.5 0" opacity="0.28" />
+      <path d="M-5 83q8.75-7 17.5 0t17.5 0 17.5 0 17.5 0 17.5 0 17.5 0" opacity="0.16" />
+    </g>
+    <text x="7" y="15" fill="#d8fff4" font-size="7" font-weight="800" letter-spacing="-0.2">Low Tide</text>
+    <text x="7" y="22" fill="#8fd9c8" font-size="4.2" font-weight="500">Harbour Lights</text>
+  </svg>
+
+  <!-- Static Bloom: two soft lights bleeding into each other. -->
+  <svg class="cover" viewBox="0 0 100 100">
+    <defs>
+      <radialGradient id="sb-a" cx="0.3" cy="0.35" r="0.5">
+        <stop offset="0" stop-color="#c46bff" />
+        <stop offset="1" stop-color="#c46bff" stop-opacity="0" />
+      </radialGradient>
+      <radialGradient id="sb-b" cx="0.72" cy="0.68" r="0.48">
+        <stop offset="0" stop-color="#87ea5c" />
+        <stop offset="1" stop-color="#87ea5c" stop-opacity="0" />
+      </radialGradient>
+      <pattern id="sb-dots" width="3" height="3" patternUnits="userSpaceOnUse">
+        <circle cx="1.5" cy="1.5" r="0.45" fill="#000" opacity="0.35" />
+      </pattern>
+    </defs>
+    <rect width="100" height="100" fill="#1a0f2b" />
+    <rect width="100" height="100" fill="url(#sb-a)" />
+    <rect width="100" height="100" fill="url(#sb-b)" />
+    <rect width="100" height="100" fill="url(#sb-dots)" />
+    <text x="50" y="54" fill="#fff" font-size="9" font-weight="900" text-anchor="middle" letter-spacing="1.2">STATIC</text>
+    <text x="50" y="62" fill="#fff" font-size="4.2" font-weight="600" text-anchor="middle" letter-spacing="2.4" opacity="0.85">BLOOM</text>
+    <text x="50" y="92" fill="#f2e8ff" font-size="4.2" font-weight="500" text-anchor="middle">Velvet Hours</text>
+  </svg>
+
+  <!-- Slow Dance: the title as the picture. -->
+  <svg class="cover" viewBox="0 0 100 100">
+    <rect width="100" height="100" fill="#f26a2e" />
+    <g font-size="30" font-weight="900" letter-spacing="-2" fill="none" stroke="#2a0e05" stroke-width="0.7">
+      <text x="-3" y="30">SLOW</text>
+      <text x="-3" y="56" fill="#2a0e05">SLOW</text>
+      <text x="-3" y="82">SLOW</text>
+    </g>
+    <text x="93" y="93" fill="#fff4e8" font-size="4.6" font-weight="700" text-anchor="end">Slow Dance · June &amp; the Echoes</text>
+  </svg>
+</div>
