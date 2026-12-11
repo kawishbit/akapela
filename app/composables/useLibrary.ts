@@ -47,8 +47,10 @@ export function useLibrary() {
   onBeforeUnmount(stopPolling)
 
   async function remove(track: TrackWithJob) {
-    await $fetch(`/api/tracks/${track.id}`, { method: 'DELETE' })
+    // Let go of the Track's audio first, so nothing of it is still streaming
+    // while its files are removed.
     if (player.state.value.track?.id === track.id) player.close()
+    await $fetch(`/api/tracks/${track.id}`, { method: 'DELETE' })
     await Promise.all([refresh(), refreshJobs()])
   }
 
