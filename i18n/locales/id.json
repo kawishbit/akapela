@@ -152,6 +152,13 @@
       "formatHeading": "Format Audio",
       "formatBody": "Format penyimpanan Trek Iringan dan Stem tiap Trek di server. Berlaku untuk berkas yang ditulis mulai sekarang; yang sudah ada tetap seperti adanya. Take dan Mix tidak terpengaruh."
     },
+    "server": {
+      "heading": "Server",
+      "local": "Akapela berjalan di komputer ini, dengan pustakanya di sebuah folder di sini.",
+      "connected": "Terhubung ke Akapela yang berjalan di server milikmu. Pustakanya ada di sana.",
+      "attached": "Jendela pengembangan ini mengikuti AKAPELA_SERVER_URL, jadi servernya diganti di sana, bukan di sini.",
+      "change": "Ganti server"
+    },
     "library": {
       "heading": "Lokasi pustaka",
       "body": "Folder yang berisi database dan semua berkas Trek-mu. Memilih folder lain akan membuka pustaka yang sudah ada di sana — tidak ada yang dipindah, disalin, atau dihapus di kedua tempat. Akapela dimulai ulang untuk menerapkannya.",

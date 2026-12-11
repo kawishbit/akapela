@@ -52,6 +52,12 @@ declare global {
     cancelled?: boolean
   }
 
+  /** Which Akapela the window is showing. `attached` is the contributor loop, and cannot be changed from the app. */
+  type DesktopServer =
+    | { mode: 'local' }
+    | { mode: 'connected', url: string }
+    | { mode: 'attached', url: string }
+
   interface AkapelaDesktopBridge {
     desktop: true
     version: string
@@ -70,6 +76,8 @@ declare global {
     updateInstallState: () => Promise<DesktopUpdateInstallState>
     onUpdateInstallStateChange: (listener: (state: DesktopUpdateInstallState) => void) => () => void
     openExternal: (url: string) => Promise<void>
+    server: () => Promise<DesktopServer>
+    changeServer: () => Promise<void>
     isWindowMaximized: () => Promise<boolean>
     minimizeWindow: () => Promise<void>
     toggleMaximizeWindow: () => Promise<void>

@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { parseShellAction, shellActionUrl, SHELL_ACTION_ORIGIN } from '../../../desktop/src/splash'
+import { choicePage, parseShellAction, shellActionUrl, SHELL_ACTION_ORIGIN } from '../../../desktop/src/splash'
+
+describe('choicePage', () => {
+  it('offers Back only when there is an Akapela to go back to', () => {
+    const html = (url: string) => decodeURIComponent(url.slice(url.indexOf(',') + 1))
+    expect(html(choicePage({ canGoBack: true }))).toContain(shellActionUrl('back'))
+    expect(html(choicePage())).not.toContain(shellActionUrl('back'))
+  })
+})
 
 describe('parseShellAction', () => {
   it('reads each thing a shell screen can ask for', () => {
@@ -9,6 +17,7 @@ describe('parseShellAction', () => {
     expect(parseShellAction(shellActionUrl('retry'))).toEqual({ kind: 'retry' })
     expect(parseShellAction(shellActionUrl('change-server'))).toEqual({ kind: 'change-server' })
     expect(parseShellAction(shellActionUrl('update'))).toEqual({ kind: 'update' })
+    expect(parseShellAction(shellActionUrl('back'))).toEqual({ kind: 'back' })
   })
 
   it('treats a missing address as an empty one, for the normalisation to refuse', () => {

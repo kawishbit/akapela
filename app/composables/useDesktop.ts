@@ -12,6 +12,7 @@ export function useDesktop() {
   const bridge = shallowRef<AkapelaDesktopBridge | null>(null)
   const libraryDir = ref<string | null>(null)
   const update = ref<DesktopUpdate | null>(null)
+  const server = ref<DesktopServer | null>(null)
   const maximized = ref(false)
   let unsubscribeMaximized: (() => void) | undefined
 
@@ -22,6 +23,7 @@ export function useDesktop() {
     bridge.value = found
     libraryDir.value = await found.libraryDir().catch(() => null)
     update.value = await found.update().catch(() => null)
+    server.value = await found.server().catch(() => null)
     maximized.value = await found.isWindowMaximized().catch(() => false)
     unsubscribeMaximized = found.onWindowMaximizedChange((value) => { maximized.value = value })
   })
@@ -51,6 +53,8 @@ export function useDesktop() {
     version: computed(() => bridge.value?.version ?? null),
     libraryDir,
     update,
+    /** Which Akapela this window is showing; null in a browser. */
+    server,
     maximized,
     chooseLibraryDir,
     revealLibraryDir: () => bridge.value?.revealLibraryDir(),
@@ -71,6 +75,8 @@ export function useDesktop() {
     onUpdateInstallStateChange: (listener: (state: DesktopUpdateInstallState) => void) =>
       bridge.value?.onUpdateInstallStateChange(listener),
     openExternal: (url: string) => bridge.value?.openExternal(url),
+    /** Swaps this page for the shell's server choice; picking another server restarts the app. */
+    changeServer: () => bridge.value?.changeServer(),
     minimizeWindow: () => bridge.value?.minimizeWindow(),
     toggleMaximizeWindow: () => bridge.value?.toggleMaximizeWindow(),
     closeWindow: () => bridge.value?.closeWindow(),

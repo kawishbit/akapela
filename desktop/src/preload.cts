@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import type { AkapelaBridge, DesktopUpdate, DesktopUpdateCheck, DesktopUpdateInstallMode, DesktopUpdateInstallState, LibraryChange } from './bridge.cjs'
+import type { AkapelaBridge, DesktopServer, DesktopUpdate, DesktopUpdateCheck, DesktopUpdateInstallMode, DesktopUpdateInstallState, LibraryChange } from './bridge.cjs'
 
 /**
  * The preload script, deliberately CommonJS: preload scripts run in a sandbox
@@ -34,6 +34,8 @@ const CHANNELS = {
   updateInstallState: 'akapela:update-install-state',
   updateInstallStateChanged: 'akapela:update-install-state-changed',
   openExternal: 'akapela:open-external',
+  server: 'akapela:server',
+  changeServer: 'akapela:change-server',
   isWindowMaximized: 'akapela:window-is-maximized',
   minimizeWindow: 'akapela:window-minimize',
   toggleMaximizeWindow: 'akapela:window-toggle-maximize',
@@ -78,6 +80,8 @@ const bridge: AkapelaBridge = {
     return () => ipcRenderer.removeListener(CHANNELS.updateInstallStateChanged, handler)
   },
   openExternal: (url: string) => ipcRenderer.invoke(CHANNELS.openExternal, url) as Promise<void>,
+  server: () => ipcRenderer.invoke(CHANNELS.server) as Promise<DesktopServer>,
+  changeServer: () => ipcRenderer.invoke(CHANNELS.changeServer) as Promise<void>,
   isWindowMaximized: () => ipcRenderer.invoke(CHANNELS.isWindowMaximized) as Promise<boolean>,
   minimizeWindow: () => ipcRenderer.invoke(CHANNELS.minimizeWindow) as Promise<void>,
   toggleMaximizeWindow: () => ipcRenderer.invoke(CHANNELS.toggleMaximizeWindow) as Promise<void>,

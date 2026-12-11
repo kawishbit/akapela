@@ -67,8 +67,9 @@ export type ShellAction =
   | { kind: 'retry' }
   | { kind: 'change-server' }
   | { kind: 'update' }
+  | { kind: 'back' }
 
-const SIMPLE_ACTIONS = ['use-local', 'retry', 'change-server', 'update'] as const
+const SIMPLE_ACTIONS = ['use-local', 'retry', 'change-server', 'update', 'back'] as const
 
 export function shellActionUrl(kind: (typeof SIMPLE_ACTIONS)[number]): string {
   return `${SHELL_ACTION_ORIGIN}/${kind}`
@@ -118,6 +119,11 @@ export interface ChoicePageOptions {
   url?: string
   /** The outcome of a connection test or a refused address. */
   message?: { text: string, ok: boolean }
+  /**
+   * Offers **Back** to the Akapela the window was showing. Only when there is
+   * one: opened from Settings or the menu, not on a first launch.
+   */
+  canGoBack?: boolean
 }
 
 /**
@@ -149,7 +155,8 @@ export function choicePage(options: ChoicePageOptions = {}): string {
         <button type="submit" formaction="${SHELL_ACTION_ORIGIN}/test">Test connection</button>
         <button type="submit" class="primary">Connect</button>
       </div>
-    </form>`)
+    </form>
+    ${options.canGoBack ? `<div class="actions"><a class="button" href="${shellActionUrl('back')}">Back</a></div>` : ''}`)
 }
 
 /**
