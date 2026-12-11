@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ClipboardPaste, Loader2, Pencil, RefreshCw } from 'lucide-vue-next'
+import { Check, ClipboardPaste, Loader2, Pencil, RefreshCw } from 'lucide-vue-next'
 import type { TrackDetail } from '~~/server/lib/tracks'
 import {
   MANUAL_LYRICS_MAX_LENGTH,
+  currentLineIndex,
   lyricsText,
   type LyricsProviderName,
 } from '~~/shared/lyrics'
@@ -28,6 +29,35 @@ const editing = ref(false)
 const draft = ref('')
 
 const lyrics = computed(() => props.track.lyrics)
+
+/** The words on the panel follow the player while it has this Track. */
+const playerState = usePlayer().state
+const currentIndex = computed(() => {
+  const current = lyrics.value
+  const state = playerState.value
+  if (!current || state.track?.id !== props.track.id) return -1
+  return currentLineIndex({
+    kind: current.kind,
+    lines: current.lines,
+    positionMs: state.positionMs,
+    offsetMs: props.track.lyricsOffsetMs,
+    durationMs: state.durationMs,
+  })
+})
+const linesEl = useTemplateRef<HTMLElement>('linesEl')
+watch(currentIndex, (index) => {
+  const box = linesEl.value
+  const line = box?.children[index] as HTMLElement | undefined
+  if (!box || !line) return
+  // Scroll the panel's own list, never the page.
+  box.scrollTo({ top: line.offsetTop - box.clientHeight / 2 + line.clientHeight / 2, behavior: 'smooth' })
+})
+
+const chip = computed(() => {
+  if (!lyrics.value) return null
+  const params = { provider: providerName(lyrics.value.provider) }
+  return lyrics.value.kind === 'synced' ? t('lyricsPanel.chipSynced', params) : t('lyricsPanel.chipPlain', params)
+})
 const hasSong = computed(() => Boolean(props.track.songTitle))
 
 /** A Lyrics Provider as a singer reads it: a service's own name, or Manual in their Language. */
@@ -114,104 +144,114 @@ async function saveTyped() {
 </script>
 
 <template>
-  <section class="rounded-[20px] bg-surface p-5">
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <h2 class="text-lg font-extrabold tracking-tight text-text">
-        {{ t('lyricsPanel.heading') }}
-      </h2>
-
-      <!-- Where this Track's Lyrics come from. Providers this Akapela has no
-           token for are not here at all. -->
-      <div
-        class="flex items-center gap-1 rounded-pill bg-surface-mid p-1"
-        role="group"
-        :aria-label="t('lyricsPanel.providerLabel')"
+  <section class="flex flex-col rounded-[18px] bg-surface p-5">
+    <h2 class="flex items-center justify-between gap-3 text-[17px] font-extrabold tracking-tight text-text">
+      {{ t('lyricsPanel.heading') }}
+      <span
+        v-if="chip && !editing"
+        class="inline-flex h-[26px] min-w-0 items-center gap-1.5 rounded-pill bg-accent/14 px-2.5 text-xs font-bold text-accent-text"
+        :title="summary ?? undefined"
       >
-        <button
-          v-for="provider in lyricsProviders"
-          :key="provider"
-          type="button"
-          class="inline-flex h-9 items-center gap-1.5 rounded-pill px-4 text-xs font-bold transition disabled:opacity-60"
-          :class="provider === track.lyricsProvider
-            ? 'bg-text text-ground'
-            : 'text-text-muted hover:text-text'"
-          :aria-pressed="provider === track.lyricsProvider"
-          :disabled="busy"
-          @click="pick(provider)"
-        >
-          <Loader2
-            v-if="fetching === provider"
-            class="size-3.5 animate-spin"
-          />
-          {{ providerName(provider) }}
-        </button>
-      </div>
-    </div>
+        <Check class="size-3.5 shrink-0" />
+        <span class="truncate">{{ chip }}</span>
+      </span>
+    </h2>
 
-    <div
-      v-if="!editing"
-      class="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4"
-    >
-      <div class="min-w-0 sm:flex-1">
-        <p
-          v-if="summary"
-          class="truncate text-sm font-bold"
+    <template v-if="!editing">
+      <!-- The words themselves, following the player while it has this Track. -->
+      <ol
+        v-if="lyrics"
+        ref="linesEl"
+        class="relative mt-3 max-h-64 overflow-y-auto pr-1 [mask-image:linear-gradient(transparent,#000_12%,#000_88%,transparent)] [scrollbar-width:thin]"
+        :aria-label="summary ?? undefined"
+      >
+        <li
+          v-for="(line, index) in lyrics.lines"
+          :key="index"
+          class="min-h-[1.875rem] py-[3px] text-base font-bold transition-colors"
+          :class="index === currentIndex ? 'text-text' : 'text-text-muted'"
         >
-          {{ summary }}
-        </p>
-        <p
-          v-else
-          class="text-sm"
-          :class="track.lyricsError ? 'text-negative' : 'text-text-muted'"
-        >
-          {{ emptyReason }}
-        </p>
-        <button
-          v-if="canSetDefault"
-          type="button"
-          class="mt-1 inline-flex h-8 items-center rounded-pill text-xs font-bold text-text-muted transition hover:text-text disabled:opacity-60"
-          :disabled="savingDefault"
-          @click="setDefaultLyricsProvider(track.lyricsProvider)"
-        >
-          {{ t('lyricsPanel.useForNew', { provider: providerName(track.lyricsProvider) }) }}
-        </button>
-      </div>
+          {{ line.text }}
+        </li>
+      </ol>
+      <p
+        v-else
+        class="mt-3 text-sm"
+        :class="track.lyricsError ? 'text-negative' : 'text-text-muted'"
+      >
+        {{ emptyReason }}
+      </p>
 
-      <div class="flex shrink-0 flex-wrap items-center gap-2">
+      <div class="mt-4 flex flex-wrap items-center gap-2">
+        <!-- Where this Track's Lyrics come from. Providers this Akapela has no
+             token for are not here at all. -->
+        <div
+          class="flex items-center gap-0.5 rounded-pill bg-card p-[3px]"
+          role="group"
+          :aria-label="t('lyricsPanel.providerLabel')"
+        >
+          <button
+            v-for="provider in lyricsProviders"
+            :key="provider"
+            type="button"
+            class="inline-flex h-8 items-center gap-1.5 rounded-pill px-3 text-xs font-bold transition disabled:opacity-60"
+            :class="provider === track.lyricsProvider
+              ? 'bg-text text-ground'
+              : 'text-text-muted hover:text-text'"
+            :aria-pressed="provider === track.lyricsProvider"
+            :disabled="busy"
+            @click="pick(provider)"
+          >
+            <Loader2
+              v-if="fetching === provider"
+              class="size-3.5 animate-spin"
+            />
+            {{ providerName(provider) }}
+          </button>
+        </div>
         <button
           v-if="hasSong && track.lyricsProvider !== 'manual'"
           type="button"
-          class="inline-flex h-11 items-center gap-2 rounded-pill bg-surface-mid px-5 text-sm font-bold text-text transition hover:bg-card disabled:opacity-60"
+          class="inline-flex h-9 items-center gap-1.5 rounded-pill bg-card px-3.5 text-xs font-bold text-text transition hover:bg-card-alt disabled:opacity-60"
           :disabled="busy"
           @click="fetchFrom(track.lyricsProvider)"
         >
           <Loader2
             v-if="busy"
-            class="size-4 animate-spin"
+            class="size-3.5 animate-spin"
           />
           <RefreshCw
             v-else
-            class="size-4"
+            class="size-3.5"
           />
           {{ t('lyricsPanel.fetchAgain') }}
         </button>
         <button
           type="button"
-          class="inline-flex h-11 items-center gap-2 rounded-pill bg-surface-mid px-5 text-sm font-bold text-text transition hover:bg-card"
+          class="inline-flex h-9 items-center gap-1.5 rounded-pill bg-card px-3.5 text-xs font-bold text-text transition hover:bg-card-alt"
           @click="startEditing"
         >
           <Pencil
             v-if="lyrics"
-            class="size-4"
+            class="size-3.5"
           />
           <ClipboardPaste
             v-else
-            class="size-4"
+            class="size-3.5"
           />
           {{ lyrics ? t('lyricsPanel.edit') : t('lyricsPanel.paste') }}
         </button>
       </div>
-    </div>
+      <button
+        v-if="canSetDefault"
+        type="button"
+        class="mt-1 inline-flex h-8 items-center self-start rounded-pill text-xs font-bold text-text-muted transition hover:text-text disabled:opacity-60"
+        :disabled="savingDefault"
+        @click="setDefaultLyricsProvider(track.lyricsProvider)"
+      >
+        {{ t('lyricsPanel.useForNew', { provider: providerName(track.lyricsProvider) }) }}
+      </button>
+    </template>
 
     <!-- Typing or pasting the words. Whatever comes out of here is Manual. -->
     <form
@@ -229,7 +269,7 @@ async function saveTyped() {
         id="lyrics-text"
         v-model="draft"
         rows="12"
-        class="mt-2 w-full rounded-[6px] bg-surface-mid p-3 font-mono text-sm leading-relaxed text-text placeholder:text-text-muted focus:outline-none focus:shadow-[var(--shadow-inset-border)]"
+        class="mt-2 w-full rounded-[12px] bg-surface-mid p-3 font-mono text-sm leading-relaxed text-text placeholder:text-text-muted focus:outline-none focus:shadow-[var(--shadow-inset-border)]"
         :maxlength="MANUAL_LYRICS_MAX_LENGTH"
         :placeholder="t('lyricsPanel.placeholder')"
         spellcheck="false"

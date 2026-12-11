@@ -68,7 +68,9 @@ useHead(() => ({
 <template>
   <div
     class="bg-ground text-text"
-    :class="hasTitleBar ? 'flex h-dvh flex-col overflow-hidden' : 'min-h-dvh'"
+    :class="hasTitleBar
+      ? 'flex h-dvh flex-col overflow-hidden [--page-sticky-top:1rem]'
+      : 'min-h-dvh [--page-sticky-top:5.625rem]'"
     @dragenter.prevent="onDragEnter"
     @dragover.prevent
     @dragleave="onDragLeave"

@@ -112,8 +112,8 @@ function matchKey(match: SongMatch, index: number) {
 </script>
 
 <template>
-  <section class="rounded-[20px] bg-surface p-5">
-    <h2 class="text-lg font-extrabold tracking-tight text-text">
+  <section class="rounded-[18px] bg-surface p-5">
+    <h2 class="text-[17px] font-extrabold tracking-tight text-text">
       {{ t('songPanel.heading') }}
     </h2>
 
@@ -134,7 +134,7 @@ function matchKey(match: SongMatch, index: number) {
       <div class="flex shrink-0 items-center gap-2">
         <button
           type="button"
-          class="inline-flex h-11 items-center rounded-pill bg-surface-mid px-5 text-sm font-bold text-text transition hover:bg-card"
+          class="inline-flex h-10 items-center rounded-pill bg-card px-4 text-sm font-bold text-text transition hover:bg-card-alt"
           @click="openChooser"
         >
           {{ t('songPanel.change') }}

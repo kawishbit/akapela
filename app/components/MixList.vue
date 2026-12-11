@@ -4,7 +4,13 @@ import type { Take } from '~~/server/db/schema'
 import type { MixWithJob } from '~~/server/lib/mixes'
 import type { ErrorText } from '~/utils/errors'
 
-const props = defineProps<{ trackId: string, take: Take, mixes: MixWithJob[] }>()
+const props = defineProps<{
+  trackId: string
+  take: Take
+  mixes: MixWithJob[]
+  /** Nested under a Take row on the Track page: no card, downloads beside the date. */
+  compact?: boolean
+}>()
 const emit = defineEmits<{ changed: [] }>()
 
 const { t, locale } = useI18n()
@@ -82,10 +88,10 @@ async function confirmDelete() {
       <li
         v-for="mix in mixes"
         :key="mix.id"
-        class="rounded-[6px] bg-card p-3"
+        :class="compact ? 'rounded-[12px] bg-surface-mid px-3 py-2' : 'rounded-[6px] bg-card p-3'"
       >
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="min-w-0">
+          <div class="min-w-0 flex-1">
             <p class="text-xs font-bold">
               {{ formatDate(mix.createdAt, locale) }}
             </p>
@@ -98,9 +104,31 @@ async function confirmDelete() {
               }) }}
             </p>
           </div>
+          <template v-if="compact && mix.mp3Path">
+            <a
+              :href="audioUrl(mix)"
+              download
+              class="inline-flex h-7 shrink-0 items-center gap-1 rounded-pill bg-card px-2.5 text-xs font-bold text-text-muted transition hover:bg-card-alt hover:text-text"
+              :aria-label="t('mixList.downloadMp3')"
+            >
+              <Download class="size-3" />
+              MP3
+            </a>
+            <a
+              v-if="mix.wavPath"
+              :href="audioUrl(mix, 'wav')"
+              download
+              class="inline-flex h-7 shrink-0 items-center gap-1 rounded-pill bg-card px-2.5 text-xs font-bold text-text-muted transition hover:bg-card-alt hover:text-text"
+              :aria-label="t('mixList.downloadWav')"
+            >
+              <Download class="size-3" />
+              WAV
+            </a>
+          </template>
           <button
             type="button"
-            class="flex size-9 shrink-0 items-center justify-center rounded-full text-text-muted transition hover:text-negative disabled:opacity-60"
+            class="flex shrink-0 items-center justify-center rounded-full text-text-muted transition hover:text-negative disabled:opacity-60"
+            :class="compact ? 'size-7' : 'size-9'"
             :disabled="busyId === mix.id"
             :aria-label="t('mixList.deleteLabel', { date: formatDate(mix.createdAt, locale) })"
             @click="pendingDeleteId = mix.id"
@@ -118,11 +146,14 @@ async function confirmDelete() {
 
         <AudioPlayer
           v-if="mix.mp3Path"
-          class="mt-3"
+          :class="compact ? 'mt-1' : 'mt-3'"
           :src="audioUrl(mix)"
           :aria-label="t('mixList.playback', { date: formatDate(mix.createdAt, locale) })"
         >
-          <template #actions>
+          <template
+            v-if="!compact"
+            #actions
+          >
             <a
               :href="audioUrl(mix)"
               download

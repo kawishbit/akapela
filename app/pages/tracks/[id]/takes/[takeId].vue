@@ -258,7 +258,7 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: t('review.pageT
 </script>
 
 <template>
-  <main class="mx-auto max-w-3xl px-4 pb-44 pt-4 sm:px-6 sm:pb-12 sm:pt-6">
+  <main class="mx-auto max-w-3xl px-6 pb-44 pt-6 sm:pb-12">
     <NuxtLink
       :to="`/tracks/${id}`"
       class="mb-4 inline-flex h-11 items-center gap-2 rounded-pill pr-4 text-sm font-bold text-text-muted transition hover:text-text"

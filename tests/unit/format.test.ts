@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { LATENCY_NUDGE_MS_MAX, LATENCY_NUDGE_MS_MIN } from '../../shared/take'
-import { formatMegabytes, formatDuration, formatGain, formatLatencyNudge, formatLowpassHz, formatLyricsOffset, formatPitch, formatReverbAmount, formatStemLevel, formatTempo } from '../../app/utils/format'
+import { formatMegabytes, formatDuration, formatShortDate, formatGain, formatLatencyNudge, formatLowpassHz, formatLyricsOffset, formatPitch, formatReverbAmount, formatStemLevel, formatTempo } from '../../app/utils/format'
 
 describe('formatPitch', () => {
   test('shows whole semitones with an explicit sign', () => {
@@ -126,5 +126,25 @@ describe('numbers in the chosen Language', () => {
   test('without grouping a whole number', () => {
     expect(formatLowpassHz(999, 'Mati', 'id')).toBe('999 Hz')
     expect(formatMegabytes(1234 * 1024 * 1024, 'id')).toBe('1234 MB')
+  })
+})
+
+describe('formatShortDate', () => {
+  const now = new Date(2026, 11, 11, 21, 30).getTime()
+
+  test('says only the time for today', () => {
+    const at = new Date(2026, 11, 11, 18, 35).getTime()
+    expect(formatShortDate(at, 'en-US', now)).toBe(new Date(at).toLocaleTimeString('en-US', { timeStyle: 'short' }))
+    expect(formatShortDate(at, 'en-US', now)).not.toContain('Dec')
+  })
+
+  test('adds the day earlier this year, without the year', () => {
+    const text = formatShortDate(new Date(2026, 2, 4, 9, 5).getTime(), 'en-US', now)
+    expect(text).toContain('Mar 4')
+    expect(text).not.toContain('2026')
+  })
+
+  test('gives the full date before this year', () => {
+    expect(formatShortDate(new Date(2025, 2, 4).getTime(), 'en-US', now)).toContain('2025')
   })
 })

@@ -42,10 +42,8 @@ body {
   margin: 0;
   min-height: 100dvh;
   overflow-x: clip;
-  background:
-    radial-gradient(48rem 32rem at 12% -6rem, var(--color-bloom), transparent 70%) no-repeat,
-    radial-gradient(40rem 28rem at 92% 8rem, var(--color-bloom-2), transparent 70%) no-repeat,
-    var(--color-ground);
+  /* The hero brings its own stage light (`.hero::before`). */
+  background: var(--color-ground);
   font-size: var(--text-md);
 }
 
@@ -108,12 +106,11 @@ pre {
   }
 }
 
-/* ── Bar: mark left, the page's tabs as one pill, quiet controls right ─── */
+/* ── Bar: the mark left, the page's links and Download right ──────────── */
 
 .bar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--space-sm);
   padding-block: var(--space-sm);
 }
@@ -122,6 +119,7 @@ pre {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2xs);
+  margin-inline-end: auto;
   font-size: var(--text-lg);
   font-weight: 800;
   letter-spacing: -0.02em;
@@ -135,44 +133,22 @@ pre {
   box-shadow: var(--shadow-glow);
 }
 
-.bar__tabs {
-  display: none;
-  gap: var(--space-3xs);
-  padding: var(--space-3xs);
-  border-radius: var(--radius-pill);
-  background: var(--color-surface);
-}
-@media (min-width: 40rem) {
-  .bar__tabs {
-    display: flex;
-  }
-}
-.bar__tabs a {
-  padding: 0.4rem var(--space-sm);
-  border-radius: var(--radius-pill);
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-  font-weight: 700;
-  text-decoration: none;
-  white-space: nowrap;
-  transition:
-    color var(--dur-fast) var(--ease-out),
-    background-color var(--dur-fast) var(--ease-out);
-}
-.bar__tabs a:hover {
-  background: var(--color-card);
-  color: var(--color-text);
-}
-
 .bar__controls {
   display: flex;
   align-items: center;
   gap: var(--space-2xs);
 }
+@media (min-width: 40rem) {
+  .bar__controls {
+    gap: var(--space-sm);
+  }
+}
 
 .bar__link {
-  padding: var(--space-2xs) var(--space-xs);
-  border-radius: var(--radius-pill);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: var(--space-2xs) var(--space-3xs);
   color: var(--color-text-muted);
   font-size: var(--text-sm);
   font-weight: 700;
@@ -180,8 +156,42 @@ pre {
   white-space: nowrap;
   transition: color var(--dur-fast) var(--ease-out);
 }
+.bar__link svg,
+.bar__download svg {
+  width: 1rem;
+  height: 1rem;
+}
 .bar__link:hover {
   color: var(--color-text);
+}
+/* The in-page links step aside on a phone; GitHub and Download stay. */
+.bar__link--page {
+  display: none;
+}
+@media (min-width: 48rem) {
+  .bar__link--page {
+    display: inline-flex;
+  }
+}
+
+.bar__download {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  height: 2.625rem;
+  padding-inline: 1.25rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
+  box-shadow: var(--shadow-glow);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: filter var(--dur-fast) var(--ease-out);
+}
+.bar__download:hover {
+  filter: brightness(1.08);
 }
 
 .theme-toggle {
@@ -232,65 +242,78 @@ pre {
   display: block;
 }
 
-/* ── Hero: centred, with Lyrics drifting past above the headline ───────── */
+/* ── Hero: a centred poster under a stage light ───────────────────────── */
 
 .hero {
+  position: relative;
+  isolation: isolate;
   display: grid;
   justify-items: center;
   gap: var(--space-md);
   padding-block: var(--space-xl) var(--space-2xl);
   text-align: center;
 }
+/* The stage light, the same one behind the app's first-run card: violet top
+   left, lime bottom right, fading into the ground. It spills past the hero's
+   column to the window's edges. */
+.hero::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -6rem calc(50% - 50vw) 0;
+  background:
+    radial-gradient(circle at 30% 30%, hsl(280 80% 50% / 0.55), transparent 55%),
+    radial-gradient(circle at 75% 70%, hsl(110 80% 40% / 0.45), transparent 55%);
+  filter: blur(40px);
+  mask-image: linear-gradient(180deg, rgb(0 0 0 / 0.6), transparent 92%);
+  pointer-events: none;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme='dark']) .hero::before {
+    opacity: 0.55;
+  }
+}
+:root[data-theme='light'] .hero::before {
+  opacity: 0.55;
+}
 
 .lyrics {
   display: grid;
   justify-items: center;
-  gap: var(--space-3xs);
-  margin-block-end: var(--space-xs);
-  font-size: clamp(1rem, 0.8rem + 1vw, 1.5rem);
+  gap: 0.375rem;
+  margin-block-start: var(--space-md);
+  font-size: clamp(1.25rem, 0.9rem + 1.4vw, 1.875rem);
   font-weight: 800;
   letter-spacing: -0.02em;
   line-height: 1.25;
-  mask-image: linear-gradient(180deg, transparent, #000 35%, #000 70%, transparent);
 }
 .lyrics span {
-  color: var(--color-text-muted);
-  opacity: 0.45;
+  color: color-mix(in srgb, var(--color-text) 22%, transparent);
   white-space: nowrap;
   animation: drift 14s var(--ease-out) infinite alternate;
   animation-delay: calc(var(--i) * -3.5s);
 }
-.lyrics .is-now {
-  color: var(--color-text);
-  opacity: 1;
-  font-size: 1.2em;
+.lyrics span + span {
+  color: color-mix(in srgb, var(--color-text) 40%, transparent);
 }
 @keyframes drift {
   from {
-    transform: translateX(-1.5rem);
+    transform: translateX(-1rem);
   }
   to {
-    transform: translateX(1.5rem);
+    transform: translateX(1rem);
   }
 }
 
+/* The whole headline in the neon gradient. */
 .hero h1 {
-  font-size: clamp(3rem, 1.4rem + 7vw, 7.5rem);
-  font-weight: 900;
-  line-height: 0.95;
-  letter-spacing: -0.045em;
-  max-width: 10ch;
-}
-/* The one neon word in the headline, marked in the page with <em>. */
-.hero h1 em {
   /* The tight tracking pulls the box in past the last glyph's edge, and a
-     clipped background only paints inside the box: pad it back out, and give
-     the space back so the full stop stays where it was. */
+     clipped background only paints inside the box: pad it back out. */
   padding-inline: 0.06em;
-  margin-inline: -0.06em;
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
-  font-style: normal;
+  font-size: clamp(3rem, 1.2rem + 6.4vw, 6.5rem);
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.05em;
   background-image: linear-gradient(90deg, var(--color-neon-from), var(--color-neon-to));
   -webkit-background-clip: text;
   background-clip: text;
@@ -298,9 +321,9 @@ pre {
 }
 
 .lede {
-  max-width: 38rem;
-  color: var(--color-text-soft);
-  font-size: var(--text-lg);
+  max-width: 40rem;
+  color: var(--color-text-muted);
+  font-size: clamp(1.0625rem, 0.95rem + 0.4vw, 1.1875rem);
   line-height: 1.5;
 }
 
@@ -308,6 +331,33 @@ pre {
   max-width: var(--measure);
   color: var(--color-text-muted);
   font-size: var(--text-sm);
+}
+
+/* A row of covers, made up, under the downloads. */
+.covers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 7rem));
+  gap: 0.875rem;
+  margin-block-start: var(--space-md);
+}
+@media (min-width: 48rem) {
+  .covers {
+    grid-template-columns: repeat(6, minmax(0, 9.375rem));
+  }
+}
+.cover {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border-radius: var(--radius-sm);
+  background:
+    radial-gradient(circle at 30% 25%, hsl(var(--h1) 85% 62% / 0.95), transparent 60%),
+    linear-gradient(135deg, hsl(var(--h1) 70% 42%), hsl(var(--h2) 70% 22%));
+  color: rgb(255 255 255 / 0.85);
+  font-size: clamp(2.5rem, 1.5rem + 3vw, 4rem);
+  font-weight: 900;
+  letter-spacing: -0.04em;
+  opacity: 0.9;
 }
 
 /* ── Downloads: one row of pills, the visitor's own platform lit ───────── */
@@ -326,15 +376,11 @@ pre {
   flex-wrap: wrap;
   justify-content: center;
   align-items: flex-start;
-  gap: var(--space-xs);
+  gap: 0.625rem;
 }
 
 .installers {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: flex-start;
-  gap: var(--space-xs);
+  display: contents;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -343,27 +389,39 @@ pre {
 .installer {
   display: grid;
   justify-items: center;
-  gap: var(--space-3xs);
+  gap: 0.375rem;
   min-width: 0;
 }
 
 .installer__link,
 .docker-link {
-  display: grid;
-  justify-items: center;
-  gap: 0.0625rem;
-  min-width: 0;
-  padding: var(--space-xs) var(--space-md);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  height: 3.25rem;
+  padding-inline: 1.625rem;
   border-radius: var(--radius-pill);
-  background: var(--color-surface);
+  background: var(--color-card);
+  color: var(--color-text);
+  font-size: 0.9375rem;
   text-decoration: none;
   transition:
     background-color var(--dur-fast) var(--ease-out),
     filter var(--dur-fast) var(--ease-out);
 }
+.installer__link svg,
+.docker-link svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+}
+.docker-link {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--color-border);
+}
 .installer__link:hover,
 .docker-link:hover {
-  background: var(--color-card);
+  background: var(--color-surface-mid);
 }
 .installer__link:active,
 .docker-link:active {
@@ -371,9 +429,14 @@ pre {
 }
 
 .installer__name {
-  font-weight: 800;
+  font-weight: 700;
   white-space: nowrap;
 }
+/* "Download for" is said once, on the lit pill; the others are just names. */
+.get__row:has(.is-primary) .installer:not(.is-primary) .installer__for {
+  display: none;
+}
+
 .installer__detail {
   color: var(--color-text-muted);
   font-size: var(--text-xs);
@@ -381,8 +444,8 @@ pre {
 }
 
 .installer__sum {
+  margin-inline-start: 0.375rem;
   color: var(--color-text-muted);
-  font-size: var(--text-xs);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -392,7 +455,6 @@ pre {
 
 /* The visitor's own platform, once the script knows it: the one lit pill. */
 .installer.is-primary .installer__link {
-  padding-inline: var(--space-lg);
   background: var(--color-accent);
   color: var(--color-accent-ink);
   box-shadow: var(--shadow-glow);
@@ -400,9 +462,6 @@ pre {
 .installer.is-primary .installer__link:hover {
   background: var(--color-accent);
   filter: brightness(1.08);
-}
-.installer.is-primary .installer__detail {
-  color: var(--color-accent-ink);
 }
 
 .get__note {

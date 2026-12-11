@@ -129,9 +129,9 @@ function useSource(backingSource: BackingSource) {
 
 <template>
   <!-- The Stem Levels themselves are faders on the Mixing desk (`AdjustmentsPanel.vue`). -->
-  <section class="rounded-[20px] bg-surface p-5">
+  <section class="rounded-[18px] bg-surface p-5">
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <h2 class="text-lg font-extrabold tracking-tight text-text">
+      <h2 class="text-[17px] font-extrabold tracking-tight text-text">
         {{ t('stemsPanel.heading') }}
       </h2>
 
@@ -140,7 +140,7 @@ function useSource(backingSource: BackingSource) {
            there is to sing over, and a choice of one is noise. -->
       <div
         v-if="track.hasStems"
-        class="flex items-center gap-1 rounded-pill bg-surface-mid p-1"
+        class="flex items-center gap-0.5 rounded-pill bg-card p-[3px]"
         role="group"
         :aria-label="t('stemsPanel.backingSource')"
       >
@@ -148,7 +148,7 @@ function useSource(backingSource: BackingSource) {
           v-for="source in BACKING_SOURCES"
           :key="source"
           type="button"
-          class="inline-flex h-9 items-center gap-1.5 rounded-pill px-4 text-xs font-bold transition disabled:opacity-60"
+          class="inline-flex h-8 items-center gap-1.5 rounded-pill px-3 text-xs font-bold transition disabled:opacity-60"
           :class="source === track.backingSource
             ? 'bg-text text-ground'
             : 'text-text-muted hover:text-text'"
@@ -168,7 +168,7 @@ function useSource(backingSource: BackingSource) {
     <button
       v-if="track.hasStems"
       type="button"
-      class="mt-3 inline-flex h-10 items-center gap-2 rounded-pill px-4 text-xs font-bold text-text-muted transition hover:text-negative disabled:opacity-60"
+      class="-ml-1 mt-2 inline-flex h-9 items-center gap-2 rounded-pill px-1 text-xs font-bold text-text-muted transition hover:text-negative disabled:opacity-60"
       :disabled="busy"
       @click="pendingDeleteStems = true"
     >
@@ -179,7 +179,7 @@ function useSource(backingSource: BackingSource) {
     <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-3">
       <p
         v-if="separating"
-        class="flex min-w-0 flex-1 items-center gap-2 text-sm font-bold"
+        class="flex min-w-0 flex-1 basis-56 items-center gap-2 text-sm font-bold"
         role="status"
       >
         <Loader2 class="size-4 shrink-0 animate-spin text-accent-text" />
@@ -187,14 +187,14 @@ function useSource(backingSource: BackingSource) {
       </p>
       <p
         v-else-if="state === 'ready'"
-        class="flex min-w-0 flex-1 items-center gap-2 text-sm text-text-muted"
+        class="flex min-w-0 flex-1 basis-56 items-center gap-2 text-sm text-text-muted"
       >
         <CircleCheck class="size-4 shrink-0 text-accent-text" />
         {{ t('stemsPanel.separatedWith', { model: track.stemsModel }) }}
       </p>
       <div
         v-else-if="state === 'failed'"
-        class="flex min-w-0 flex-1 items-start gap-2"
+        class="flex min-w-0 flex-1 basis-56 items-start gap-2"
       >
         <XCircle class="mt-0.5 size-4 shrink-0 text-negative" />
         <div class="min-w-0">
@@ -210,7 +210,7 @@ function useSource(backingSource: BackingSource) {
       </div>
       <p
         v-else
-        class="min-w-0 flex-1 text-sm text-text-muted"
+        class="min-w-0 flex-1 basis-56 text-sm text-text-muted"
       >
         {{ t('stemsPanel.intro') }}
       </p>
@@ -218,7 +218,7 @@ function useSource(backingSource: BackingSource) {
       <button
         v-if="!separating"
         type="button"
-        class="flex h-12 shrink-0 items-center gap-2 rounded-pill bg-surface-mid px-5 text-sm font-bold text-text transition hover:bg-card disabled:opacity-60"
+        class="flex h-10 shrink-0 items-center gap-2 rounded-pill bg-card px-4 text-sm font-bold text-text transition hover:bg-card-alt disabled:opacity-60"
         :disabled="busy"
         :aria-expanded="state === 'ready' && track.hasStems ? choosingModel : undefined"
         @click="onSeparateClicked"

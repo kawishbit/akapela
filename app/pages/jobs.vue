@@ -85,7 +85,7 @@ async function onClearFinished() {
 </script>
 
 <template>
-  <main class="mx-auto max-w-3xl px-4 pb-44 pt-4 sm:px-6 sm:pb-32 sm:pt-6">
+  <main class="mx-auto max-w-3xl px-6 pb-44 pt-6 sm:pb-32">
     <h1 class="mb-6 text-4xl font-black leading-none tracking-tight sm:text-5xl">
       {{ t('jobs.title') }}
     </h1>

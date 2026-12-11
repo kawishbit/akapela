@@ -620,8 +620,34 @@ export function deleteTrack(akapela: Akapela, id: string, options: { keepJobId?:
     tx.delete(jobs).where(options.keepJobId ? and(targeting, ne(jobs.id, options.keepJobId)) : targeting).run()
     return true
   })
-  if (deleted) rmSync(trackDir(akapela, id), { recursive: true, force: true })
+  if (deleted) removeTrackDir(trackDir(akapela, id))
   return deleted
+}
+
+/**
+ * Removes a deleted Track's directory. The row is already gone, so the Track
+ * is deleted whatever happens here: a file still held open — on Windows, the
+ * player's stream of the Backing Track or a cover being served — must not turn
+ * a finished delete into a failed request. Node retries the busy cases itself;
+ * whatever is still held after that is tried once more a little later, and
+ * otherwise left as an orphan directory rather than an error.
+ */
+function removeTrackDir(dir: string): void {
+  const attempt = () => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+  try {
+    attempt()
+  }
+  catch (error) {
+    setTimeout(() => {
+      try {
+        attempt()
+      }
+      catch (later) {
+        console.warn(`could not remove ${dir} after deleting its Track:`, later)
+      }
+    }, 5000).unref()
+    console.warn(`could not remove ${dir} yet, trying again shortly:`, error)
+  }
 }
 
 /** Remembers the Adjustments last used on a Track so they come back when it is opened again. */

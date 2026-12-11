@@ -19,7 +19,7 @@ const small = computed(() => props.size === 'sm')
 <template>
   <div
     class="flex min-w-0 flex-1 items-center"
-    :class="small ? 'gap-2' : 'gap-3'"
+    :class="small ? 'gap-2' : 'gap-4'"
   >
     <nav
       class="hidden shrink-0 items-center gap-1 rounded-pill bg-surface p-1 sm:flex"
@@ -31,7 +31,7 @@ const small = computed(() => props.size === 'sm')
         :to="tab.to"
         class="flex items-center gap-2 rounded-pill font-bold transition"
         :class="[
-          small ? 'h-7 px-3 text-xs' : 'h-9 px-4 text-sm',
+          small ? 'h-7 px-2.5 text-xs lg:px-3' : 'h-[38px] px-3.5 text-sm lg:px-[18px]',
           tab.active ? 'bg-card text-text' : 'text-text-muted hover:text-text',
         ]"
         :aria-current="tab.active ? 'page' : undefined"
@@ -43,7 +43,12 @@ const small = computed(() => props.size === 'sm')
           :class="{ 'text-accent-text': tab.active }"
           aria-hidden="true"
         />
-        <span aria-hidden="true">{{ tab.name }}</span>
+        <!-- Below lg the bar has no room for the names beside the search box, Import and
+             (in the Desktop App) the window controls; the icons and badges carry it. -->
+        <span
+          class="hidden lg:inline"
+          aria-hidden="true"
+        >{{ tab.name }}</span>
         <span
           v-if="tab.badge"
           class="flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-extrabold leading-none"
@@ -54,25 +59,25 @@ const small = computed(() => props.size === 'sm')
     </nav>
 
     <SearchBox
-      class="ml-auto w-full max-w-96 flex-1"
+      class="ml-auto w-full min-w-32 max-w-96 flex-1"
       :size="size"
     />
 
     <button
       type="button"
-      class="inline-flex shrink-0 items-center gap-1.5 rounded-pill bg-accent font-bold text-accent-ink shadow-glow transition hover:brightness-110"
-      :class="small ? 'h-8 px-3 text-xs' : 'h-10 px-4 text-sm'"
+      class="inline-flex shrink-0 items-center rounded-pill bg-accent font-bold text-accent-ink shadow-glow transition hover:brightness-110"
+      :class="small ? 'h-8 gap-1.5 px-2 text-xs lg:px-3' : 'h-[42px] gap-2 px-3.5 text-sm lg:px-5'"
       :aria-label="t('nav.import')"
       @click="importer.open()"
     >
       <Plus class="size-4" />
-      <span class="hidden md:inline">{{ t('nav.import') }}</span>
+      <span class="hidden lg:inline">{{ t('nav.import') }}</span>
     </button>
 
     <NuxtLink
       to="/settings"
       class="flex shrink-0 items-center justify-center rounded-full text-text-muted transition hover:bg-surface-mid hover:text-text"
-      :class="small ? 'size-8' : 'size-10'"
+      :class="small ? 'size-8' : 'size-[42px]'"
       :aria-label="t('nav.settings')"
       active-class="bg-surface-mid text-text"
     >

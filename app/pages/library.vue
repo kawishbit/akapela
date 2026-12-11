@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { ChevronLeft, ChevronRight, LayoutGrid, List, Music2, Upload } from 'lucide-vue-next'
+import { ChevronLeft, ChevronRight, LayoutGrid, Link, List, Loader2, Music2, Upload } from 'lucide-vue-next'
 import type { TrackWithJob } from '~~/server/lib/tracks'
-import { UPLOAD_EXTENSIONS } from '~~/shared/upload'
+import { UPLOAD_ACCEPT, UPLOAD_EXTENSIONS } from '~~/shared/upload'
 import type { ErrorText } from '~/utils/errors'
 import {
   LIBRARY_FILTERS,
@@ -76,6 +76,16 @@ watch(() => route.query.page, () => window.scrollTo({ top: 0 }))
 const uploadFormats = computed(() => new Intl.ListFormat(locale.value, { type: 'disjunction' })
   .format(UPLOAD_EXTENSIONS.map(ext => ext.toUpperCase())))
 
+// The empty Library's own two ways in, through the shared importer.
+const importer = useImporter()
+const fileInput = useTemplateRef<HTMLInputElement>('fileInput')
+async function onFilesChosen(event: Event) {
+  const target = event.target as HTMLInputElement
+  const files = Array.from(target.files ?? [])
+  target.value = ''
+  if (files.length) await importer.upload(files)
+}
+
 const pendingDelete = ref<TrackWithJob | null>(null)
 
 // The same dialog the Track page opens, so a Track can be renamed or given
@@ -130,7 +140,7 @@ async function onRetry(track: TrackWithJob) {
 </script>
 
 <template>
-  <main class="mx-auto max-w-7xl px-4 pb-44 pt-4 sm:px-6 sm:pb-32 sm:pt-6">
+  <main class="mx-auto max-w-7xl px-6 pb-44 pt-6 sm:pb-32">
     <header class="mb-5 flex flex-wrap items-end justify-between gap-4">
       <div>
         <h1 class="text-4xl font-black leading-none tracking-tight sm:text-5xl">
@@ -336,18 +346,56 @@ async function onRetry(track: TrackWithJob) {
     <!-- Nothing in the Library at all: the whole page is somewhere to drop songs. -->
     <section
       v-else-if="!loading"
-      class="flex min-h-[60vh] flex-col items-center justify-center rounded-[24px] border-2 border-dashed border-border-light/70 bg-surface/60 px-6 py-14 text-center"
+      class="mt-[18px] flex min-h-[min(560px,65vh)] flex-col items-center justify-center gap-3.5 rounded-[22px] border-2 border-dashed border-border bg-surface/60 px-6 py-14 text-center"
     >
-      <div class="mb-5 flex size-20 items-center justify-center rounded-full bg-card text-accent-text">
+      <div class="flex size-[84px] items-center justify-center rounded-full bg-card text-accent-text">
         <Upload class="size-9" />
       </div>
-      <h2 class="text-3xl font-black tracking-tight">
+      <h2 class="text-[30px] font-black tracking-[-0.03em]">
         {{ t('library.dropTitle') }}
       </h2>
-      <p class="mb-7 mt-2 max-w-md text-sm text-text-muted">
-        {{ t('library.emptyBody', { formats: uploadFormats }) }}
+      <p class="max-w-[46ch] text-text-muted">
+        {{ t('library.dropBody', { formats: uploadFormats }) }}
       </p>
-      <ImportForm class="w-full max-w-xl text-left" />
+      <div class="flex flex-wrap justify-center gap-2.5">
+        <button
+          type="button"
+          class="inline-flex h-[52px] items-center gap-2 rounded-pill bg-accent px-[26px] text-[15px] font-bold text-accent-ink shadow-glow transition hover:brightness-110 disabled:opacity-60"
+          :disabled="importer.uploading.value"
+          @click="fileInput?.click()"
+        >
+          <Loader2
+            v-if="importer.uploading.value"
+            class="size-5 animate-spin"
+          />
+          <Upload
+            v-else
+            class="size-5"
+          />
+          {{ t('importForm.chooseFiles') }}
+        </button>
+        <button
+          type="button"
+          class="inline-flex h-[52px] items-center gap-2 rounded-pill border border-border px-[26px] text-[15px] font-bold text-text transition hover:border-text"
+          @click="importer.open()"
+        >
+          <Link class="size-5" />
+          {{ t('library.dropPasteLink') }}
+        </button>
+      </div>
+      <input
+        ref="fileInput"
+        type="file"
+        class="sr-only"
+        :accept="UPLOAD_ACCEPT"
+        multiple
+        tabindex="-1"
+        @change="onFilesChosen"
+      >
+      <ErrorMessage
+        class="max-w-xl whitespace-pre-wrap"
+        :error="importer.error.value"
+      />
     </section>
 
     <ConfirmDialog

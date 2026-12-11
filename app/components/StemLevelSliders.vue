@@ -49,18 +49,6 @@ function setLevel(key: keyof StemLevels, percent: number) {
       :key="slider.key"
       class="flex w-[4.5rem] flex-col items-center gap-2 text-center"
     >
-      <EditableValue
-        class="text-sm font-extrabold"
-        :class="{ 'text-text-muted': disabled }"
-        :text="formatStemLevel(levels[slider.key])"
-        :value="Math.round(levels[slider.key] * PERCENT_MAX)"
-        :min="STEM_LEVEL_MIN * PERCENT_MAX"
-        :max="STEM_LEVEL_MAX * PERCENT_MAX"
-        unit="%"
-        :name="slider.label"
-        :disabled="disabled"
-        @commit="percent => setLevel(slider.key, percent)"
-      />
       <input
         :id="`${id}-${slider.key}`"
         v-range-fill
@@ -75,6 +63,18 @@ function setLevel(key: keyof StemLevels, percent: number) {
         :aria-valuetext="formatStemLevel(levels[slider.key])"
         @input="onInput(slider.key, $event)"
       >
+      <EditableValue
+        class="text-sm font-extrabold"
+        :class="{ 'text-text-muted': disabled }"
+        :text="formatStemLevel(levels[slider.key])"
+        :value="Math.round(levels[slider.key] * PERCENT_MAX)"
+        :min="STEM_LEVEL_MIN * PERCENT_MAX"
+        :max="STEM_LEVEL_MAX * PERCENT_MAX"
+        unit="%"
+        :name="slider.label"
+        :disabled="disabled"
+        @commit="percent => setLevel(slider.key, percent)"
+      />
       <label
         :for="`${id}-${slider.key}`"
         class="text-xs font-bold leading-tight"

@@ -282,7 +282,6 @@
     "noMatches": "Tidak ada yang cocok untuk “{query}”",
     "noMatchesHint": "Coba judul atau artis lain.",
     "emptyTitle": "Belum ada yang bisa dinyanyikan",
-    "emptyBody": "Tempel tautan YouTube atau impor berkas audio ({formats}) untuk menambahkan Trek pertamamu.",
     "searchingFor": "Cocok dengan “{query}”",
     "sort": {
       "label": "Urutan",
@@ -298,6 +297,8 @@
     },
     "noFilterMatches": "Belum ada apa-apa di sini",
     "noFilterMatchesHint": "Pilih pilihan lain di atas untuk melihat sisa Pustaka-mu.",
+    "dropBody": "Berkas audio {formats}. Atau tempel tautan YouTube atau playlist Spotify ke kotak pencarian di atas.",
+    "dropPasteLink": "Tempel tautan",
     "dropTitle": "Jatuhkan lagu di sini"
   },
   "playlistImport": {
@@ -372,6 +373,8 @@
     "openOther": "Buka {title}"
   },
   "lyricsPanel": {
+    "chipSynced": "Tersinkron · {provider}",
+    "chipPlain": "Biasa · {provider}",
     "heading": "Lirik",
     "providerLabel": "Penyedia Lirik",
     "summarySynced": "Lirik Tersinkron dari {provider} · {count} baris",
@@ -475,6 +478,8 @@
     "summary": "Stem · Vokal Panduan {level}"
   },
   "takesPanel": {
+    "name": "Take {number}",
+    "open": "Buka Take {number}",
     "heading": "Take",
     "empty": "Bernyanyilah untuk merekam Take pertamamu.",
     "length": "{duration} · mulai {start}",

@@ -102,7 +102,7 @@ const steps = computed(() => [
 </script>
 
 <template>
-  <main class="mx-auto max-w-7xl px-4 pb-44 pt-2 sm:px-6 sm:pb-32 sm:pt-4">
+  <main class="mx-auto max-w-7xl px-6 pb-44 pt-6 sm:pb-32">
     <h1 class="sr-only">
       {{ t('nav.tonight') }}
     </h1>
@@ -110,22 +110,22 @@ const steps = computed(() => [
     <!-- Before the first song: bring one in. -->
     <section
       v-if="firstRun"
-      class="relative grid grid-cols-1 overflow-hidden rounded-[24px] bg-surface lg:grid-cols-[minmax(0,1fr)_380px]"
+      class="relative grid grid-cols-1 overflow-hidden rounded-[22px] bg-surface lg:min-h-[400px] lg:grid-cols-[minmax(0,1fr)_380px]"
     >
       <div
-        class="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_20%_10%,color-mix(in_srgb,var(--color-violet)_38%,transparent),transparent_60%),radial-gradient(ellipse_at_80%_100%,color-mix(in_srgb,var(--color-accent)_22%,transparent),transparent_55%)]"
+        class="stage-backdrop"
         aria-hidden="true"
       />
       <div class="relative flex flex-col justify-center p-6 sm:p-10">
-        <h2 class="text-4xl font-black leading-none tracking-tight sm:text-6xl">
+        <h2 class="text-4xl font-black leading-none tracking-[-0.045em] sm:text-6xl">
           {{ t('tonight.firstTitle') }}
         </h2>
-        <p class="mb-7 mt-4 max-w-xl text-base text-text-muted sm:text-lg">
+        <p class="mb-[26px] mt-3.5 max-w-[52ch] text-base text-text-muted sm:text-[17px]">
           {{ t('tonight.firstBody') }}
         </p>
         <ImportForm class="max-w-2xl" />
       </div>
-      <aside class="relative flex flex-col justify-center gap-5 bg-ground/45 p-6 backdrop-blur sm:p-8">
+      <aside class="relative flex flex-col justify-center gap-[18px] bg-ground/45 p-6 backdrop-blur-[10px] sm:p-7">
         <h3 class="text-sm font-extrabold text-text-muted">
           {{ t('tonight.howTitle') }}
         </h3>
