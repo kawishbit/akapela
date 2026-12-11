@@ -31,7 +31,12 @@ onMounted(() => {
 })
 
 async function submit() {
-  if (!url.value) return
+  // Import stays lit and pressable with nothing pasted yet; pressing it then
+  // just puts the cursor where the link goes.
+  if (!url.value) {
+    input.value?.focus()
+    return
+  }
   if (await importer.importLink(url.value)) {
     url.value = ''
     emit('done')
@@ -49,7 +54,7 @@ async function onFilesChosen(event: Event) {
 <template>
   <div class="flex flex-col gap-3">
     <form
-      class="flex h-14 items-center gap-2 rounded-pill bg-ground pl-5 pr-1.5 shadow-[var(--shadow-inset-border)] focus-within:shadow-[var(--shadow-inset-border),0_0_0_2px_var(--color-text)]"
+      class="flex h-[60px] items-center gap-2.5 rounded-pill bg-ground pl-5 pr-2 shadow-[var(--shadow-inset-border)] focus-within:shadow-[var(--shadow-inset-border),0_0_0_2px_var(--color-text)]"
       :aria-label="t('library.importFromLink')"
       novalidate
       @submit.prevent="submit"
@@ -77,8 +82,8 @@ async function onFilesChosen(event: Event) {
       >
       <button
         type="submit"
-        class="inline-flex h-11 shrink-0 items-center gap-2 rounded-pill bg-accent px-5 text-sm font-bold text-accent-ink shadow-glow transition hover:brightness-110 disabled:opacity-60"
-        :disabled="importer.importingLink.value || !url"
+        class="inline-flex h-[46px] shrink-0 items-center gap-2 rounded-pill bg-accent px-6 text-[15px] font-bold text-accent-ink shadow-glow transition hover:brightness-110 disabled:opacity-60"
+        :disabled="importer.importingLink.value"
       >
         <Loader2
           v-if="importer.importingLink.value"

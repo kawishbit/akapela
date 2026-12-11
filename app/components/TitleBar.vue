@@ -38,7 +38,7 @@ const navButton = computed(() => overlay.value ? 'size-7' : 'size-8')
     class="z-50 flex shrink-0 select-none items-center bg-ground [-webkit-app-region:drag] [app-region:drag]"
     :class="overlay
       ? 'titlebar-overlay'
-      : ['h-14', isMac ? 'pl-24 pr-3' : 'pl-3']"
+      : ['h-[72px]', isMac ? 'pl-24 pr-6' : 'pl-6']"
   >
     <div
       class="flex h-full items-center [-webkit-app-region:no-drag] [app-region:no-drag]"

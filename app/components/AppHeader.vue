@@ -8,7 +8,7 @@ const { t } = useI18n()
 </script>
 
 <template>
-  <header class="sticky top-0 z-30 flex items-center gap-4 bg-ground/90 px-4 py-3 backdrop-blur sm:px-6">
+  <header class="sticky top-0 z-30 flex items-center gap-4 bg-ground/90 px-6 py-4 backdrop-blur">
     <NuxtLink
       to="/"
       class="flex shrink-0 items-center gap-2.5 rounded-[10px] font-extrabold tracking-tight"
@@ -21,6 +21,6 @@ const { t } = useI18n()
       >
       <span class="hidden text-lg lg:inline">Akapela</span>
     </NuxtLink>
-    <AppNav />
+    <AppNav class="sm:ml-[18px]" />
   </header>
 </template>

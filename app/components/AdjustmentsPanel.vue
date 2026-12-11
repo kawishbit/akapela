@@ -117,11 +117,11 @@ function onLowpassInput(event: Event) {
 
 <template>
   <section
-    class="rounded-[24px] bg-surface p-5 sm:p-6"
+    class="rounded-[18px] bg-surface p-5"
     :aria-label="t('adjustments.heading')"
   >
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <h2 class="text-xl font-extrabold tracking-tight">
+      <h2 class="text-[17px] font-extrabold tracking-tight">
         {{ t('adjustments.heading') }}
       </h2>
       <div
@@ -137,21 +137,42 @@ function onLowpassInput(event: Event) {
           <button
             type="button"
             class="inline-flex h-9 items-center rounded-pill bg-card px-3.5 text-xs font-bold text-text transition hover:bg-card-alt"
-            :class="{ 'pr-8': !preset.builtIn }"
             @click="applyPreset(preset.id)"
           >
             {{ preset.name }}
           </button>
+          <!-- A saved preset's delete sits on its corner as a badge, so every
+               chip keeps the same padding. It shows on hover or focus, and
+               always where there is no hover to reveal it. The badge is small;
+               its tap target reaches past it. -->
           <button
             v-if="!preset.builtIn"
             type="button"
-            class="absolute inset-y-0 right-1 flex w-6 items-center justify-center text-text-muted opacity-0 transition hover:text-negative focus-visible:opacity-100 group-hover/pill:opacity-100"
+            class="absolute -right-1.5 -top-1.5 flex size-5 items-center justify-center rounded-full bg-card-alt text-text-muted opacity-0 shadow-[0_0_0_2px_var(--color-surface)] transition before:absolute before:-inset-2 before:content-[''] hover:bg-negative hover:text-white focus-visible:opacity-100 group-hover/pill:opacity-100 group-focus-within/pill:opacity-100 [@media(hover:none)]:opacity-100"
             :aria-label="t('adjustments.deletePreset', { name: preset.name })"
+            :title="t('adjustments.deletePreset', { name: preset.name })"
             @click="deletePreset(preset.id)"
           >
-            <X class="size-3.5" />
+            <X class="size-3" />
           </button>
         </div>
+        <button
+          type="button"
+          class="inline-flex h-9 items-center gap-1.5 rounded-pill px-3.5 text-xs font-bold transition"
+          :class="adjustments.linked ? 'bg-accent text-accent-ink shadow-glow hover:brightness-110' : 'bg-card text-text hover:bg-card-alt'"
+          :aria-pressed="adjustments.linked"
+          @click="emit('change', { linked: !adjustments.linked })"
+        >
+          <Link2
+            v-if="adjustments.linked"
+            class="size-3.5"
+          />
+          <Link2Off
+            v-else
+            class="size-3.5"
+          />
+          {{ t('adjustments.link') }}
+        </button>
         <form
           v-if="savingAs"
           class="flex items-center gap-1.5"
@@ -212,11 +233,12 @@ function onLowpassInput(event: Event) {
       :error="presets.saveError.value"
     />
 
-    <div class="mt-5 grid gap-4 xl:grid-cols-[minmax(0,1fr)_auto]">
+    <!-- One row, like a desk: the two big readouts, a rule, then the faders. -->
+    <div class="mt-4 grid items-stretch gap-[18px] xl:grid-cols-[minmax(0,1fr)_1px_auto]">
       <div class="flex flex-col gap-3">
-        <div class="grid gap-3 sm:grid-cols-2">
+        <div class="grid h-full gap-[18px] sm:grid-cols-2">
           <!-- Pitch -->
-          <div class="flex flex-col items-center gap-3 rounded-[18px] bg-card p-4">
+          <div class="flex flex-col items-center justify-between gap-2 rounded-[14px] bg-card p-3.5">
             <label
               for="adjust-pitch"
               class="text-sm font-bold text-text-muted"
@@ -276,7 +298,7 @@ function onLowpassInput(event: Event) {
           </div>
 
           <!-- Tempo -->
-          <div class="flex flex-col items-center gap-3 rounded-[18px] bg-card p-4">
+          <div class="flex flex-col items-center justify-between gap-2 rounded-[14px] bg-card p-3.5">
             <label
               for="adjust-tempo"
               class="text-sm font-bold text-text-muted"
@@ -327,27 +349,14 @@ function onLowpassInput(event: Event) {
           </div>
         </div>
 
-        <button
-          type="button"
-          class="inline-flex h-11 items-center justify-center gap-2 self-start rounded-pill px-5 text-xs font-bold transition"
-          :class="adjustments.linked ? 'bg-accent text-accent-ink hover:brightness-110' : 'bg-card text-text hover:bg-card-alt'"
-          :aria-pressed="adjustments.linked"
-          @click="emit('change', { linked: !adjustments.linked })"
-        >
-          <Link2
-            v-if="adjustments.linked"
-            class="size-4"
-          />
-          <Link2Off
-            v-else
-            class="size-4"
-          />
-          {{ t('adjustments.link') }}
-        </button>
       </div>
 
+      <span
+        class="hidden bg-border xl:block"
+        aria-hidden="true"
+      />
       <!-- The faders: the Track's Stem Levels when it has Stems, then the effects. -->
-      <div class="flex items-stretch justify-center gap-2 overflow-x-auto rounded-[18px] bg-card p-4">
+      <div class="flex items-stretch justify-center gap-2 overflow-x-auto rounded-[14px] bg-card p-3 xl:justify-start xl:rounded-none xl:bg-transparent xl:p-0">
         <slot name="faders" />
         <div
           v-if="$slots.faders"
@@ -355,16 +364,6 @@ function onLowpassInput(event: Event) {
           aria-hidden="true"
         />
         <div class="flex w-[4.5rem] flex-col items-center gap-2 text-center">
-          <EditableValue
-            class="text-sm font-extrabold"
-            :text="formatReverbAmount(adjustments.reverbAmount)"
-            :value="adjustments.reverbAmount"
-            :min="REVERB_AMOUNT_MIN"
-            :max="REVERB_AMOUNT_MAX"
-            unit="%"
-            :name="t('adjustments.reverb')"
-            @commit="setReverb"
-          />
           <input
             id="adjust-reverb"
             v-range-fill
@@ -378,22 +377,22 @@ function onLowpassInput(event: Event) {
             :aria-valuetext="formatReverbAmount(adjustments.reverbAmount)"
             @input="onReverbInput"
           >
+          <EditableValue
+            class="text-sm font-extrabold"
+            :text="formatReverbAmount(adjustments.reverbAmount)"
+            :value="adjustments.reverbAmount"
+            :min="REVERB_AMOUNT_MIN"
+            :max="REVERB_AMOUNT_MAX"
+            unit="%"
+            :name="t('adjustments.reverb')"
+            @commit="setReverb"
+          />
           <label
             for="adjust-reverb"
             class="text-xs font-bold leading-tight text-text-soft"
           >{{ t('adjustments.reverb') }}</label>
         </div>
         <div class="flex w-[4.5rem] flex-col items-center gap-2 text-center">
-          <EditableValue
-            class="whitespace-nowrap text-sm font-extrabold"
-            :text="formatLowpassHz(adjustments.lowpassHz, t('adjustments.lowpassOff'), locale)"
-            :value="adjustments.lowpassHz"
-            :min="LOWPASS_HZ_MIN"
-            :max="LOWPASS_HZ_MAX"
-            unit="Hz"
-            :name="t('adjustments.lowpass')"
-            @commit="setLowpass"
-          />
           <input
             id="adjust-lowpass"
             v-range-fill
@@ -407,6 +406,16 @@ function onLowpassInput(event: Event) {
             :aria-valuetext="formatLowpassHz(adjustments.lowpassHz, t('adjustments.lowpassOff'), locale)"
             @input="onLowpassInput"
           >
+          <EditableValue
+            class="whitespace-nowrap text-sm font-extrabold"
+            :text="formatLowpassHz(adjustments.lowpassHz, t('adjustments.lowpassOff'), locale)"
+            :value="adjustments.lowpassHz"
+            :min="LOWPASS_HZ_MIN"
+            :max="LOWPASS_HZ_MAX"
+            unit="Hz"
+            :name="t('adjustments.lowpass')"
+            @commit="setLowpass"
+          />
           <label
             for="adjust-lowpass"
             class="text-xs font-bold leading-tight text-text-soft"

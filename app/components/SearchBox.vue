@@ -90,7 +90,7 @@ function clear() {
       :placeholder="t('nav.searchOrPaste')"
       :aria-label="t('nav.searchLabel')"
       class="w-full appearance-none rounded-pill bg-surface pl-10 pr-10 text-sm text-text shadow-[var(--shadow-inset-border)] outline-none placeholder:text-text-muted focus:shadow-[var(--shadow-inset-border),0_0_0_2px_var(--color-text)] [&::-webkit-search-cancel-button]:hidden"
-      :class="size === 'sm' ? 'h-8' : 'h-10'"
+      :class="size === 'sm' ? 'h-8' : 'h-[42px]'"
       @input="onInput"
       @keydown.escape="clear"
     >

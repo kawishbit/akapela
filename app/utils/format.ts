@@ -83,3 +83,20 @@ export function formatDate(ms: number, locale: string): string {
     timeStyle: 'short',
   })
 }
+
+/**
+ * A moment said as briefly as it can be without getting ambiguous: just the
+ * time when it was today, the day and time this year, the full date before.
+ * For rows with little room, such as a Take on the Track page.
+ */
+export function formatShortDate(ms: number, locale: string, now: number = Date.now()): string {
+  const date = new Date(ms)
+  const today = new Date(now)
+  if (date.toDateString() === today.toDateString()) {
+    return date.toLocaleTimeString(locale, { timeStyle: 'short' })
+  }
+  if (date.getFullYear() === today.getFullYear()) {
+    return date.toLocaleString(locale, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+  }
+  return date.toLocaleDateString(locale, { dateStyle: 'medium' })
+}

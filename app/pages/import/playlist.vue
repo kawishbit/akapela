@@ -84,7 +84,7 @@ async function start() {
 </script>
 
 <template>
-  <main class="mx-auto max-w-3xl px-4 pb-44 pt-4 sm:px-6 sm:pb-32 sm:pt-6">
+  <main class="mx-auto max-w-3xl px-6 pb-44 pt-6 sm:pb-32">
     <NuxtLink
       to="/library"
       class="mb-4 inline-flex h-11 items-center gap-2 rounded-pill pr-4 text-sm font-bold text-text-muted transition hover:text-text"

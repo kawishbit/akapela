@@ -96,11 +96,20 @@ const backingLabel = computed(() => {
   return t('backingSources.original')
 })
 
+// The poster's colour field, sampled from the cover once it has loaded.
+const coverUrl = computed(() => track.value ? `/api/tracks/${track.value.id}/cover?v=${track.value.updatedAt}` : null)
+const coverMissing = ref(false)
+watch(coverUrl, () => { coverMissing.value = false })
+const coverField = useCoverField(() => coverMissing.value ? null : coverUrl.value)
+const posterStyle = computed(() => coverField.value
+  ? { '--field': coverField.value.color, '--on': coverField.value.pale ? '#170f26' : '#fff' }
+  : undefined)
+
 useHead(() => ({ title: track.value ? t('app.pageTitle', { page: track.value.title }) : 'Akapela' }))
 </script>
 
 <template>
-  <main class="mx-auto max-w-7xl px-4 pb-44 pt-4 sm:px-6 sm:pb-32">
+  <main class="mx-auto max-w-7xl px-6 pb-44 pt-6 sm:pb-32">
     <section
       v-if="notFound"
       class="flex flex-col items-center rounded-[24px] bg-surface px-6 py-16 text-center"
@@ -125,22 +134,39 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: track.value.tit
         :recorded="false"
       />
 
-      <div class="grid gap-6 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)] xl:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
-        <!-- The poster: the cover is the card, everything about the song sits on it. -->
-        <div class="flex flex-col gap-4 lg:sticky lg:top-24 lg:self-start">
-          <section class="relative flex aspect-[4/5] flex-col justify-end overflow-hidden rounded-[24px] bg-surface-mid shadow-[var(--shadow-heavy)] lg:aspect-[3/4]">
-            <img
-              :src="`/api/tracks/${track.id}/cover?v=${track.updatedAt}`"
-              :alt="t('trackCard.cover', { title: track.title })"
-              class="absolute inset-0 size-full object-cover"
-              :class="{ 'opacity-40': track.importState !== 'ready' }"
-              width="512"
-              height="512"
-            >
-            <div
-              class="absolute inset-0 bg-gradient-to-b from-transparent from-30% to-black/85"
-              aria-hidden="true"
-            />
+      <div class="grid gap-7 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)] xl:grid-cols-[400px_minmax(0,1fr)]">
+        <!-- The poster: the cover is the left half of the screen, and
+             everything about the song sits on it. It stays in view, the
+             height of the window, while the desk beside it scrolls. -->
+        <div class="flex flex-col gap-4 lg:sticky lg:top-[var(--page-sticky-top)] lg:self-start">
+          <section
+            class="poster relative flex flex-col overflow-hidden rounded-[22px] lg:h-[max(34rem,calc(100dvh-var(--page-chrome)))]"
+            :style="posterStyle"
+          >
+            <div class="relative shrink-0">
+              <img
+                v-if="coverField"
+                :src="coverField.edge"
+                alt=""
+                class="poster-edge"
+              >
+              <img
+                v-show="!coverMissing"
+                :src="coverUrl ?? undefined"
+                :alt="t('trackCard.cover', { title: track.title })"
+                class="poster-cover relative block aspect-square w-full object-cover"
+                :class="{ 'opacity-40': track.importState !== 'ready' }"
+                width="512"
+                height="512"
+                @error="coverMissing = true"
+              >
+              <div
+                v-if="coverMissing"
+                class="aspect-square w-full"
+              />
+            </div>
+            <div class="flex-1" />
+
             <div
               v-if="track.importState === 'importing'"
               class="absolute inset-x-0 top-1/3 flex flex-col items-center gap-2 text-center text-white"
@@ -167,39 +193,37 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: track.value.tit
               <Pencil class="size-4" />
             </button>
 
-            <div class="relative p-5 text-white sm:p-6">
+            <div class="relative -mt-14 p-6 pt-0 lg:-mt-28">
               <span
                 v-if="track.importState === 'ready' && backingLabel"
-                class="mb-3 inline-flex items-center gap-1.5 rounded-pill bg-black/45 px-3 py-1 text-xs font-bold backdrop-blur"
+                class="poster-glass mb-3 inline-flex h-[26px] items-center gap-1.5 rounded-pill px-2.5 text-xs font-bold backdrop-blur"
               >
-                <Layers class="size-3.5 text-accent" />
+                <Layers class="size-3.5" />
                 {{ backingLabel }}
               </span>
-              <h1 class="break-words text-4xl font-black leading-[0.95] tracking-tight sm:text-5xl">
+              <h1 class="break-words text-4xl font-black leading-none tracking-[-0.04em] sm:text-[46px]">
                 {{ track.title }}
               </h1>
-              <p class="mt-2 text-sm text-white/80">
+              <p class="mt-2 truncate opacity-80">
                 <span>{{ track.artist ?? t('common.unknownArtist') }}</span>
                 <span v-if="track.importState === 'ready'"> · {{ formatDuration(track.durationMs) }}</span>
-              </p>
-              <p class="mt-0.5 truncate text-xs text-white/60">
-                {{ sourceLabel }}
+                <span> · {{ sourceLabel }}</span>
               </p>
 
               <div
                 v-if="track.importState === 'ready'"
-                class="mt-5 flex flex-wrap items-center gap-2"
+                class="mt-[18px] flex flex-wrap items-center gap-2.5"
               >
                 <NuxtLink
                   :to="`/tracks/${track.id}/sing`"
-                  class="inline-flex h-12 items-center gap-2 rounded-pill bg-accent px-6 text-sm font-extrabold text-accent-ink shadow-glow transition hover:brightness-110"
+                  class="inline-flex h-[52px] items-center gap-2 rounded-pill bg-accent px-[26px] text-[15px] font-bold text-accent-ink shadow-glow transition hover:brightness-110"
                 >
                   <Mic2 class="size-4" />
                   {{ t('common.sing') }}
                 </NuxtLink>
                 <button
                   type="button"
-                  class="inline-flex h-12 items-center gap-2 rounded-pill bg-black/45 px-5 text-sm font-bold text-white backdrop-blur transition hover:bg-black/65 disabled:opacity-60"
+                  class="poster-glass inline-flex h-[52px] items-center gap-2 rounded-pill px-[26px] text-[15px] font-bold backdrop-blur transition disabled:opacity-60"
                   :disabled="isCurrent && (playerState.loading || playerState.error !== null)"
                   @click="isCurrent ? player.toggle() : player.open(track).then(() => player.play())"
                 >
@@ -221,7 +245,7 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: track.value.tit
                 </button>
                 <button
                   type="button"
-                  class="flex size-12 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur transition hover:bg-black/65"
+                  class="poster-glass flex size-[52px] items-center justify-center rounded-full backdrop-blur transition"
                   :aria-label="t('common.addToQueue')"
                   :title="t('common.addToQueue')"
                   @click="askToQueue(track)"
@@ -296,7 +320,8 @@ useHead(() => ({ title: track.value ? t('app.pageTitle', { page: track.value.tit
           />
           <ErrorMessage :error="stemLevels.error.value" />
 
-          <div class="grid items-start gap-4 2xl:grid-cols-2">
+          <!-- The words and the Song on the left, the Takes and the Stems on the right. -->
+          <div class="grid items-start gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
             <div class="flex min-w-0 flex-col gap-4">
               <LyricsPanel
                 :track="track"

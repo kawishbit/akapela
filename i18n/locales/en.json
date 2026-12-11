@@ -282,7 +282,6 @@
     "noMatches": "No matches for “{query}”",
     "noMatchesHint": "Try another title or artist.",
     "emptyTitle": "Nothing to sing yet",
-    "emptyBody": "Paste a YouTube link or import an audio file ({formats}) to add your first Track.",
     "searchingFor": "Matching “{query}”",
     "sort": {
       "label": "Order",
@@ -298,6 +297,8 @@
     },
     "noFilterMatches": "Nothing here right now",
     "noFilterMatchesHint": "Pick another chip above to see the rest of your Library.",
+    "dropBody": "Audio files in {formats}. Or paste a YouTube link or a Spotify playlist into the search box above.",
+    "dropPasteLink": "Paste a link",
     "dropTitle": "Drop songs here"
   },
   "playlistImport": {
@@ -372,6 +373,8 @@
     "openOther": "Open {title}"
   },
   "lyricsPanel": {
+    "chipSynced": "Synced · {provider}",
+    "chipPlain": "Plain · {provider}",
     "heading": "Lyrics",
     "providerLabel": "Lyrics Provider",
     "summarySynced": "Synced Lyrics from {provider} · {count} line | Synced Lyrics from {provider} · {count} lines",
@@ -475,6 +478,8 @@
     "summary": "Stems · Guide Vocal {level}"
   },
   "takesPanel": {
+    "name": "Take {number}",
+    "open": "Open Take {number}",
     "heading": "Takes",
     "empty": "Sing to record your first Take.",
     "length": "{duration} · from {start}",

@@ -293,8 +293,102 @@ html[data-theme='light'] {
   color-scheme: light;
 }
 
+/*
+ * What a page that fills the window has to leave room for: the header or
+ * title bar above, and the floating player below. The poster on the Track
+ * page is the window's height less this.
+ */
+:root {
+  --page-chrome: 12.5rem;
+}
+
 body {
   margin: 0;
   min-height: 100dvh;
   background: var(--color-ground);
+}
+
+/*
+ * Stage light: two blurred pools of colour, violet top left and lime bottom
+ * right, fading into the ground towards the bottom. Behind the first-run card
+ * on Tonight and the Library's empty state. Set `--h1`/`--h2` (hues) on the
+ * element to light it in other colours.
+ */
+.stage-backdrop {
+  --h1: 280;
+  --h2: 110;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.stage-backdrop::before {
+  content: '';
+  position: absolute;
+  inset: -20%;
+  background:
+    radial-gradient(circle at 30% 30%, hsl(var(--h1) 80% 50% / 0.55), transparent 55%),
+    radial-gradient(circle at 75% 70%, hsl(var(--h2) 80% 40% / 0.45), transparent 55%);
+  filter: blur(40px);
+}
+.stage-backdrop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--color-ground) 40%, transparent), var(--color-ground) 92%);
+}
+:root[data-theme='light'] .stage-backdrop::before {
+  opacity: 0.55;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme='dark']) .stage-backdrop::before {
+    opacity: 0.55;
+  }
+}
+
+/*
+ * The Track page's poster: the whole cover at the top, and the card below it
+ * painted the cover's own colour (`--field`, with `--on` for the text on it).
+ * The cover eases out over its lower half, over a blurred smear of its own
+ * bottom row, which melts into the flat field. No hard line where it stops.
+ */
+.poster {
+  --field: rgb(23 17 33);
+  --on: #fff;
+  background: var(--field);
+  color: var(--on);
+  transition: background-color 0.4s ease;
+}
+.poster-cover {
+  mask-image: linear-gradient(
+    #000 40%,
+    rgb(0 0 0 / 0.97) 48%,
+    rgb(0 0 0 / 0.89) 56%,
+    rgb(0 0 0 / 0.75) 64%,
+    rgb(0 0 0 / 0.55) 72%,
+    rgb(0 0 0 / 0.34) 80%,
+    rgb(0 0 0 / 0.16) 88%,
+    rgb(0 0 0 / 0.05) 95%,
+    transparent
+  );
+}
+.poster-edge {
+  position: absolute;
+  left: -15%;
+  top: 55%;
+  width: 130%;
+  max-width: none;
+  height: 80%;
+  object-fit: fill;
+  filter: blur(40px) saturate(1.1);
+  mask-image: linear-gradient(#000 25%, transparent);
+  pointer-events: none;
+}
+/* Buttons and chips on the poster take the text colour, so they read on a pale field too. */
+.poster-glass {
+  background: color-mix(in srgb, var(--on) 14%, transparent);
+  color: var(--on);
+}
+.poster-glass:hover {
+  background: color-mix(in srgb, var(--on) 22%, transparent);
 }

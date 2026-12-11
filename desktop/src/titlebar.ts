@@ -22,10 +22,10 @@ export interface TitleBarWindowOptions {
 
 /**
  * Where the traffic lights land inside the strip `TitleBar.vue` draws.
- * Centred on a 56px-tall strip (`h-14`), which is the height that component uses
+ * Centred on a 72px-tall strip (`h-[72px]`), which is the height that component uses
  * now that the bar carries the navigation as well.
  */
-export const MAC_TRAFFIC_LIGHT_POSITION = { x: 18, y: 22 }
+export const MAC_TRAFFIC_LIGHT_POSITION = { x: 18, y: 30 }
 
 export function titleBarWindowOptions(platform: NodeJS.Platform): TitleBarWindowOptions {
   if (platform === 'darwin') {
