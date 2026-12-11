@@ -194,6 +194,47 @@ pre {
   filter: brightness(1.08);
 }
 
+/* A phone has room for the mark and three controls, not their labels:
+   GitHub keeps its name for screen readers only, and Download drops its
+   arrow and some padding. */
+@media (max-width: 29.99rem) {
+  .bar {
+    gap: var(--space-2xs);
+  }
+  .bar__mark {
+    font-size: var(--text-md);
+  }
+  .bar__mark img {
+    width: 1.75rem;
+    height: 1.75rem;
+  }
+  .bar__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .bar__link {
+    padding: var(--space-2xs);
+  }
+  .bar__link svg {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+  .bar__controls {
+    gap: 0.375rem;
+  }
+  .bar__download {
+    height: 2.5rem;
+    padding-inline: 0.875rem;
+  }
+  .bar__download svg {
+    display: none;
+  }
+}
+
 .theme-toggle {
   display: inline-grid;
   place-items: center;
