@@ -120,7 +120,7 @@ export class AkapelaServer {
         // is set, so the installer ships one runtime rather than two. Written
         // out again here rather than shared with the server's own `childEnv()`
         // in `server/lib/tools.ts`, because `desktop/` is a separate package
-        // with a separate install — the same arm's length `apphost/` keeps.
+        // with a separate install.
         // The server inherits this and passes it on to its own children, which
         // is what stops the separation CLI from opening a second window.
         ELECTRON_RUN_AS_NODE: '1',

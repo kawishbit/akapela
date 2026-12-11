@@ -1,7 +1,7 @@
 /**
  * Telemetry for the app's server half: a span per request, and a place for the
  * browser's console to land. Both go to whatever OTLP collector the environment
- * names, which under `aspire run` is the Aspire Dashboard.
+ * names: in development, the Aspire Dashboard `z_dev -Telemetry` runs.
  *
  * Two properties make the rest of the codebase able to ignore this file.
  *
@@ -108,7 +108,7 @@ const TRACEPARENT = /^00-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})$/
 
 /**
  * Starts telemetry, or returns the do-nothing handle when no collector is
- * configured — which is every run that is not under the AppHost.
+ * configured — which is every run that has not asked for telemetry.
  */
 export async function startTelemetry(options: TelemetryOptions = {}): Promise<Telemetry> {
   const env = options.env ?? process.env
@@ -123,13 +123,13 @@ export async function startTelemetry(options: TelemetryOptions = {}): Promise<Te
       load<typeof import('@opentelemetry/sdk-logs')>('@opentelemetry/sdk-logs'),
     ])
 
-  // Aspire names each resource for us; the fallback is only ever reached by a
-  // collector configured by hand.
+  // `z_dev -Telemetry` names the service; the fallback covers a collector
+  // configured by hand.
   const resource = resourceFromAttributes({ 'service.name': env.OTEL_SERVICE_NAME || 'akapela-app' })
 
-  // gRPC because that is the only protocol the Aspire Dashboard's OTLP
-  // endpoint speaks; everything else about where and how comes from the
-  // environment Aspire already set, including the API key header. Skipped
+  // gRPC because that is the protocol the Aspire Dashboard's OTLP endpoint
+  // speaks; everything else about where and how comes from the standard
+  // OTEL_* environment, including any API key header. Skipped
   // entirely when both exporters were passed in, which is what the tests do.
   const exporting = options.spanExporter && options.logExporter
     ? {}
@@ -241,12 +241,12 @@ export async function startTelemetry(options: TelemetryOptions = {}): Promise<Te
 }
 
 /**
- * How to trust the collector. Aspire's Dashboard serves OTLP over TLS with a
- * certificate it generates per run, and tells each resource where that
- * certificate is — but in the name its own runtime reads, which for Node is
- * `NODE_EXTRA_CA_CERTS` and not the `OTEL_EXPORTER_OTLP_CERTIFICATE` the gRPC
- * exporter looks for. Reading whichever is set is what saves a contributor
- * from a Dashboard with no traces in it and nothing saying why.
+ * How to trust the collector. Plain `http:` (what `z_dev -Telemetry` uses) needs
+ * nothing. Over `https:` the certificate may be named either as
+ * `OTEL_EXPORTER_OTLP_CERTIFICATE`, which the gRPC exporter looks for, or as
+ * `NODE_EXTRA_CA_CERTS`, which is how Aspire hands one to a Node process.
+ * Reading whichever is set is what saves a contributor from a collector with
+ * no traces in it and nothing saying why.
  */
 async function channelCredentials(env: Record<string, string | undefined>) {
   const { credentials } = await load<typeof import('@grpc/grpc-js')>('@grpc/grpc-js')

@@ -101,7 +101,7 @@ function toJob(row: JobRow): Job {
   }
 }
 
-/** Answers every call and does nothing — what a Runner built without telemetry uses, which is every test but a handful, and every run outside the AppHost. */
+/** Answers every call and does nothing — what a Runner built without telemetry uses, which is every test but a handful, and every run without a collector configured. */
 const NO_TELEMETRY: Telemetry = {
   enabled: false,
   beginRequest: () => null,

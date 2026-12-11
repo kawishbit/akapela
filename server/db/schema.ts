@@ -55,8 +55,8 @@ export const jobs = sqliteTable('jobs', {
   /**
    * W3C `traceparent` of the request that enqueued this Job, so the worker's
    * span for running it hangs off that request's trace rather than starting a
-   * new one. Null whenever nothing was tracing, which is every run outside the
-   * AppHost. Telemetry only; nothing reads it to decide anything.
+   * new one. Null whenever nothing was tracing, which is every run without a
+   * collector configured. Telemetry only; nothing reads it to decide anything.
    */
   traceParent: text('trace_parent'),
   /**

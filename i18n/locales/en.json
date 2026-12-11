@@ -178,7 +178,7 @@
       "download": "Download backup",
       "restore": "Restore from backup",
       "restarting": "Restored. Waiting for the app to come back…",
-      "notBack": "The app hasn't come back on its own after two minutes. If you're running this in development, restart it by hand (aspire run or pnpm dev) — under docker compose it restarts itself.",
+      "notBack": "The app hasn't come back on its own after two minutes. If you're running this in development, restart it by hand (pnpm dev) — under docker compose it restarts itself.",
       "confirmTitle": "Restore from backup?",
       "confirmMessage": "This replaces your entire library — every Track, Take, and Mix — with what's in {file}. This can't be undone, and the app restarts once it's done.",
       "confirm": "Restore"

@@ -4,26 +4,27 @@
   Runs `pnpm install` in every location this repo needs it.
 
 .DESCRIPTION
-  There is no pnpm workspace here on purpose (see CLAUDE.md / ADR 0009):
-  `apphost/` and `desktop/` each carry a several-hundred-megabyte,
-  development-only dependency tree (Aspire's CLI tooling, Electron) that the
-  root install — the one the Dockerfile runs — must never see. That means
-  three independent `pnpm install`s instead of one, which is easy to forget
-  after a fresh clone or a lockfile change. This script just runs all three,
-  in the repo root, then `apphost/`, then `desktop/`.
+  There is no pnpm workspace here on purpose (see AGENTS.md / ADR 0009):
+  `desktop/` carries Electron, a several-hundred-megabyte development-only
+  dependency the root install (the one the Dockerfile runs) must never see,
+  and `site/` is the Website, built on its own by Vercel. That means three
+  independent `pnpm install`s instead of one, which is easy to forget after
+  a fresh clone or a lockfile change. This runs them all: the repo root,
+  then `desktop/`, then `site/`.
+
+  `./z_dev.ps1` already installs what it needs when it is out of date; this
+  is for installing everything up front.
 
 .PARAMETER SkipDesktop
-  Skip the `desktop/` install. Useful if you don't have the Electron
-  toolchain set up and only need the app and/or AppHost.
+  Skip the `desktop/` install.
 
-.PARAMETER SkipApphost
-  Skip the `apphost/` install. Useful if you're not using `aspire run` and
-  only need the app and/or desktop shell.
+.PARAMETER SkipSite
+  Skip the `site/` install.
 #>
 [CmdletBinding()]
 param(
   [switch]$SkipDesktop,
-  [switch]$SkipApphost
+  [switch]$SkipSite
 )
 
 $ErrorActionPreference = 'Stop'
@@ -48,18 +49,10 @@ function Install-In {
 
 Install-In -Label 'root' -Dir $repoRoot
 
-if (-not $SkipApphost) {
-  Install-In -Label 'apphost/' -Dir (Join-Path $repoRoot 'apphost')
-}
-else {
-  Write-Host "==> Skipping apphost/ (-SkipApphost)" -ForegroundColor DarkGray
-}
+if (-not $SkipDesktop) { Install-In -Label 'desktop/' -Dir (Join-Path $repoRoot 'desktop') }
+else { Write-Host '==> Skipping desktop/ (-SkipDesktop)' -ForegroundColor DarkGray }
 
-if (-not $SkipDesktop) {
-  Install-In -Label 'desktop/' -Dir (Join-Path $repoRoot 'desktop')
-}
-else {
-  Write-Host "==> Skipping desktop/ (-SkipDesktop)" -ForegroundColor DarkGray
-}
+if (-not $SkipSite) { Install-In -Label 'site/' -Dir (Join-Path $repoRoot 'site') }
+else { Write-Host '==> Skipping site/ (-SkipSite)' -ForegroundColor DarkGray }
 
-Write-Host "All installs complete." -ForegroundColor Green
+Write-Host 'All installs complete.' -ForegroundColor Green

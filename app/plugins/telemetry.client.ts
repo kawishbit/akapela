@@ -6,7 +6,7 @@ import { BROWSER_LOG_ENDPOINT, type BrowserLogEntry } from '~~/shared/browser-lo
  * them in the Dashboard alongside everything else — so a failure while
  * recording a Take is visible without opening devtools.
  *
- * Off unless the AppHost is collecting. `import.meta.dev` is what keeps this
+ * Off unless a collector is configured (`z_dev -Telemetry`). `import.meta.dev` is what keeps this
  * out of the production bundle entirely; the runtime flag is what keeps
  * `pnpm dev` on its own from posting into a void.
  *

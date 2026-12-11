@@ -37,8 +37,8 @@ import { UpdateInstaller } from './updater.js'
  *
  * Where the window's Akapela comes from (`connection.ts`):
  *   - `AKAPELA_SERVER_URL` set — the contributor loop. The window points at a
- *     server someone else is running (`pnpm dev` or `aspire run`), so hot
- *     reload survives and the Aspire Dashboard keeps collecting its telemetry.
+ *     server someone else is running (`pnpm dev`), so hot reload survives
+ *     and a configured collector keeps receiving its telemetry.
  *   - Use this computer — the shell starts `.output/server/index.mjs` itself
  *     and supervises it.
  *   - Connected — a server elsewhere, typically a compose install. The shell
@@ -273,7 +273,7 @@ async function startAttached(url: string): Promise<void> {
   await mainWindow?.loadURL(errorPage(
     'Nothing is listening there',
     `AKAPELA_SERVER_URL is ${url}, but no Akapela server answered.\n\n`
-    + 'Start one in another terminal — `aspire run` from anywhere in the repo, or `pnpm dev` — '
+    + 'Start one in another terminal — `./z_dev.ps1`, `./z_dev.sh`, or `pnpm dev` at the repo root — '
     + 'then reload the window (View › Reload).',
   ))
 }

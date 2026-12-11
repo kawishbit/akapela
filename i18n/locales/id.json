@@ -178,7 +178,7 @@
       "download": "Unduh cadangan",
       "restore": "Pulihkan dari cadangan",
       "restarting": "Dipulihkan. Menunggu aplikasi kembali…",
-      "notBack": "Aplikasi belum kembali dengan sendirinya setelah dua menit. Kalau kamu menjalankannya untuk pengembangan, mulai ulang secara manual (aspire run atau pnpm dev) — di docker compose aplikasi memulai ulang sendiri.",
+      "notBack": "Aplikasi belum kembali dengan sendirinya setelah dua menit. Kalau kamu menjalankannya untuk pengembangan, mulai ulang secara manual (pnpm dev) — di docker compose aplikasi memulai ulang sendiri.",
       "confirmTitle": "Pulihkan dari cadangan?",
       "confirmMessage": "Ini mengganti seluruh pustakamu — setiap Trek, Take, dan Mix — dengan isi {file}. Ini tidak bisa dibatalkan, dan aplikasi dimulai ulang setelah selesai.",
       "confirm": "Pulihkan"

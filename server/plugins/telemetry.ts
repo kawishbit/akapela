@@ -2,8 +2,8 @@ import { getResponseStatus, type H3Event } from 'h3'
 import { isWorthTracing } from '../lib/routes'
 
 /**
- * Turns telemetry on when something is listening, which under `aspire run` is
- * the Aspire Dashboard. Every request worth seeing gets a span, and the
+ * Turns telemetry on when something is listening — in development, the Aspire
+ * Dashboard `z_dev -Telemetry` runs. Every request worth seeing gets a span, and the
  * browser's console gets somewhere to report to.
  *
  * The `import.meta.dev` guard is not a second opinion about the environment

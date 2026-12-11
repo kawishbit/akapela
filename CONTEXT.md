@@ -138,16 +138,12 @@ _Avoid_: Electron app, native app, client
 A Desktop App pointed at an Akapela running elsewhere — a compose install on the household server — instead of the one it would start itself. Connected, it starts nothing of its own and has no library of its own; what it adds over a browser on the same machine is that singing works at all, since it can make that address a secure context.
 _Avoid_: Remote mode, client mode, thin client
 
-**AppHost**:
-The Aspire program in `apphost/` that starts the app for local development, hands it its configuration, and reports it to the Dashboard. Development only: it is not part of what a self-hoster deploys (ADR 0007).
-_Avoid_: Orchestrator, launcher, dev server
-
 **Dashboard**:
-The Aspire web UI the AppHost opens, listing each running resource with its health, endpoint, pooled logs, and traces.
+The standalone Aspire Dashboard that `z_dev -Telemetry` runs in Docker for local development: an OpenTelemetry collector with a UI for the app's traces and logs. Development only: it is not part of what a self-hoster deploys (ADR 0017).
 _Avoid_: Console, admin, control panel
 
 **Trace**:
-One request followed through everything it caused: the API route that served it, and any Job it enqueued. Carried from the request to the Job as the `traceparent` stored on the Job. Development only, like the AppHost that collects it (ADR 0007).
+One request followed through everything it caused: the API route that served it, and any Job it enqueued. Carried from the request to the Job as the `traceparent` stored on the Job. Development only, recorded only while a collector such as the Dashboard is configured (ADR 0017).
 _Avoid_: Log, span tree, transaction
 
 **Release**:

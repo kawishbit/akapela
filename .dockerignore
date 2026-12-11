@@ -5,7 +5,6 @@ node_modules
 .data
 data
 worker
-apphost
 desktop
 site
 .agents
