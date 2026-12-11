@@ -3,7 +3,7 @@ import { appendFileSync, existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join, resolve } from 'node:path'
 import { restoreBounds, MIN_WINDOW_SIZE, type Bounds } from './bounds.js'
-import { BRIDGE_CHANNELS, type DesktopUpdate, type DesktopUpdateInstallState, type LibraryChange } from './bridge.cjs'
+import { BRIDGE_CHANNELS, type DesktopServer, type DesktopUpdate, type DesktopUpdateInstallState, type LibraryChange } from './bridge.cjs'
 import { ConfigStore, configPath } from './config.js'
 import {
   compareServerVersion,
@@ -385,7 +385,30 @@ async function showChoice(options: ChoicePageOptions = {}): Promise<void> {
   stopConnectionTimers()
   currentOrigin = undefined
   const current = mode.kind === 'connected' ? mode.url : undefined
-  await mainWindow?.loadURL(choicePage({ url: current, ...options }))
+  await mainWindow?.loadURL(choicePage({ url: current, canGoBack: hasChosenServer(), ...options }))
+}
+
+/**
+ * Whether a server was already chosen this launch, so the choice screen is a
+ * change rather than a first launch. A first launch that picked **Use this
+ * computer** counts: `mode` is fixed at startup and still says `unchosen`.
+ */
+function hasChosenServer(): boolean {
+  return server !== undefined || mode.kind === 'connected'
+}
+
+/** Back to the Akapela the window was showing before the choice screen. */
+async function goBack(): Promise<void> {
+  if (server) await showApp(server.origin)
+  else if (mode.kind === 'connected') await connectTo(mode.url)
+  else await showChoice()
+}
+
+/** Which Akapela the window is showing, for Settings. */
+function currentServer(): DesktopServer {
+  if (mode.kind === 'attached') return { mode: 'attached', url: mode.url }
+  if (mode.kind === 'connected') return { mode: 'connected', url: mode.url }
+  return { mode: 'local' }
 }
 
 /** Stores a new choice and restarts into it: the secure-context grant only counts from startup. */
@@ -398,6 +421,12 @@ function restartInto(server: NonNullable<ReturnType<ConfigStore['read']>['server
 async function onShellAction(action: ShellAction): Promise<void> {
   switch (action.kind) {
     case 'use-local':
+      // Already on this computer: nothing changes, so nothing restarts — and
+      // a second server must never be started beside the first.
+      if (server) {
+        await showApp(server.origin)
+        return
+      }
       // Nothing was granted on a first launch, so there is nothing to restart
       // away from: start this computer's own server straight away.
       if (mode.kind === 'unchosen') {
@@ -418,7 +447,9 @@ async function onShellAction(action: ShellAction): Promise<void> {
         return
       }
       if (action.kind === 'connect') {
-        restartInto({ mode: 'connected', url: normalized.url })
+        // The same server again: its origin is already granted, so no restart.
+        if (mode.kind === 'connected' && normalized.url === mode.url) await connectTo(mode.url)
+        else restartInto({ mode: 'connected', url: normalized.url })
         return
       }
       await showChoice({ url: normalized.url, message: await describeProbe(normalized.url) })
@@ -429,6 +460,9 @@ async function onShellAction(action: ShellAction): Promise<void> {
       return
     case 'change-server':
       await showChoice()
+      return
+    case 'back':
+      await goBack()
       return
     case 'update':
       // The launch check may not have answered yet; asking now is what makes
@@ -584,6 +618,11 @@ function registerBridge(): void {
   ipcMain.handle(BRIDGE_CHANNELS.openExternal, async (_event, url: unknown) => {
     // Reachable from the page, so only ever a link — never a local path.
     if (typeof url === 'string' && /^https?:\/\//.test(url)) await shell.openExternal(url)
+  })
+  ipcMain.handle(BRIDGE_CHANNELS.server, () => currentServer())
+  ipcMain.handle(BRIDGE_CHANNELS.changeServer, async () => {
+    // A development window follows `AKAPELA_SERVER_URL`, not a stored choice.
+    if (mode.kind !== 'attached') await showChoice()
   })
   ipcMain.handle(BRIDGE_CHANNELS.isWindowMaximized, () => mainWindow?.isMaximized() ?? false)
   ipcMain.handle(BRIDGE_CHANNELS.minimizeWindow, () => mainWindow?.minimize())

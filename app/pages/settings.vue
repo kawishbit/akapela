@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CloudDownload, CloudUpload, Cpu, Gauge, ExternalLink, FolderOpen, Headphones, Loader2, Minus, Monitor, Moon, Plus, RefreshCw, Search, Settings2, Sun } from 'lucide-vue-next'
+import { CloudDownload, CloudUpload, Cpu, Gauge, ExternalLink, FolderOpen, Headphones, Loader2, Minus, Monitor, Moon, Plus, RefreshCw, Search, Server, Settings2, Sun } from 'lucide-vue-next'
 import type { LyricsProviderName } from '~~/shared/lyrics'
 import { AUDIO_FORMAT_LABELS } from '~~/shared/audio-format'
 import { RELEASES_URL } from '~/utils/update-prompt'
@@ -45,7 +45,7 @@ const hardwareLine = computed(() => {
   return t('settings.separation.hardware', { cores, gpu: gpuPart }, cores)
 })
 
-const { isDesktop, version: desktopVersion, libraryDir, chooseLibraryDir, revealLibraryDir, openExternal } = useDesktop()
+const { isDesktop, version: desktopVersion, libraryDir, chooseLibraryDir, revealLibraryDir, openExternal, server: desktopServer, changeServer } = useDesktop()
 const {
   offer: availableUpdate,
   checking: checkingForUpdate,
@@ -454,6 +454,47 @@ useHead(() => ({ title: t('app.pageTitle', { page: t('settings.title') }) }))
               class="text-sm"
               :class="format === audioFormat ? 'text-ground/80' : 'text-text-muted'"
             >{{ t(`audioFormats.descriptions.${format}`) }}</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Here rather than only under File › Change Server…: on Windows and
+           Linux the window has no native menu bar to find that in. -->
+      <section
+        v-if="desktopServer"
+        class="rounded-[20px] bg-surface p-5"
+      >
+        <h2 class="text-lg font-extrabold tracking-tight text-text">
+          {{ t('settings.server.heading') }}
+        </h2>
+        <p class="mt-1 text-sm text-text-muted">
+          {{ desktopServer.mode === 'local' ? t('settings.server.local') : t('settings.server.connected') }}
+        </p>
+
+        <p
+          v-if="desktopServer.mode !== 'local'"
+          class="mt-3 break-all rounded-[6px] bg-surface-mid px-3 py-2 font-mono text-sm text-text"
+        >
+          {{ desktopServer.url }}
+        </p>
+
+        <p
+          v-if="desktopServer.mode === 'attached'"
+          class="mt-3 text-sm text-text-muted"
+        >
+          {{ t('settings.server.attached') }}
+        </p>
+        <div
+          v-else
+          class="mt-3 flex flex-wrap items-center gap-2"
+        >
+          <button
+            type="button"
+            class="inline-flex h-12 items-center gap-2 rounded-pill bg-surface-mid px-5 text-xs font-bold text-text transition hover:bg-card"
+            @click="changeServer()"
+          >
+            <Server class="size-3.5" />
+            {{ t('settings.server.change') }}
           </button>
         </div>
       </section>

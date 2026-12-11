@@ -45,7 +45,7 @@ There are three ways round it:
 
 - **A reverse proxy with TLS** in front of Akapela. This is the general answer, and the only one that works for phones and tablets.
 - **Tailscale, or a similar VPN**, where the machine gets an `https://` address.
-- **The Desktop App, Connected to your server.** On first launch choose **Connect to a server** and type the address, such as `192.168.1.20:3000`. The app makes that one address a secure context, so a laptop can sing with no certificates at all. **Change server…** in its File menu switches later. It doesn't help a phone.
+- **The Desktop App, Connected to your server.** On first launch choose **Connect to a server** and type the address, such as `192.168.1.20:3000`. The app makes that one address a secure context, so a laptop can sing with no certificates at all. **Change server** in Settings switches later, and **Back** on that screen leaves things as they were. It doesn't help a phone.
 
 ## Hardware
 

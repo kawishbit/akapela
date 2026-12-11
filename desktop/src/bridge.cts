@@ -51,6 +51,16 @@ export interface LibraryChange {
   cancelled?: boolean
 }
 
+/**
+ * Which Akapela the window is showing, for Settings to say so. `attached` is
+ * the contributor loop (`AKAPELA_SERVER_URL`), which follows the environment
+ * rather than a stored choice, so it cannot be changed from the app.
+ */
+export type DesktopServer =
+  | { mode: 'local' }
+  | { mode: 'connected', url: string }
+  | { mode: 'attached', url: string }
+
 export interface AkapelaBridge {
   /** Always true; the Nuxt app tests for this object's existence, not this field. */
   desktop: true
@@ -78,6 +88,14 @@ export interface AkapelaBridge {
   updateInstallState: () => Promise<DesktopUpdateInstallState>
   onUpdateInstallStateChange: (listener: (state: DesktopUpdateInstallState) => void) => () => void
   openExternal: (url: string) => Promise<void>
+  /** Which Akapela this window is showing. */
+  server: () => Promise<DesktopServer>
+  /**
+   * Opens the shell's **Where is your Akapela?** screen in this window. It
+   * lives in Settings because the window has no native menu bar on Windows
+   * or Linux, where **File › Change Server…** cannot be reached.
+   */
+  changeServer: () => Promise<void>
   /**
    * The window has no native chrome of its own (`titlebar.ts`), so
    * `TitleBar.vue` draws it and these are the controls that chrome would
@@ -106,6 +124,8 @@ export const BRIDGE_CHANNELS = {
   updateInstallState: 'akapela:update-install-state',
   updateInstallStateChanged: 'akapela:update-install-state-changed',
   openExternal: 'akapela:open-external',
+  server: 'akapela:server',
+  changeServer: 'akapela:change-server',
   isWindowMaximized: 'akapela:window-is-maximized',
   minimizeWindow: 'akapela:window-minimize',
   toggleMaximizeWindow: 'akapela:window-toggle-maximize',

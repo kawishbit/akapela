@@ -152,6 +152,13 @@
       "formatHeading": "Audio Format",
       "formatBody": "What each Track's Backing Track and Stems are stored as on the server. Applies to files written from now on; what's already there stays as it is. Takes and Mixes aren't affected."
     },
+    "server": {
+      "heading": "Server",
+      "local": "Akapela runs on this computer, with its library in a folder here.",
+      "connected": "Connected to an Akapela running on your own server. The library lives there.",
+      "attached": "This development window follows AKAPELA_SERVER_URL, so the server is changed there, not here.",
+      "change": "Change server"
+    },
     "library": {
       "heading": "Library location",
       "body": "The folder holding your database and every Track's files. Choosing another one opens the library that's already there — nothing is moved, copied, or deleted at either end. Akapela restarts to apply it.",
