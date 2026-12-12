@@ -4,6 +4,7 @@ dist/
 # Copied in from the rest of the repo on every `astro dev` and `astro build`
 # (see `astro.config.mjs`), never committed a second time.
 public/demo.gif
+public/demo-light.gif
 public/fonts/
 public/favicon.ico
 public/logo.svg

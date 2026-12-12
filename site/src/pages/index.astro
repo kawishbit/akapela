@@ -191,12 +191,15 @@ docker compose up -d`
 
       <section class="stage wrap" aria-label="Akapela in use">
         <figure class="stage__frame">
-          <img
-            src="/demo.gif"
-            width="900"
-            height="675"
-            alt="Akapela demo: Tonight's queue, searching the Library, slowing the Tempo and bringing in a little Guide Vocal on a Track's Mixing desk, then singing as the Lyrics follow the Backing Track"
-          />
+          <picture>
+            <source srcset="/demo-light.gif" media="(prefers-color-scheme: light)" data-demo-light />
+            <img
+              src="/demo.gif"
+              width="900"
+              height="675"
+              alt="Akapela demo: Tonight's queue, searching the Library, slowing the Tempo and bringing in a little Guide Vocal on a Track's Mixing desk, then singing as the Lyrics follow the Backing Track"
+            />
+          </picture>
         </figure>
       </section>
 
@@ -319,8 +322,12 @@ docker compose up -d`
       const toggle = document.querySelector<HTMLButtonElement>('[data-theme-toggle]')!
       const systemLight = window.matchMedia('(prefers-color-scheme: light)')
       const currentTheme = () => document.documentElement.dataset.theme ?? (systemLight.matches ? 'light' : 'dark')
-      const labelToggle = () => {
+      // The demo follows the system on its own; a theme chosen here overrides it.
+      const demoLight = document.querySelector<HTMLSourceElement>('[data-demo-light]')!
+      const showTheme = () => {
         toggle.setAttribute('aria-label', currentTheme() === 'light' ? 'Switch to dark theme' : 'Switch to light theme')
+        const chosen = document.documentElement.dataset.theme
+        demoLight.media = chosen ? (chosen === 'light' ? 'all' : 'not all') : '(prefers-color-scheme: light)'
       }
       toggle.addEventListener('click', () => {
         const next = currentTheme() === 'light' ? 'dark' : 'light'
@@ -328,10 +335,10 @@ docker compose up -d`
         try {
           localStorage.setItem('akapela:theme', next)
         } catch {}
-        labelToggle()
+        showTheme()
       })
-      systemLight.addEventListener('change', labelToggle)
-      labelToggle()
+      systemLight.addEventListener('change', showTheme)
+      showTheme()
       toggle.hidden = false
 
       // Copy the Docker commands. The label says so for a moment; no toast.
