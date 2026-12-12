@@ -202,7 +202,7 @@ export async function createTestApi(options: { hardware?: Hardware } = {}) {
     akapela,
     dataDir,
     baseUrl,
-    /** Traces every later request, the way the telemetry plugin does under the AppHost. */
+    /** Traces every later request, the way the telemetry plugin does when a collector is configured. */
     traceRequestsAs(value: string) {
       traceParent = value
     },
@@ -215,7 +215,7 @@ export async function createTestApi(options: { hardware?: Hardware } = {}) {
     get browserLogs() {
       return browserLogs ?? []
     },
-    /** Puts the relay back where it is outside the AppHost: nothing listening. */
+    /** Puts the relay back where it is by default: nothing listening. */
     stopRecordingBrowserLogs() {
       browserLogs = null
     },

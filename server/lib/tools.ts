@@ -39,7 +39,7 @@ export function ytDlpPath(): string {
 
 /**
  * `AKAPELA_SEPARATE_CLI`, else the TypeScript entry point resolved against
- * `process.cwd()` — the repo root under `pnpm dev`/`aspire run` and `/app` in
+ * `process.cwd()` — the repo root under `pnpm dev` and `/app` in
  * the compose image. Not `import.meta.url`, which Nitro rewrites into its own
  * `.nuxt` virtual module namespace rather than a real filesystem path. The
  * desktop build overrides this with the compiled JavaScript inside the app

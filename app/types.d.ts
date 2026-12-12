@@ -21,8 +21,7 @@ declare module '#app' {
  * place that should look.
  *
  * Kept in step by hand with `desktop/src/bridge.cts`, because `desktop/` is a
- * separate package with its own install — the same arm's length `apphost/`
- * keeps.
+ * separate package with its own install.
  */
 declare global {
   interface DesktopUpdate {

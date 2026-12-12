@@ -185,8 +185,8 @@ async function originalFiles(directory: string): Promise<string[]> {
  * `--js-runtimes node:<path>` takes either a directory or the binary itself;
  * yt-dlp then runs it as `node`, which it is, because `childEnv` puts
  * `ELECTRON_RUN_AS_NODE=1` in the environment yt-dlp passes down to it. No
- * fourth binary ships for this, and nothing changes for compose, `pnpm dev`,
- * or `aspire run`, which all have a real Node and set no override.
+ * fourth binary ships for this, and nothing changes for compose or `pnpm dev`,
+ * which both have a real Node and set no override.
  */
 function jsRuntimeArgs(): string[] {
   const runtime = jsRuntimePath()

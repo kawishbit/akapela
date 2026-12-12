@@ -119,7 +119,7 @@ async function confirmRestore() {
  * `server/api/backup/restore.post.ts`), so a request landing in the gap
  * before it actually restarts is expected to fail — that is what this is
  * waiting out, not an error. `docker compose`'s `restart: unless-stopped`
- * brings a fresh one back within a few seconds; `aspire run`/`pnpm dev`
+ * brings a fresh one back within a few seconds; `pnpm dev`
  * does not restart on its own, which is what the message after two minutes
  * is for.
  */

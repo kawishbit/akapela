@@ -45,6 +45,9 @@ export default defineConfig({
   // One static page, nothing to prefetch and no client framework.
   prefetch: false,
   devToolbar: { enabled: false },
+  // Fixed, and not Astro's default 4321: Windows often reserves that range for
+  // Hyper-V, and `astro dev` then fails with `listen EACCES`.
+  server: { port: 3001 },
   vite: {
     // Named outright rather than discovered. Left to find one, Vite's transform
     // lands on the repo root's tsconfig, whose references point into `.nuxt/`

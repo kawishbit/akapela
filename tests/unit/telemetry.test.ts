@@ -12,7 +12,7 @@ afterEach(async () => {
   telemetry = null
 })
 
-/** Telemetry as the AppHost starts it, but exporting into memory. */
+/** Telemetry as a configured collector starts it, but exporting into memory. */
 async function started() {
   const spans = new InMemorySpanExporter()
   const logs = new InMemoryLogRecordExporter()

@@ -3,6 +3,10 @@ import tailwindcss from '@tailwindcss/vite'
 export default defineNuxtConfig({
   compatibilityDate: '2026-09-01',
   devtools: { enabled: false },
+  // A fixed port for `pnpm dev`, so the app is always at localhost:3000 and the
+  // desktop shell's AKAPELA_SERVER_URL never has to be looked up. Production
+  // listens on PORT (3000 in the image) and never reads this.
+  devServer: { port: 3000 },
   ssr: true,
   modules: ['@nuxt/eslint', '@vite-pwa/nuxt', '@nuxtjs/i18n'],
   css: ['~/assets/css/main.css'],
@@ -38,8 +42,8 @@ export default defineNuxtConfig({
     dataDir: './data',
     migrationsDir: './server/db/migrations',
     public: {
-      // True only when something is collecting, which under `aspire run` is the
-      // Aspire Dashboard. False otherwise, which is what keeps the browser from
+      // True only when something is collecting (`z_dev -Telemetry` runs the
+      // Aspire Dashboard for this). False otherwise, which is what keeps the browser from
       // relaying its console at a server that would only drop it. Read here
       // rather than in the plugin because the browser has no environment to
       // read; this is how the server's answer reaches it.

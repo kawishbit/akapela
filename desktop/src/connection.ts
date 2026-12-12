@@ -11,7 +11,7 @@ import type { DesktopConfig } from './config.js'
 
 /**
  * - `attached`: `AKAPELA_SERVER_URL` is set — the contributor loop in
- *   `CLAUDE.md`, pointed at `pnpm dev` or `aspire run`. Wins over anything
+ *   `AGENTS.md`, pointed at `pnpm dev`. Wins over anything
  *   stored, so none of this changes that loop.
  * - `local`: Use this computer. The shell starts and supervises its own server.
  * - `connected`: a server elsewhere. The shell starts nothing of its own.

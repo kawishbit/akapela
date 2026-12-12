@@ -164,15 +164,21 @@ export function choicePage(options: ChoicePageOptions = {}): string {
  * The shell keeps asking on its own while this shows, so a rebooted server
  * brings the window back without anyone touching it.
  */
-export function unreachablePage(url: string, detail: string, retryInSeconds: number): string {
+export function unreachablePage(
+  url: string,
+  detail: string,
+  retryInSeconds: number,
+  options: { title?: string, canChangeServer?: boolean } = {},
+): string {
+  const { title = 'Waiting for your Akapela', canChangeServer = true } = options
   return actionPage(`
     <div class="spinner"></div>
-    <h1>Waiting for your Akapela</h1>
+    <h1>${escapeHtml(title)}</h1>
     <p>${escapeHtml(detail)}</p>
     <p>Trying <code>${escapeHtml(url)}</code> again in ${retryInSeconds} seconds.</p>
     <div class="actions">
       <a class="button primary" href="${shellActionUrl('retry')}">Retry now</a>
-      <a class="button" href="${shellActionUrl('change-server')}">Change server…</a>
+      ${canChangeServer ? `<a class="button" href="${shellActionUrl('change-server')}">Change server…</a>` : ''}
     </div>`)
 }
 

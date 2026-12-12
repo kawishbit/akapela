@@ -19,7 +19,7 @@ import { developmentLayout, managedYtDlpPath, packagedLayout, type Layout } from
 import { checkLibraryDir, defaultLibraryDir, LibraryDirError } from './library.js'
 import { buildMenu } from './menu.js'
 import { choosePort } from './port.js'
-import { AkapelaServer, serverAnswersAt, ServerStartError } from './server.js'
+import { AkapelaServer, ServerStartError } from './server.js'
 import { choicePage, errorPage, loadingPage, parseShellAction, tooNewPage, unreachablePage, type ChoicePageOptions, type ShellAction } from './splash.js'
 import { titleBarWindowOptions } from './titlebar.js'
 import { automaticChecks, checkForUpdate, checkLatestRelease, offeredUpdate, RELEASES_URL, updateInstallMode } from './update-check.js'
@@ -37,8 +37,8 @@ import { UpdateInstaller } from './updater.js'
  *
  * Where the window's Akapela comes from (`connection.ts`):
  *   - `AKAPELA_SERVER_URL` set — the contributor loop. The window points at a
- *     server someone else is running (`pnpm dev` or `aspire run`), so hot
- *     reload survives and the Aspire Dashboard keeps collecting its telemetry.
+ *     server someone else is running (`pnpm dev`), so hot reload survives
+ *     and a configured collector keeps receiving its telemetry.
  *   - Use this computer — the shell starts `.output/server/index.mjs` itself
  *     and supervises it.
  *   - Connected — a server elsewhere, typically a compose install. The shell
@@ -265,17 +265,15 @@ async function showApp(origin: string): Promise<void> {
   await mainWindow.loadURL(origin)
 }
 
+/**
+ * Attached: a contributor's dev server, which is often not up yet (still
+ * building) or restarting. Waited for the way Connected waits for a server
+ * elsewhere, so the window opens the app the moment it answers — the window
+ * has no menu bar on Windows or Linux, so asking for View › Reload would ask
+ * for something that is not there.
+ */
 async function startAttached(url: string): Promise<void> {
-  if (await serverAnswersAt(url)) {
-    await showApp(url)
-    return
-  }
-  await mainWindow?.loadURL(errorPage(
-    'Nothing is listening there',
-    `AKAPELA_SERVER_URL is ${url}, but no Akapela server answered.\n\n`
-    + 'Start one in another terminal — `aspire run` from anywhere in the repo, or `pnpm dev` — '
-    + 'then reload the window (View › Reload).',
-  ))
+  await connectTo(url)
 }
 
 async function startSupervised(): Promise<void> {
@@ -354,16 +352,36 @@ async function connectTo(url: string, attempt = 0, lost = false): Promise<void> 
     if (attemptId === connection) watchConnection(url)
     return
   }
-  const delay = reconnectDelayMs(attempt)
-  const detail = probe.state === 'not-akapela'
-    ? 'Something answered at that address, but it is not Akapela.'
-    : lost
-      ? 'The connection to your Akapela was lost. Anything being recorded when it went is gone; everything already saved is on the server.'
-      : 'Nothing is answering there. The server may be off, asleep, or on another network.'
+  const attached = mode.kind === 'attached'
+  // A dev server is on this machine and usually seconds from ready, so it is
+  // asked again sooner than a server elsewhere.
+  const delay = attached ? Math.min(5_000, reconnectDelayMs(attempt)) : reconnectDelayMs(attempt)
   currentOrigin = undefined
-  await mainWindow.loadURL(unreachablePage(url, detail, Math.round(delay / 1000)))
+  await mainWindow.loadURL(attached
+    ? unreachablePage(url, attachedWaitingDetail(probe.state, lost), Math.round(delay / 1000), {
+        title: 'Waiting for the dev server',
+        canChangeServer: false,
+      })
+    : unreachablePage(url, connectedWaitingDetail(probe.state, lost), Math.round(delay / 1000)))
   if (attemptId !== connection) return
   reconnectTimer = setTimeout(() => { void connectTo(url, attempt + 1, lost) }, delay)
+}
+
+function connectedWaitingDetail(state: 'not-akapela' | 'unreachable', lost: boolean): string {
+  if (state === 'not-akapela') return 'Something answered at that address, but it is not Akapela.'
+  return lost
+    ? 'The connection to your Akapela was lost. Anything being recorded when it went is gone; everything already saved is on the server.'
+    : 'Nothing is answering there. The server may be off, asleep, or on another network.'
+}
+
+function attachedWaitingDetail(state: 'not-akapela' | 'unreachable', lost: boolean): string {
+  if (state === 'not-akapela') {
+    return 'Something answered there, but not as Akapela yet. A dev server that is still building answers like this; it opens on its own once it is ready.'
+  }
+  return lost
+    ? 'The dev server stopped answering. Start it again and the app comes back on its own.'
+    : 'AKAPELA_SERVER_URL points here, but nothing is answering yet. Start the dev server at the repo root '
+      + '(./z_dev.ps1, ./z_dev.sh, or pnpm dev) and the app opens on its own.'
 }
 
 /**
@@ -456,7 +474,7 @@ async function onShellAction(action: ShellAction): Promise<void> {
       return
     }
     case 'retry':
-      if (mode.kind === 'connected') await connectTo(mode.url)
+      if (mode.kind === 'connected' || mode.kind === 'attached') await connectTo(mode.url)
       return
     case 'change-server':
       await showChoice()

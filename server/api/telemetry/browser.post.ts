@@ -10,7 +10,7 @@ import { parseBrowserLogs } from '../../lib/browser-logs'
  * image is a route that 404s before reading a byte. Nothing here would export
  * anything in production either way, but a self-hoster should not be running an
  * unauthenticated endpoint that reads an arbitrary body to throw it away — the
- * AppHost is a development-time overlay and nothing else (ADR 0007).
+ * telemetry is a development-time overlay and nothing else (ADR 0017).
  *
  * The page relays; the server decides. Nothing here reports back — the answer
  * is 204 whether telemetry is on, whether the batch was usable, and whether

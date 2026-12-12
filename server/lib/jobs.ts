@@ -83,7 +83,7 @@ export function enqueueJob(
     finishedAt: null,
     // Taken from the request rather than passed in, so every caller — and
     // every future one — correlates without knowing that it does. Null
-    // whenever nothing is tracing, which is every run outside the AppHost.
+    // whenever nothing is tracing, which is every run without a collector configured.
     traceParent: currentTraceParent(),
     separationModel: input.separationModel ?? null,
     detail: null,
