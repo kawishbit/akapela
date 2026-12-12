@@ -4,7 +4,7 @@ A self-hosted karaoke app. Read `CONTEXT.md` for the vocabulary and `DESIGN.md` 
 
 ## Three ways it runs, and which is which
 
-**`pnpm dev` is the development path.** It starts the app as a local process with hot reload. `./z_dev.ps1` (Windows) and `./z_dev.sh` (macOS, Linux) wrap it: they check the tools, run `pnpm install` wherever it is out of date, and reuse a dev server already running for this checkout instead of colliding with it. Use one of them for everything you do here.
+**`pnpm dev` is the development path.** It starts the app as a local process with hot reload. `./z_dev.ps1` (Windows) and `./z_dev.sh` (macOS, Linux) wrap it: they run `pnpm install` wherever it is out of date and start the app, or say where it already is. Use one of them for everything you do here.
 
 **`docker compose up` is what a self-hoster runs.** It is the shipping artifact and it is what the Dockerfile builds. It is not a development loop — it rebuilds on every edit and has no hot reload — so reach for it only when you are changing the Dockerfile or compose file themselves, or checking that what ships still works. `README.md` is written for the self-hoster.
 
@@ -18,9 +18,9 @@ None of these is needed for the checks. `pnpm lint`, `pnpm typecheck`, and `pnpm
 ./z_dev.ps1                                  # or ./z_dev.sh, or `pnpm install && pnpm dev`
 ```
 
-Starts the app on `http://localhost:3000`, or the next free port. Only one dev server can run per checkout, because they share `.nuxt/`; when one is already running the script says where instead of starting another. `./z_dev.ps1 stop` stops it, whoever started it, and `-Fresh` (`--fresh`) replaces it.
+Starts the app on `http://localhost:3000`. The port is fixed (`devServer.port` in `nuxt.config.ts`), so the app is always there; if something already holds 3000 the script says so rather than starting a second server. `./z_dev.ps1 stop` stops whatever is on 3000 and 3001.
 
-Agents working without a terminal to sit in: start `pnpm dev` in the background, read the port from its output, and run `./z_dev.ps1 stop` (or `./z_dev.sh stop`) when done, so the next run does not find it holding `.nuxt/`.
+Agents working without a terminal to sit in: start `pnpm dev` in the background, use `http://localhost:3000`, and run `./z_dev.ps1 stop` (or `./z_dev.sh stop`) when done.
 
 `CONTRIBUTING.md` carries the development prerequisites, and `README.md` with `docs/self-hosting.md` what a self-hoster needs. The app also shells out to `ffmpeg` and `yt-dlp`, and to `node` for the JavaScript yt-dlp runs against YouTube. It never runs `ffprobe`: durations come from the headers of the files it writes, whatever their Audio Format, and only the test suite uses ffprobe. `z_dev` warns before starting the app when ffmpeg or yt-dlp is missing from the PATH; the app starts anyway, and only what needs the missing tool fails.
 
@@ -52,7 +52,7 @@ cd desktop && pnpm install
 AKAPELA_SERVER_URL=http://localhost:3000 pnpm dev
 ```
 
-`./z_dev.ps1 desktop` (`./z_dev.sh desktop`) is the same loop in one command: it reuses the dev server already running, or starts one in the background and stops it when the window closes. Hot reload survives, and with `-Telemetry` the Dashboard keeps collecting the app's logs and traces — the shell stays out of the way. With `AKAPELA_SERVER_URL` unset the shell does what the singer chose on first launch: **Use this computer** starts `.output/server/index.mjs` itself and supervises it, which is the production shape and needs a `pnpm build` at the root first and the bundled binaries below; **Connect to a server** points the window at an Akapela elsewhere and starts nothing (ADR 0015). `main.ts`'s `start()` is the one place the modes diverge.
+`./z_dev.ps1 desktop` (`./z_dev.sh desktop`) is the same loop in one command: it starts the app on 3000 in the background if it is not already running, and stops it when the window closes. The window waits for the app and opens it once it answers. Hot reload survives, and with `-Telemetry` the Dashboard keeps collecting the app's logs and traces — the shell stays out of the way. With `AKAPELA_SERVER_URL` unset the shell does what the singer chose on first launch: **Use this computer** starts `.output/server/index.mjs` itself and supervises it, which is the production shape and needs a `pnpm build` at the root first and the bundled binaries below; **Connect to a server** points the window at an Akapela elsewhere and starts nothing (ADR 0015). `main.ts`'s `start()` is the one place the modes diverge.
 
 Building an actual installer:
 
@@ -74,10 +74,11 @@ Everything the server spawns or loads from outside its own bundle sits behind `s
 `site/` is the **Website** (see `CONTEXT.md`): the one static page at `akapela.kawishbit.com` where a singer downloads the Desktop App. It is built with Astro and is not the app — nothing in it serves, reimplements, or talks to any part of Akapela. Like `desktop/`, it is installed and run **from inside its own directory**, and the root install never sees it. The root checks see exactly one part of it, `site/src/lib/` (below), and never build the page.
 
 ```
-cd site && pnpm install
-pnpm dev                                     # the dev server
-pnpm build                                   # the static page, in site/dist
+./z_dev.ps1 site                             # or ./z_dev.sh site: installs if needed, then the dev server
+./z_dev.ps1 site -Preview                    # build the static page (site/dist) and serve that
 ```
+
+By hand it is `cd site && pnpm install`, then `pnpm dev` or `pnpm build`. The page is always at `http://localhost:3001`: the port is fixed in `site/astro.config.mjs`, rather than Astro's default 4321, which Windows often reserves for Hyper-V (`listen EACCES`).
 
 Vercel deploys it on every push to `main`, with the project's Root Directory set to `site/`; there is no workflow, token, or secret for it in this repo. The page never reads a Release at build time, so a new Release needs no rebuild: every download button links to the latest Release page, and in the browser the page asks GitHub's API for the latest Release and upgrades each button to its installer. The demo gif, the font, the favicon, and the logo are copied in from the rest of the repo by `site/astro.config.mjs` on every dev and build rather than committed twice — Vercel clones the whole repo, so they are there. The poster frame and the link-preview image are committed.
 

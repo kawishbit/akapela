@@ -15,11 +15,12 @@ Everything here is for working on the code. To just run Akapela, see the [README
 ./z_dev.ps1              # Windows; ./z_dev.sh on macOS, Linux, or Git Bash
 ```
 
-That runs the app with hot reload on `http://localhost:3000`. It checks your tools first, runs `pnpm install` wherever it's out of date, and reuses a dev server already running for this checkout instead of colliding with it: only one can run at a time, because they share `.nuxt/`. `pnpm install && pnpm dev` does the same without the bookkeeping.
+That runs the app with hot reload on `http://localhost:3000`, after `pnpm install` wherever it's out of date. The port is fixed, so `pnpm install && pnpm dev` puts it in the same place; if something already holds 3000, the script says so instead of starting a second one.
 
 ```
 ./z_dev.ps1 desktop      # the desktop window over the dev server
-./z_dev.ps1 stop         # stop a dev server left running; -Fresh (--fresh) replaces one instead
+./z_dev.ps1 site         # the landing page on http://localhost:3001; -Preview (--preview) serves the built page
+./z_dev.ps1 stop         # stop whatever is on 3000 and 3001
 ./z_dev.ps1 -Telemetry   # also start the Aspire Dashboard in Docker, for traces and logs
 ```
 
@@ -43,7 +44,7 @@ pnpm install
 AKAPELA_SERVER_URL=http://localhost:3000 pnpm dev
 ```
 
-That opens a window on a server you're already running, so hot reload keeps working. `./z_dev.ps1 desktop` does all of it in one step: it uses the dev server already running, or starts one in the background and stops it again when you close the window.
+That opens a window on a server you're already running, so hot reload keeps working. `./z_dev.ps1 desktop` does all of it in one step: it starts the app on 3000 if it isn't already running, and stops it again when you close the window. The window waits for the app and opens it once it answers.
 
 ## Adding a string
 

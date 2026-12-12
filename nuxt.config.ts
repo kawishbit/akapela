@@ -3,6 +3,10 @@ import tailwindcss from '@tailwindcss/vite'
 export default defineNuxtConfig({
   compatibilityDate: '2026-09-01',
   devtools: { enabled: false },
+  // A fixed port for `pnpm dev`, so the app is always at localhost:3000 and the
+  // desktop shell's AKAPELA_SERVER_URL never has to be looked up. Production
+  // listens on PORT (3000 in the image) and never reads this.
+  devServer: { port: 3000 },
   ssr: true,
   modules: ['@nuxt/eslint', '@vite-pwa/nuxt', '@nuxtjs/i18n'],
   css: ['~/assets/css/main.css'],
