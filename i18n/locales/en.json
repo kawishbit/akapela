@@ -91,14 +91,22 @@
     "labels": {
       "Inst_Main": "Fast",
       "Inst_HQ_3": "High quality",
-      "Inst_HQ_4": "Newest",
-      "Kim_Vocal_2": "Fewest vocals left"
+      "Inst_HQ_4": "Brighter",
+      "Inst_HQ_5": "Newest",
+      "Kim_Inst": "Another take",
+      "Karaoke_2": "Keeps backing vocals",
+      "Kim_Vocal_2": "Fewest vocals left",
+      "Voc_FT": "Clearest Guide Vocal"
     },
     "pickIf": {
       "Inst_Main": "Pick this if you want good results quickly; it works for most songs.",
       "Inst_HQ_3": "Pick this if you want the cleanest backing and don't mind waiting.",
       "Inst_HQ_4": "Pick this if the recommended one sounds a little dull or muffled.",
-      "Kim_Vocal_2": "Pick this if you can still hear the singer with the other models."
+      "Inst_HQ_5": "Pick this if the others still leave a trace of the singer.",
+      "Kim_Inst": "Pick this if the others leave odd, watery sounds in the backing.",
+      "Karaoke_2": "Pick this to keep the backing singers and harmonies in, like a real karaoke track. Only the lead singer is removed.",
+      "Kim_Vocal_2": "Pick this if you can still hear the singer with the other models.",
+      "Voc_FT": "Pick this if you sing along to the Guide Vocal and want to hear it more clearly."
     }
   },
   "settings": {

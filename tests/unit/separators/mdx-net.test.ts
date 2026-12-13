@@ -1,7 +1,7 @@
 import * as ort from 'onnxruntime-node'
 import { describe, expect, it } from 'vitest'
 import { MdxNetModel, normalizePeak, type MdxNetConfig, type ModelSession } from '../../../server/lib/separators/mdx-net'
-import { SEPARATION_MODELS } from '../../../server/lib/separators/models'
+import { SEPARATION_MODEL_NAMES, SEPARATION_MODELS } from '../../../server/lib/separators/models'
 
 /** Small enough to run fast in CI; exercises the same chunking/windowing code paths as the real 6144/1024/3072/256 config. */
 const SMALL_CONFIG: MdxNetConfig = {
@@ -101,7 +101,7 @@ describe('MdxNetModel', () => {
 })
 
 describe('MdxNetModel with a catalog config', () => {
-  it.each(['Inst_HQ_4', 'Kim_Vocal_2'] as const)("shapes every chunk the way %s's graph expects", async (name) => {
+  it.each(SEPARATION_MODEL_NAMES)("shapes every chunk the way %s's graph expects", async (name) => {
     const config = SEPARATION_MODELS[name].config
     const dims: number[][] = []
     const shapes: ModelSession = { run: async (feeds) => {

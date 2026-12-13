@@ -9,7 +9,8 @@ const CATALOG = SEPARATION_MODEL_NAMES.map(name => ({ name }))
 
 describe('otherSeparationModels', () => {
   test('offers every model but the one that made the current Stems', () => {
-    expect(otherSeparationModels(CATALOG, 'Inst_HQ_3').map(m => m.name)).toEqual(['Inst_Main', 'Inst_HQ_4', 'Kim_Vocal_2'])
+    expect(otherSeparationModels(CATALOG, 'Inst_HQ_3').map(m => m.name))
+      .toEqual(['Inst_Main', 'Inst_HQ_4', 'Inst_HQ_5', 'Kim_Inst', 'Kim_Vocal_2', 'Voc_FT', 'Karaoke_2'])
   })
 
   test('offers every model when there are no Stems', () => {
@@ -46,13 +47,23 @@ describe('separationModelExplanation', () => {
   })
 
   test('rates speed in the order the CPU benchmark in models.ts measured', () => {
-    // Inst_Main 57 s, Inst_HQ_4 67 s, then Kim_Vocal_2 and Inst_HQ_3 at 85-86 s.
+    // Inst_Main 55-57 s and Karaoke_2 58 s; Inst_HQ_4 and Inst_HQ_5 about 1.3× that;
+    // Kim_Vocal_2, Inst_HQ_3, Kim_Inst and Voc_FT about 1.5-1.6×.
     const speed = Object.fromEntries(SEPARATION_MODEL_NAMES.map(name => [name, separationModelExplanation(name, t).speed]))
-    expect(speed).toEqual({ Inst_Main: 3, Inst_HQ_4: 2, Inst_HQ_3: 1, Kim_Vocal_2: 1 })
+    expect(speed).toEqual({
+      Inst_Main: 3,
+      Karaoke_2: 3,
+      Inst_HQ_4: 2,
+      Inst_HQ_5: 2,
+      Inst_HQ_3: 1,
+      Kim_Inst: 1,
+      Kim_Vocal_2: 1,
+      Voc_FT: 1,
+    })
   })
 
   test('rates vocal removal from one to three', () => {
-    expect(SEPARATION_MODEL_NAMES.map(name => separationModelExplanation(name, t).vocalRemoval)).toEqual([2, 3, 3, 3])
+    expect(SEPARATION_MODEL_NAMES.map(name => separationModelExplanation(name, t).vocalRemoval)).toEqual([2, 3, 3, 3, 3, 3, 3, 1])
   })
 
   test.each(SEPARATION_MODEL_NAMES)('%s has its words in en.json, with no jargon', (name) => {
