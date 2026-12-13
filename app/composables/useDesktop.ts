@@ -80,5 +80,7 @@ export function useDesktop() {
     minimizeWindow: () => bridge.value?.minimizeWindow(),
     toggleMaximizeWindow: () => bridge.value?.toggleMaximizeWindow(),
     closeWindow: () => bridge.value?.closeWindow(),
+    /** Opens File, Edit, View, Window and Help with the menu's corner at (x, y), in CSS pixels. */
+    showAppMenu: (x: number, y: number) => bridge.value?.showAppMenu(x, y),
   }
 }

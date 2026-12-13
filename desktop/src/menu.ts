@@ -9,6 +9,10 @@ import { Menu, shell, type MenuItemConstructorOptions } from 'electron'
  * work — this is a bug fix wearing a menu's clothes.
  *
  * Everything else is trimmed to what Akapela actually offers.
+ *
+ * On Windows and Linux the window is frameless (`titlebar.ts`), so there is no
+ * menu bar to hold this: clicking the logo in `TitleBar.vue` pops it open
+ * instead (`showAppMenu` on the bridge). The accelerators work either way.
  */
 
 export interface MenuActions {
