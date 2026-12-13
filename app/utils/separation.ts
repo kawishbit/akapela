@@ -36,7 +36,13 @@ const MODEL_SCALES: Record<SeparationModelName, { speed: ModelScale, vocalRemova
   Inst_Main: { speed: 3, vocalRemoval: 2 },
   Inst_HQ_3: { speed: 1, vocalRemoval: 3 },
   Inst_HQ_4: { speed: 2, vocalRemoval: 3 },
+  Inst_HQ_5: { speed: 2, vocalRemoval: 3 },
+  Kim_Inst: { speed: 1, vocalRemoval: 3 },
   Kim_Vocal_2: { speed: 1, vocalRemoval: 3 },
+  Voc_FT: { speed: 1, vocalRemoval: 3 },
+  // Leaves the backing vocals in on purpose: that is what it is for, and its
+  // label says so, but by this scale's own measure it removes the least.
+  Karaoke_2: { speed: 3, vocalRemoval: 1 },
 }
 
 export interface SeparationModelExplanation {

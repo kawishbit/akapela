@@ -47,6 +47,15 @@ There are three ways round it:
 - **Tailscale, or a similar VPN**, where the machine gets an `https://` address.
 - **The Desktop App, Connected to your server.** On first launch choose **Connect to a server** and type the address, such as `192.168.1.20:3000`. The app makes that one address a secure context, so a laptop can sing with no certificates at all. **Change server** in Settings switches later, and **Back** on that screen leaves things as they were. It doesn't help a phone.
 
+### On a phone or tablet
+
+Akapela has no app in the App Store or Play Store, and doesn't need one: it installs from the browser as a web app (a PWA), with its own icon, opening full screen.
+
+- **iPhone and iPad:** open your server's address in Safari, tap **Share**, then **Add to Home Screen**.
+- **Android:** open it in Chrome, open the **⋮** menu, then tap **Install app** (or **Add to Home screen**).
+
+Use the `https://` address from the reverse proxy or VPN above, not the plain `http://` one. Installed from a plain `http://` address, the app still browses, imports and runs the Queue, but it can't record, and it can't be switched to the secure address afterwards without installing it again. The Desktop App only listens on its own computer, so a phone needs a Docker install to connect to.
+
 ## Hardware
 
 `docker-compose.yml` allots eight cores and 2 GB. That's a starting point, not a hard limit; rendering a Mix of a normal-length song takes a couple of seconds within it.

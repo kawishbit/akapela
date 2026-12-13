@@ -35,6 +35,8 @@ The one model is now a picked **Separation Model** from a curated MDX-Net catalo
 
 Only MDX-Net, because every model in that family runs through the existing pipeline. VR Arch, Demucs, MDX23C, and Roformer each need a pipeline of their own, and some would need ONNX exports we produce ourselves. Roformer is where separation quality is today, so it's listed under Explore in `ROADMAP.md`, as its own spike.
 
+Four more joined on 2026-12-13, each checked the same way, against UVR's own hash-keyed registry and the ONNX graph's declared shape: `Inst_HQ_5`, `Kim_Inst`, `Voc_FT`, and `Karaoke_2`. `Karaoke_2` is a karaoke model: its primary output is the Instrumental with the backing vocals left in, so the Vocals Stem it leaves is the lead singer alone. It needed no pipeline change. UVR's two cleanup models (`Reverb HQ`, `Crowd HQ 1`) stay out: they don't split a song into an Instrumental and Vocals, so they wait for a cleanup step of their own (`ROADMAP.md`).
+
 The Separation Model that made a Track's Stems is recorded with them, so the Track page can say which one it was and offer to separate again with another.
 
 Any speed-up to this pipeline (float32 throughout, a different FFT, the STFT moved into the graph, chunks overlapped) must keep each Stem's sample correlation at **≥ 0.999** against today's output on a fixed reference Track, checked by a test. That's ticket 05's method (`.scratch/worker-to-typescript/`), made permanent. Output doesn't have to be bit-exact.
