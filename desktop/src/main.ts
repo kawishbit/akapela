@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, screen, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, screen, shell } from 'electron'
 import { appendFileSync, existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join, resolve } from 'node:path'
@@ -699,9 +699,6 @@ process.on('uncaughtException', (error) => {
 })
 
 void app.whenReady().then(async () => {
-  // Akapela is dark-only (DESIGN.md). Without this the menu the logo opens
-  // follows the OS theme and drops a white panel over a purple-black window.
-  nativeTheme.themeSource = 'dark'
   registerBridge()
 
   const origin = mode.kind === 'connected' || mode.kind === 'attached' ? mode.url : 'http://127.0.0.1'
