@@ -68,6 +68,102 @@ Candidates to compare:
 
 Criteria: alignment quality on sung vocals, model size (downloaded into `cache/` like the separation model), a licence compatible with GPL-3.0 (ADR 0004), and whether it runs from Node or ONNX without bringing Python back into the image (ADR 0002's amendment removed it).
 
+## 4. Memos
+
+A place to record yourself with no Backing Track, like Voice Memos on a Mac or Sound Recorder on Windows, plus the live effects a singer wants. A Memo is its own thing, not a Take: it belongs to no Track, needs no import or Separation, and lives on its own page in the navigation.
+
+What it does:
+
+- **Record** with the big record button and level ring the Sing page has, monitoring through headphones, and the same mic processing switches.
+- **Live effects** while recording and playing back: EQ, high-pass and low-pass filters, pitch shift, and reverb. Later, possibly pitch correction.
+- **A list of Memos**, newest first, with name, date and length. Rename, delete, and search.
+- **Playback** with a waveform, scrubbing, and trim at both ends.
+- **Export** as WAV, FLAC or MP3, with the effects rendered in.
+
+**Decided**
+
+- Memos are separate from Takes and Tracks, and are called Memos, not Recordings: "recording" already describes making a Take on the Sing page. `CONTEXT.md` gets the term before any code.
+
+**Open**
+
+- Whether effects are baked in while recording or kept as settings over the raw audio, as Takes are (ADR 0006). Keeping the raw audio lets a singer change the EQ afterwards, and is the likely answer.
+- How much of the Sing page's live chain (ADR 0003) can be reused as-is, and which effects are new: the EQ and pitch shift on a voice with no Backing Track.
+- Whether Memos are on the server and shared like the rest of the Library, or kept on the device that made them.
+
+## 5. A new layout for Settings
+
+Settings is one long page of eleven cards: Language, Appearance, Default Lyrics Provider, Recording, Separation, Storage, Server, Library location, YouTube imports, Backup, and About. Two kinds of setting are mixed together: some are saved per device (Language, Appearance, Recording) and some change the Akapela everyone shares (Separation, Storage, Library, YouTube, Backup). Some cards appear only in the Desktop App.
+
+Four layouts are mocked up for comparison, at desktop and phone size: <https://claude.ai/artifact/EW4Z2QzqGGMzsbeq6Zqh3T>
+
+- **A. Side list.** Sections on the left (General, Singing, Vocal removal, Library, Desktop App, About), one at a time on the right. On a phone, a list you tap into.
+- **B. Split by where it applies.** Two tabs: This device, and This Akapela.
+- **C. One page with jump chips and search.** The same page, grouped, with chips that jump to a group and a box that filters cards.
+- **D. Hub of summary tiles.** Tiles showing each section's current values, each opening a focused page.
+
+The leading candidate is A, with B's scope tag on each section ("This device" or "Everyone on this Akapela") and D's one-line summaries under each item in the list.
+
+**Open**
+
+- The choice between them.
+- Whether each section gets its own URL, so Help and error messages can link straight to it (A and D make that natural).
+
+## 6. Separation options from Ultimate Vocal Remover
+
+Bring UVR's separation options to Akapela, except where they're too heavy or don't make sense for karaoke. This list comes from exploring UVR 6 (`Anjok07/ultimatevocalremovergui`, branch `master` at `d0b7d2a`, December 2026). Its Download Center lists 158 models in 19 families: VR 33, MDX-Net 30, BS-Roformer 21, Mel-Band Roformer 14, other Roformers 14, Demucs v1 to v4 25, SCNet 8, MDX23C 3, and a handful of restoration families (Apollo, AudioSR, UniverSR, MedleyVox, a historical denoiser). Each model is tagged with what it's for: vocal, instrumental, **karaoke** (the lead vocal comes out and the backing vocals stay with the music), full band (4 or 6 stems), cleanup (reverb, echo, noise, crowd), or restore.
+
+**The models to offer.** Grouped by what the singer gets, the way UVR tags them, rather than by file name. Settings and the model picker show the group and a plain description, never the file name alone.
+
+*Now: they run in the MDX-Net pipeline Akapela already has* (`server/lib/separators/`). Each is a catalog entry, with its config checked against UVR's registry and the model's own input shape, as the first four were.
+
+**Added:** Karaoke 2, Inst HQ 5, Voc FT and Kim Inst. **Still to do:** the two cleanup models. They don't produce an Instrumental and a Vocals Stem, so they need a cleanup step on the Track page first.
+
+| Model | Gives the singer | Why it's worth offering |
+|---|---|---|
+| `UVR_MDXNET_KARA_2` (Karaoke 2) | Backing Track **with the backing vocals kept** | The most useful addition. Real karaoke tracks keep the harmonies; today every model strips them. |
+| `UVR-MDX-NET-Inst_HQ_5` | Instrumental | The newest of the Inst HQ line we already ship (HQ 3 and 4). |
+| `UVR-MDX-NET-Voc_FT` | Vocals | The cleanest MDX-Net vocal model, for a better Guide Vocal Stem. |
+| `Kim_Inst` | Instrumental | An alternative when HQ 4 or 5 leaves artefacts on a song. |
+| `Reverb_HQ_By_FoxJoy` | The Guide Vocal without the room's reverb | A cleanup step on a Stem, not a Separation of its own. |
+| `UVR-MDX-NET_Crowd_HQ_1` | A live recording without the crowd | Cleanup, for live videos imported from YouTube. |
+
+Already shipped and staying: `Inst_Main`, `Inst_HQ_3`, `Inst_HQ_4`, `Kim_Vocal_2`. The other MDX-Net models in UVR's catalog (Inst 1 to 3, HQ 1 and 2, MDX-NET 1 to 3, `9482`, Main, the `kuielab` four-stem set, and Karaoke 1, which Karaoke 2 replaces) are superseded and not worth a place in the picker.
+
+*Next: they need the Roformer pipeline* (under Later), and are where the best quality is today. Each is hundreds of MB and slow on a CPU, so they're offered as "best quality" with an honest time estimate, and are at their best on a GPU.
+
+| Model | Gives the singer | Licence (as UVR's catalog states it) |
+|---|---|---|
+| BS-Roformer Karaoke (anvuew) | Backing vocals kept, Roformer quality | GPL-3.0: compatible |
+| Karaoke Mel-Band Roformer (aufr33 and viperx) | The same, the best-known karaoke model | Not stated |
+| BS-Roformer-Viperx-1297 | Vocals and instrumental, the reference Roformer | Not stated |
+| Mel-Band Roformer Kim | Vocals | Not stated |
+| BS-Roformer HyperACE v2 Inst (unwa) | Instrumental | Not stated |
+| Mel-Band Roformer Inst Flowers V10 (Gabox) | Instrumental | Not stated |
+| Mel-Band Roformer Vocal Dereverb (XLANCE) | Guide Vocal cleanup | Not stated |
+
+Left out: BS-Roformer Karaoke 3 Stem (CC BY-NC, not compatible with GPL-3.0), the instrument-specific models (guitar, keys, drums, choir SATB), and the mono-to-stereo and phantom-centre models, none of which help someone sing.
+
+*Only if Stem Levels grows past Guide Vocal and Instrumental:* `htdemucs_ft` (Demucs v4, four stems: drums, bass, other, vocals) and `htdemucs_6s` (adds guitar and piano), for muting single instruments.
+
+**Moderate: knobs on the pipeline we have.**
+
+- **Overlap** (UVR offers Default, 0.25, 0.5, 0.75, 0.99) and **segment size**: the quality-for-time trade. Expose them as two or three named presets (Fast, Balanced, Best), not raw numbers.
+- **Denoise** (UVR's `is_denoise`): runs the model on the mix and on its inverse and averages them. It costs double the time for a small cleanup.
+- **Ensemble:** runs two or more models and merges them (Average, Max Spec, Min Spec), with UVR 6's per-model weights. The time adds up, so this belongs on a GPU, or as an explicit "best quality" choice with an honest time estimate.
+
+**Heavy: new pipelines, each a project of its own.**
+
+- **Roformer** (BS and Mel-Band): the "Next" models above. Already under Later. It depends on exporting the PyTorch models to ONNX first.
+- **MDX23C, SCNet, Bandit:** the same problem as Roformer, with smaller catalogs and no model above that would justify one.
+- **VR Architecture:** PyTorch `.pth` models with their own spectrogram pipeline. They're older, and MDX-Net and Roformer have overtaken them for vocals.
+
+**Out of scope.** These are too heavy or not about karaoke: UVR's Audio Tools (AutoMashup, Matchering, Audio to MIDI, Apollo, AudioSR, UniverSR upscaling, the historical denoiser), MedleyVox (splits two voices, slow), Align Inputs and Phase Swapper. Akapela already does pitch and tempo changes live.
+
+**Before shipping any of it**
+
+- UVR's code is MIT, but every model carries its own licence: many have none stated, and some are CC BY-NC (for example BS-Roformer Karaoke 3 Stem). Each model needs checking against GPL-3.0 (ADR 0004), and each one we ship gets credited to its author.
+- UVR's README says its names and logo aren't licensed to anyone else. Akapela credits UVR and its model authors but never uses the name or logo as its own.
+
 ## Later
 
 In roughly this order:
