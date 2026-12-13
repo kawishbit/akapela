@@ -92,8 +92,9 @@ export interface AkapelaBridge {
   server: () => Promise<DesktopServer>
   /**
    * Opens the shell's **Where is your Akapela?** screen in this window. It
-   * lives in Settings because the window has no native menu bar on Windows
-   * or Linux, where **File › Change Server…** cannot be reached.
+   * lives in Settings as well as under **File › Change Server…**, because on
+   * Windows and Linux that menu is only one click on the logo away and easy
+   * to miss.
    */
   changeServer: () => Promise<void>
   /**
@@ -105,6 +106,13 @@ export interface AkapelaBridge {
   minimizeWindow: () => Promise<void>
   toggleMaximizeWindow: () => Promise<void>
   closeWindow: () => Promise<void>
+  /**
+   * Pops the application menu (`menu.ts`) open with its top-left corner at
+   * (x, y), in CSS pixels from the page's top-left. On Windows and Linux the
+   * frameless window has no menu bar, so the logo in `TitleBar.vue` is where
+   * File, Edit, View, Window and Help live — the way Spotify's do.
+   */
+  showAppMenu: (x: number, y: number) => Promise<void>
   /** Keeps the maximize/restore icon in step with a maximize the singer triggered another way — a double-click on the drag strip, a Windows snap. Returns the unsubscribe. */
   onWindowMaximizedChange: (listener: (maximized: boolean) => void) => () => void
 }
@@ -130,5 +138,6 @@ export const BRIDGE_CHANNELS = {
   minimizeWindow: 'akapela:window-minimize',
   toggleMaximizeWindow: 'akapela:window-toggle-maximize',
   closeWindow: 'akapela:window-close',
+  showAppMenu: 'akapela:show-app-menu',
   windowMaximizedChanged: 'akapela:window-maximized-changed',
 } as const

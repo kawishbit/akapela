@@ -81,6 +81,7 @@ declare global {
     minimizeWindow: () => Promise<void>
     toggleMaximizeWindow: () => Promise<void>
     closeWindow: () => Promise<void>
+    showAppMenu: (x: number, y: number) => Promise<void>
     onWindowMaximizedChange: (listener: (maximized: boolean) => void) => () => void
   }
 

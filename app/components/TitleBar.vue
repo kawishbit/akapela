@@ -23,13 +23,26 @@ import { ChevronLeft, ChevronRight, Copy, Minus, Square, X } from 'lucide-vue-ne
  * which is shorter than the Desktop App's; the buttons shrink to fit it.
  */
 const { t } = useI18n()
-const { platform, maximized, minimizeWindow, toggleMaximizeWindow, closeWindow } = useDesktop()
+const { platform, maximized, minimizeWindow, toggleMaximizeWindow, closeWindow, showAppMenu } = useDesktop()
 const { mode } = useTitleBar()
 const { canGoBack, canGoForward, back, forward } = useNavigationHistory()
 
 const isMac = computed(() => platform.value === 'darwin')
 const overlay = computed(() => mode.value === 'overlay')
 const navButton = computed(() => overlay.value ? 'size-7' : 'size-8')
+
+/**
+ * A frameless window on Windows and Linux has no menu bar, so the logo opens
+ * the application menu (`desktop/src/menu.ts`) instead of going Home — Tonight, the
+ * first tab beside it, is Home. macOS keeps the menu in the system menu bar,
+ * and a browser has no application menu to open, so both keep the link.
+ */
+const logoOpensMenu = computed(() => mode.value === 'desktop' && !isMac.value)
+
+function openAppMenu(event: MouseEvent) {
+  const logo = (event.currentTarget as HTMLElement).getBoundingClientRect()
+  void showAppMenu(logo.left, logo.bottom + 4)
+}
 </script>
 
 <template>
@@ -44,7 +57,22 @@ const navButton = computed(() => overlay.value ? 'size-7' : 'size-8')
       class="flex h-full items-center [-webkit-app-region:no-drag] [app-region:no-drag]"
       :class="overlay ? 'gap-1.5' : 'gap-2'"
     >
+      <button
+        v-if="logoOpensMenu"
+        type="button"
+        class="mr-4 shrink-0 rounded-[8px] transition hover:brightness-110"
+        :aria-label="t('titleBar.menu')"
+        aria-haspopup="menu"
+        @click="openAppMenu"
+      >
+        <img
+          src="/logo.svg"
+          alt=""
+          class="size-8 rounded-[8px] shadow-glow"
+        >
+      </button>
       <NuxtLink
+        v-else
         to="/"
         class="shrink-0"
         :class="overlay ? 'mr-3' : 'mr-4'"
