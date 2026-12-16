@@ -1,0 +1,17 @@
+[package]
+name = "akapela-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+akapela-dsp = { path = "../akapela-dsp" }
+rusqlite = { version = "0.44", features = ["bundled", "fallible_uint"] }
+symphonia = { version = "0.5", features = ["mp3", "aac", "isomp4"] }
+thiserror = "2"
+tokio = { version = "1", features = ["sync"] }
+uuid = { version = "1", features = ["v7"] }
+
+[dev-dependencies]
+tempfile = "3"

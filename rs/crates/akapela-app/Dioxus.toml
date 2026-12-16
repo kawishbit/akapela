@@ -1,0 +1,11 @@
+[application]
+name = "akapela"
+
+[bundle]
+identifier = "dev.akapela.app"
+publisher = "Akapela"
+
+# dx writes this into the Android manifest as RECORD_AUDIO (and the Apple
+# usage string). The app still asks at runtime: see akapela-audio/src/android.rs.
+[permissions]
+microphone = { description = "Akapela records your voice while you sing." }
