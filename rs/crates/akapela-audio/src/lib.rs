@@ -22,6 +22,9 @@ mod native;
 #[cfg(not(target_arch = "wasm32"))]
 pub use native::Engine;
 
+#[cfg(target_os = "android")]
+pub mod android;
+
 #[cfg(target_arch = "wasm32")]
 mod web;
 #[cfg(target_arch = "wasm32")]

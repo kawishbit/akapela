@@ -11,8 +11,55 @@ fn main() {
     dioxus::launch(App);
 }
 
+/// Android asks for the microphone at runtime, and the engine opens the
+/// microphone when it starts, so it starts only once that is allowed.
 #[component]
 fn App() -> Element {
+    #[cfg(target_os = "android")]
+    {
+        let mut allowed = use_signal(|| akapela_audio::android::microphone_allowed().unwrap_or(false));
+        use_future(move || async move {
+            while !allowed() {
+                tokio::time::sleep(Duration::from_millis(300)).await;
+                allowed.set(akapela_audio::android::microphone_allowed().unwrap_or(false));
+            }
+        });
+        if !allowed() {
+            return rsx! {
+                style { {CSS} }
+                main {
+                    h1 { "Akapela spike" }
+                    p { "Akapela records your voice, so it needs the microphone." }
+                    button { onclick: move |_| { let _ = akapela_audio::android::request_microphone(); }, "Allow microphone" }
+                }
+            };
+        }
+    }
+    rsx! { Sing {} }
+}
+
+/// A Backing Track with no file: a chord progression with a beat, so pitch
+/// and tempo changes are easy to hear on a device with no tracks on it.
+fn test_backing() -> akapela_dsp::Audio {
+    let rate = 48_000u32;
+    let seconds = 32.0f32;
+    let chords: [[f32; 3]; 4] = [[261.6, 329.6, 392.0], [220.0, 261.6, 329.6], [174.6, 220.0, 261.6], [196.0, 246.9, 293.7]];
+    let frames = (seconds * rate as f32) as usize;
+    let mut samples = Vec::with_capacity(frames * 2);
+    for i in 0..frames {
+        let t = i as f32 / rate as f32;
+        let chord = chords[(t / 2.0) as usize % 4];
+        let beat = t % 0.5;
+        let click = if beat < 0.03 { (1.0 - beat / 0.03) * (t * 1000.0 * std::f32::consts::TAU).sin() * 0.3 } else { 0.0 };
+        let tone: f32 = chord.iter().map(|f| (t * f * std::f32::consts::TAU).sin()).sum::<f32>() * 0.12;
+        let s = tone + click;
+        samples.extend_from_slice(&[s, s]);
+    }
+    akapela_dsp::Audio { samples, sample_rate: rate, channels: 2 }
+}
+
+#[component]
+fn Sing() -> Element {
     let engine = use_hook(Engine::start);
     let mut status = use_signal(Status::default);
     let mut path = use_signal(|| std::env::args().nth(1).unwrap_or_default());
@@ -66,6 +113,17 @@ fn App() -> Element {
                         },
                         "Load"
                     }
+                }
+                button {
+                    onclick: {
+                        let engine = engine.clone();
+                        move |_| {
+                            let audio = test_backing();
+                            message.set(format!("Test backing: {:.0}s chords and a beat", audio.seconds()));
+                            engine.load(audio, Adjustments { semitones: semitones(), tempo: tempo() });
+                        }
+                    },
+                    "Use test backing"
                 }
             }
 

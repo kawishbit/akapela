@@ -23,7 +23,9 @@ version = "0.0.0"
 dependencies = [
  "akapela-dsp",
  "cpal",
+ "jni 0.21.1",
  "js-sys",
+ "ndk-context",
  "rtrb",
  "wasm-bindgen",
  "wasm-bindgen-futures",

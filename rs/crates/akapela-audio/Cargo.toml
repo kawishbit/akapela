@@ -23,3 +23,7 @@ web-sys = { version = "0.3", features = [
   "AudioDestinationNode", "MediaStreamAudioSourceNode", "MessagePort", "MessageEvent",
   "Blob", "BlobPropertyBag", "Url", "MediaStreamTrack",
 ] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+ndk-context = "0.1"
