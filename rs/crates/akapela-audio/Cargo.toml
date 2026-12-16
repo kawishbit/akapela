@@ -1,0 +1,25 @@
+[package]
+name = "akapela-audio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+akapela-dsp = { path = "../akapela-dsp" }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+cpal.workspace = true
+rtrb = "0.3"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+cpal = { workspace = true, features = ["audioworklet"] }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+web-sys = { version = "0.3", features = [
+  "Window", "Navigator", "MediaDevices", "MediaStream", "MediaStreamConstraints",
+  "AudioContext", "BaseAudioContext", "AudioWorklet", "AudioWorkletNode", "AudioNode",
+  "AudioDestinationNode", "MediaStreamAudioSourceNode", "MessagePort", "MessageEvent",
+  "Blob", "BlobPropertyBag", "Url", "MediaStreamTrack",
+] }

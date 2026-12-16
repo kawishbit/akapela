@@ -1,0 +1,12 @@
+[package]
+name = "akapela-spike"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+dioxus = { version = "0.7", features = ["desktop"] }
+akapela-audio = { path = "../akapela-audio" }
+akapela-dsp = { path = "../akapela-dsp" }
+tokio = { version = "1", features = ["time"] }
