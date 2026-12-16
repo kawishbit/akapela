@@ -42,6 +42,23 @@ The Take is written to the temp directory and the path is shown.
 **macOS (M1):** run from Terminal. The first Record asks for microphone access
 for Terminal. Allow it, then quit and run again.
 
+## Android
+
+Needs the Android SDK with an NDK (r29 tested), and `ANDROID_HOME`, `ANDROID_NDK_HOME`
+and `JAVA_HOME` (Android Studio's `jbr`) set.
+
+```
+cd rs
+dx build --platform android --target x86_64-linux-android -p akapela-spike    # emulator
+dx build --platform android --target aarch64-linux-android -p akapela-spike   # phone
+```
+
+The APK is `target/dx/akapela-spike/debug/android/app/app/build/outputs/apk/debug/app-debug.apk`.
+`crates/akapela-spike/Dioxus.toml` declares the microphone, which dx writes into the
+manifest as `RECORD_AUDIO`; the app still asks for it at first launch. There is no file
+to load on a device, so use "Use test backing". The Take is saved in the app's files
+directory (`/data/user/0/dev.akapela.spike/files`), not the temp directory.
+
 ## The browser
 
 One-time setup:

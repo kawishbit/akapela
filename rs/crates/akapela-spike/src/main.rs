@@ -58,6 +58,16 @@ fn test_backing() -> akapela_dsp::Audio {
     akapela_dsp::Audio { samples, sample_rate: rate, channels: 2 }
 }
 
+/// Where a Take is saved: the temp directory, except on Android, where an app
+/// can only write to its own files directory.
+fn take_dir() -> std::path::PathBuf {
+    #[cfg(target_os = "android")]
+    if let Ok(dir) = akapela_audio::android::files_dir() {
+        return dir;
+    }
+    std::env::temp_dir()
+}
+
 #[component]
 fn Sing() -> Element {
     let engine = use_hook(Engine::start);
@@ -164,7 +174,7 @@ fn Sing() -> Element {
                                 let engine = engine.clone();
                                 move |_| match engine.stop_recording() {
                                     Some(take) => {
-                                        let out = std::env::temp_dir().join("akapela-spike-take.wav");
+                                        let out = take_dir().join("akapela-spike-take.wav");
                                         match wav::write(&out, &take.audio) {
                                             Ok(()) => message.set(format!(
                                                 "Take: {:.1}s from backing {:.2}s → {}",

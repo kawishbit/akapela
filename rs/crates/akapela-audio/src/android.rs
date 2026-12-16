@@ -38,3 +38,15 @@ pub fn request_microphone() -> Result<(), String> {
         Ok(())
     })
 }
+
+/// The app's private files directory (`Context.getFilesDir()`). The temp
+/// directory Rust reports on Android is not writable by an app, so a Take is
+/// saved here instead.
+pub fn files_dir() -> Result<std::path::PathBuf, String> {
+    with_activity(|env, activity| {
+        let dir = env.call_method(activity, "getFilesDir", "()Ljava/io/File;", &[])?.l()?;
+        let path = env.call_method(&dir, "getAbsolutePath", "()Ljava/lang/String;", &[])?.l()?;
+        let path: String = env.get_string(&path.into())?.into();
+        Ok(std::path::PathBuf::from(path))
+    })
+}
