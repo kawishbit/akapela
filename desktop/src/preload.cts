@@ -40,6 +40,7 @@ const CHANNELS = {
   minimizeWindow: 'akapela:window-minimize',
   toggleMaximizeWindow: 'akapela:window-toggle-maximize',
   closeWindow: 'akapela:window-close',
+  showAppMenu: 'akapela:show-app-menu',
   windowMaximizedChanged: 'akapela:window-maximized-changed',
 } as const
 
@@ -86,6 +87,7 @@ const bridge: AkapelaBridge = {
   minimizeWindow: () => ipcRenderer.invoke(CHANNELS.minimizeWindow) as Promise<void>,
   toggleMaximizeWindow: () => ipcRenderer.invoke(CHANNELS.toggleMaximizeWindow) as Promise<void>,
   closeWindow: () => ipcRenderer.invoke(CHANNELS.closeWindow) as Promise<void>,
+  showAppMenu: (x: number, y: number) => ipcRenderer.invoke(CHANNELS.showAppMenu, x, y) as Promise<void>,
   onWindowMaximizedChange: (listener) => {
     const handler = (_event: IpcRendererEvent, maximized: boolean) => listener(maximized)
     ipcRenderer.on(CHANNELS.windowMaximizedChanged, handler)

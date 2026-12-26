@@ -33,3 +33,17 @@ export function titleBarWindowOptions(platform: NodeJS.Platform): TitleBarWindow
   }
   return { frame: false }
 }
+
+/**
+ * Where the application menu pops up, from the point the renderer asked for.
+ *
+ * The page measures in CSS pixels; `Menu.popup` places in the window's DIPs.
+ * They differ by the page's zoom — **View › Zoom In** would otherwise open
+ * the menu away from the logo it hangs from. Anything that is not a finite
+ * number (the renderer is a web page; it gets no trust) leaves the position
+ * to Electron, which opens it at the cursor.
+ */
+export function appMenuPosition(x: unknown, y: unknown, zoomFactor: number): { x: number, y: number } | undefined {
+  if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) return undefined
+  return { x: Math.round(x * zoomFactor), y: Math.round(y * zoomFactor) }
+}
