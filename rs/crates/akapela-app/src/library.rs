@@ -3,67 +3,46 @@
 use akapela_core::{Backend, Track, TrackId};
 use dioxus::prelude::*;
 
-use crate::{AppBackend, Screen, clock};
+use crate::device::use_t;
+use crate::ui::ErrorMessage;
+use crate::{AppBackend, ImportStatus, LibraryVersion, Screen, clock};
 
 #[component]
-pub fn LibraryScreen() -> Element {
+pub fn LibraryScreen(query: String) -> Element {
     let backend = use_context::<AppBackend>();
     let mut screen = use_context::<Signal<Screen>>();
-    let mut refresh = use_signal(|| 0u32);
-    let mut importing = use_signal(|| false);
+    let mut version = use_context::<LibraryVersion>().0;
+    let status = use_context::<ImportStatus>().0;
     let mut message = use_signal(String::new);
+    let t = use_t();
 
     let tracks = use_resource({
         let backend = backend.clone();
-        move || {
-            refresh();
+        use_reactive!(|query| {
+            version();
             let backend = backend.clone();
-            async move { backend.tracks(String::new()).await }
-        }
+            async move { backend.tracks(query).await }
+        })
     });
-
-    let import = {
-        let backend = backend.clone();
-        move |_| {
-            let backend = backend.clone();
-            spawn(async move {
-                let Some(path) = pick_audio_file().await else { return };
-                importing.set(true);
-                message.set(String::new());
-                match backend.import_file(path).await {
-                    Ok(track) => message.set(format!("Imported {}", track.title)),
-                    Err(e) => message.set(format!("Could not import: {e}")),
-                }
-                importing.set(false);
-                refresh += 1;
-            });
-        }
-    };
 
     let delete = move |id: TrackId| {
         let backend = backend.clone();
         spawn(async move {
-            if let Err(e) = backend.delete_track(id).await {
-                message.set(format!("Could not delete: {e}"));
+            if let Err(error) = backend.delete_track(id).await {
+                message.set(t.describe_error(&error, None).message);
             }
-            refresh += 1;
+            version += 1;
         });
     };
 
     rsx! {
-        main { class: "page",
-            header { class: "bar",
-                h1 { class: "title", "Library" }
-                if cfg!(not(target_os = "android")) {
-                    button { class: "primary", disabled: importing(), onclick: import,
-                        if importing() { "Importing…" } else { "Import" }
-                    }
-                }
-            }
-            if !message().is_empty() { p { class: "muted", "{message}" } }
+        main { class: "mx-auto max-w-7xl px-6 pb-44 pt-6 sm:pb-32",
+            h1 { class: "mb-6 text-4xl font-black leading-none tracking-tight sm:text-5xl", {t.t("nav.library")} }
+            if let Some(status) = status() { p { class: "muted", "{status}" } }
+            if !message().is_empty() { p { class: "error", "{message}" } }
             match &*tracks.read() {
-                None => rsx! { p { class: "muted", "Loading…" } },
-                Some(Err(e)) => rsx! { p { class: "error", "Could not read the Library: {e}" } },
+                None => rsx! { p { class: "muted", {t.t("jobs.loading")} } },
+                Some(Err(error)) => rsx! { ErrorMessage { error: Some(t.describe_error(error, None)) } },
                 Some(Ok(list)) if list.is_empty() => rsx! { Empty {} },
                 Some(Ok(list)) => rsx! {
                     ul { class: "tracks",
@@ -117,7 +96,7 @@ fn TrackRow(track: Track, onopen: EventHandler<TrackId>, ondelete: EventHandler<
 }
 
 #[cfg(not(target_os = "android"))]
-async fn pick_audio_file() -> Option<std::path::PathBuf> {
+pub async fn pick_audio_file() -> Option<std::path::PathBuf> {
     rfd::AsyncFileDialog::new()
         .set_title("Import a Track")
         .add_filter("Audio", &["wav", "flac", "mp3", "m4a", "aac", "ogg"])
@@ -127,6 +106,6 @@ async fn pick_audio_file() -> Option<std::path::PathBuf> {
 }
 
 #[cfg(target_os = "android")]
-async fn pick_audio_file() -> Option<std::path::PathBuf> {
+pub async fn pick_audio_file() -> Option<std::path::PathBuf> {
     None
 }

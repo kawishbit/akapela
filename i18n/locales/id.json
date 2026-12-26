@@ -209,7 +209,8 @@
   "errorPage": {
     "notFoundTitle": "Halaman itu tidak ada",
     "notFoundBody": "Tautan yang kamu ikuti tidak mengarah ke mana pun.",
-    "back": "Kembali ke pustakamu"
+    "back": "Kembali ke pustakamu",
+    "comingSoon": "Halaman ini sedang dibangun ulang, dan akan segera kembali."
   },
   "titleBar": {
     "back": "Kembali",
@@ -729,6 +730,7 @@
     "tonight": "Malam Ini",
     "tonightCount": "Malam Ini, {count} penyanyi menunggu",
     "library": "Pustaka",
+    "memos": "Memo",
     "jobs": "Tugas",
     "settings": "Pengaturan",
     "import": "Impor",

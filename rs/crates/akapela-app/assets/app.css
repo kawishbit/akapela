@@ -1,0 +1,452 @@
+/*
+ * The app's stylesheet: Neon Night (DESIGN.md), taken over from the Nuxt
+ * app's app/assets/css/main.css. Tailwind reads the classes in ../src, and
+ * scripts/build-css.sh writes app.gen.css, which the app embeds.
+ *
+ * One change from main.css: the theme belongs to `.akapela-root`, the
+ * element the app is drawn in, rather than to <html>, so an App can switch
+ * Appearance by setting `data-theme` on it.
+ */
+@import 'tailwindcss' source(none);
+@source '../src';
+
+@font-face {
+  font-family: 'Figtree';
+  font-style: normal;
+  font-weight: 300 900;
+  font-display: swap;
+  src: url('./fonts/figtree-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308,
+    U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113,
+    U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Figtree';
+  font-style: normal;
+  font-weight: 300 900;
+  font-display: swap;
+  src: url('./fonts/figtree-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
+    U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/*
+ * Design tokens from DESIGN.md (Neon Night). The values here are the Dark
+ * theme, which stays the base with no `[data-theme]` attribute set at all.
+ * Light overrides live in the block below; `--color-accent`,
+ * `--color-accent-border`, and `--color-accent-ink` are absent from it on
+ * purpose: the lime is the logo's own colour and stays the same fill in both
+ * themes. Where the accent is *text* or a thin icon, use `accent-text`, which
+ * does change, because lime on a light ground fails contrast.
+ */
+@theme {
+  --font-sans:
+    'Figtree', 'Helvetica Neue', Helvetica, Arial, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN',
+    Meiryo, 'MS Gothic', sans-serif;
+
+  --color-ground: #0e0a16;
+  --color-surface: #171121;
+  --color-surface-mid: #1c1528;
+  --color-card: #211932;
+  --color-card-alt: #261d39;
+  --color-border: #342847;
+  --color-border-light: #5d4d78;
+
+  --color-text: #f6f2ff;
+  --color-text-muted: #a99cc0;
+  --color-text-soft: #cdc4de;
+  --color-text-bright: #ffffff;
+
+  /* The logo's lime (public/logo.svg), as a fill. */
+  --color-accent: #87ea5c;
+  --color-accent-border: #6fd448;
+  /* The ink that sits on `bg-accent`: the logo's own forest green. Fixed
+     rather than themed, because the lime fill does not change either. */
+  --color-accent-ink: #083400;
+  /* The accent as text or a thin icon on a ground. */
+  --color-accent-text: #9cf074;
+  /* Violet: the lime's partner in the neon gradient. */
+  --color-violet: #c46bff;
+  /* The two ends of the neon gradient (`bg-neon`). */
+  --color-neon-from: #c46bff;
+  --color-neon-to: #87ea5c;
+
+  --color-negative: #ff6b85;
+  /* Recording: the one red that means the mic is live. */
+  --color-rec: #ff2b5e;
+  --color-warning: #ffb84d;
+  --color-announcement: #8fb3ff;
+
+  --shadow-heavy: rgba(0, 0, 0, 0.55) 0px 8px 24px;
+  --shadow-medium: rgba(0, 0, 0, 0.35) 0px 8px 8px;
+  /* Both colors here are theme tokens, not literals, so this already
+     repaints correctly under the Light override below without being
+     repeated there. */
+  --shadow-inset-border: var(--color-ground) 0px 1px 0px, var(--color-border-light) 0px 0px 0px 1px inset;
+  /* The neon glow on primary actions; dimmer in Light. */
+  --shadow-glow: 0 0 22px rgba(135, 234, 92, 0.45);
+
+  --radius-pill: 9999px;
+}
+
+/*
+ * Light theme. An explicit choice (`[data-theme="light"]`, written by
+ * `useTheme` when a singer picks it in Settings) always wins; leaving the
+ * preference on "System" sets no attribute at all, so the media query below is
+ * what carries it — and steps aside the moment "Dark" is chosen explicitly.
+ * The two blocks must stay identical.
+ */
+@media (prefers-color-scheme: light) {
+  .akapela-root:not([data-theme='dark']) {
+    --color-ground: #f8f6fc;
+    --color-surface: #f1edf8;
+    --color-surface-mid: #e9e3f3;
+    --color-card: #e3dcef;
+    --color-card-alt: #dbd2ea;
+    --color-border: #ddd5ea;
+    --color-border-light: #ab9fc2;
+
+    --color-text: #170f26;
+    --color-text-muted: #655a7c;
+    --color-text-soft: #3d3352;
+    --color-text-bright: #000000;
+
+    --color-accent-text: #2f6b12;
+    --color-violet: #7a2fd6;
+    --color-neon-from: #7a2fd6;
+    --color-neon-to: #3c9a17;
+
+    --color-negative: #c8193d;
+    --color-rec: #e0124a;
+    --color-warning: #8a5a00;
+    --color-announcement: #3a4fd6;
+
+    --shadow-heavy: rgba(30, 10, 60, 0.16) 0px 8px 24px;
+    --shadow-medium: rgba(30, 10, 60, 0.1) 0px 8px 8px;
+    --shadow-glow: 0 0 16px rgba(60, 154, 23, 0.3);
+  }
+}
+.akapela-root[data-theme='light'] {
+  --color-ground: #f8f6fc;
+  --color-surface: #f1edf8;
+  --color-surface-mid: #e9e3f3;
+  --color-card: #e3dcef;
+  --color-card-alt: #dbd2ea;
+  --color-border: #ddd5ea;
+  --color-border-light: #ab9fc2;
+
+  --color-text: #170f26;
+  --color-text-muted: #655a7c;
+  --color-text-soft: #3d3352;
+  --color-text-bright: #000000;
+
+  --color-accent-text: #2f6b12;
+  --color-violet: #7a2fd6;
+  --color-neon-from: #7a2fd6;
+  --color-neon-to: #3c9a17;
+
+  --color-negative: #c8193d;
+  --color-rec: #e0124a;
+  --color-warning: #8a5a00;
+  --color-announcement: #3a4fd6;
+
+  --shadow-heavy: rgba(30, 10, 60, 0.16) 0px 8px 24px;
+  --shadow-medium: rgba(30, 10, 60, 0.1) 0px 8px 8px;
+  --shadow-glow: 0 0 16px rgba(60, 154, 23, 0.3);
+}
+
+/* The neon gradient as a fill: progress bars and other things that move. */
+@utility bg-neon {
+  background-image: linear-gradient(90deg, var(--color-neon-from), var(--color-neon-to));
+}
+
+/*
+ * The neon slider: a thin track filled with the gradient up to the thumb, and
+ * a white thumb ringed in lime. WebKit has no "progress" pseudo-element, so
+ * the fill width comes from `--range-fill`, which `v-range-fill`
+ * (app/plugins/range-fill.ts) keeps in step with the value.
+ */
+@utility range-neon {
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+
+  &::-webkit-slider-runnable-track {
+    height: 6px;
+    border-radius: 9999px;
+    background:
+      linear-gradient(90deg, var(--color-neon-from), var(--color-neon-to)) 0 0 / var(--range-fill, 0%) 100% no-repeat,
+      var(--color-border);
+  }
+  &::-moz-range-track {
+    height: 6px;
+    border-radius: 9999px;
+    background: var(--color-border);
+  }
+  &::-moz-range-progress {
+    height: 6px;
+    border-radius: 9999px;
+    background: linear-gradient(90deg, var(--color-neon-from), var(--color-neon-to));
+  }
+  &::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 18px;
+    height: 18px;
+    margin-top: -6px;
+    border-radius: 50%;
+    background: #ffffff;
+    box-shadow: 0 0 0 3px var(--color-neon-to), var(--shadow-glow);
+  }
+  &::-moz-range-thumb {
+    width: 18px;
+    height: 18px;
+    border: 0;
+    border-radius: 50%;
+    background: #ffffff;
+    box-shadow: 0 0 0 3px var(--color-neon-to), var(--shadow-glow);
+  }
+  &:focus-visible {
+    outline: none;
+  }
+  &:focus-visible::-webkit-slider-thumb {
+    box-shadow: 0 0 0 3px var(--color-neon-to), 0 0 0 6px var(--color-text);
+  }
+  &:focus-visible::-moz-range-thumb {
+    box-shadow: 0 0 0 3px var(--color-neon-to), 0 0 0 6px var(--color-text);
+  }
+  &:disabled::-webkit-slider-thumb {
+    box-shadow: 0 0 0 3px var(--color-border-light);
+  }
+  &:disabled::-moz-range-thumb {
+    box-shadow: 0 0 0 3px var(--color-border-light);
+  }
+}
+
+/*
+ * A vertical fader: the same neon slider stood on its end, for the Mixing
+ * desk. `writing-mode` makes a native range vertical in every engine Akapela
+ * supports, so keyboard and screen-reader behaviour stay the native ones.
+ * The fill comes from `--range-fill` (`v-range-fill`) like `range-neon`.
+ */
+@utility range-fader {
+  appearance: none;
+  -webkit-appearance: none;
+  writing-mode: vertical-lr;
+  direction: rtl;
+  background: transparent;
+  width: 40px;
+
+  &::-webkit-slider-runnable-track {
+    width: 8px;
+    border-radius: 9999px;
+    background:
+      linear-gradient(0deg, var(--color-neon-from), var(--color-neon-to)) 0 100% / 100% var(--range-fill, 0%) no-repeat,
+      var(--color-border);
+  }
+  &::-moz-range-track {
+    width: 8px;
+    border-radius: 9999px;
+    background: var(--color-border);
+  }
+  &::-moz-range-progress {
+    width: 8px;
+    border-radius: 9999px;
+    background: linear-gradient(0deg, var(--color-neon-from), var(--color-neon-to));
+  }
+  &::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 30px;
+    height: 16px;
+    margin-left: -11px;
+    border-radius: 6px;
+    background: #ffffff;
+    box-shadow: 0 0 0 3px var(--color-neon-to), var(--shadow-glow);
+  }
+  &::-moz-range-thumb {
+    width: 30px;
+    height: 16px;
+    border: 0;
+    border-radius: 6px;
+    background: #ffffff;
+    box-shadow: 0 0 0 3px var(--color-neon-to), var(--shadow-glow);
+  }
+  &:focus-visible {
+    outline: none;
+  }
+  &:focus-visible::-webkit-slider-thumb {
+    box-shadow: 0 0 0 3px var(--color-neon-to), 0 0 0 6px var(--color-text);
+  }
+  &:focus-visible::-moz-range-thumb {
+    box-shadow: 0 0 0 3px var(--color-neon-to), 0 0 0 6px var(--color-text);
+  }
+  &:disabled::-webkit-slider-thumb {
+    box-shadow: 0 0 0 3px var(--color-border-light);
+  }
+  &:disabled::-moz-range-thumb {
+    box-shadow: 0 0 0 3px var(--color-border-light);
+  }
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--color-ground);
+}
+.akapela-root {
+  color-scheme: dark;
+  min-height: 100dvh;
+  background: var(--color-ground);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+@media (prefers-color-scheme: light) {
+  .akapela-root:not([data-theme='dark']) {
+    color-scheme: light;
+  }
+}
+.akapela-root[data-theme='light'] {
+  color-scheme: light;
+}
+
+/*
+ * What a page that fills the window has to leave room for: the header or
+ * title bar above, and the floating player below. The poster on the Track
+ * page is the window's height less this.
+ */
+:root {
+  --page-chrome: 12.5rem;
+}
+
+/*
+ * Stage light: two blurred pools of colour, violet top left and lime bottom
+ * right, fading into the ground towards the bottom. Behind the first-run card
+ * on Tonight and the Library's empty state. Set `--h1`/`--h2` (hues) on the
+ * element to light it in other colours.
+ */
+.stage-backdrop {
+  --h1: 280;
+  --h2: 110;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.stage-backdrop::before {
+  content: '';
+  position: absolute;
+  inset: -20%;
+  background:
+    radial-gradient(circle at 30% 30%, hsl(var(--h1) 80% 50% / 0.55), transparent 55%),
+    radial-gradient(circle at 75% 70%, hsl(var(--h2) 80% 40% / 0.45), transparent 55%);
+  filter: blur(40px);
+}
+.stage-backdrop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--color-ground) 40%, transparent), var(--color-ground) 92%);
+}
+.akapela-root[data-theme='light'] .stage-backdrop::before {
+  opacity: 0.55;
+}
+@media (prefers-color-scheme: light) {
+  .akapela-root:not([data-theme='dark']) .stage-backdrop::before {
+    opacity: 0.55;
+  }
+}
+
+/*
+ * The Track page's poster: the whole cover at the top, and the card below it
+ * painted the cover's own colour (`--field`, with `--on` for the text on it).
+ * The cover eases out over its lower half, over a blurred smear of its own
+ * bottom row, which melts into the flat field. No hard line where it stops.
+ */
+.poster {
+  --field: rgb(23 17 33);
+  --on: #fff;
+  background: var(--field);
+  color: var(--on);
+  transition: background-color 0.4s ease;
+}
+.poster-cover {
+  mask-image: linear-gradient(
+    #000 40%,
+    rgb(0 0 0 / 0.97) 48%,
+    rgb(0 0 0 / 0.89) 56%,
+    rgb(0 0 0 / 0.75) 64%,
+    rgb(0 0 0 / 0.55) 72%,
+    rgb(0 0 0 / 0.34) 80%,
+    rgb(0 0 0 / 0.16) 88%,
+    rgb(0 0 0 / 0.05) 95%,
+    transparent
+  );
+}
+.poster-edge {
+  position: absolute;
+  left: -15%;
+  top: 55%;
+  width: 130%;
+  max-width: none;
+  height: 80%;
+  object-fit: fill;
+  filter: blur(40px) saturate(1.1);
+  mask-image: linear-gradient(#000 25%, transparent);
+  pointer-events: none;
+}
+/* Buttons and chips on the poster take the text colour, so they read on a pale field too. */
+.poster-glass {
+  background: color-mix(in srgb, var(--on) 14%, transparent);
+  color: var(--on);
+}
+.poster-glass:hover {
+  background: color-mix(in srgb, var(--on) 22%, transparent);
+}
+
+/*
+ * The Library and Sing screens from the first slice, until their Parity
+ * slices rebuild them from the Nuxt pages.
+ */
+@layer components {
+.page { max-width: 720px; margin: 0 auto; padding: 24px 16px 48px; display: grid; gap: 16px; }
+.bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.title { font-size: 36px; font-weight: 900; line-height: 1.1; margin: 0; overflow-wrap: anywhere; }
+.eyebrow { margin: 0; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.4px; color: var(--color-violet); }
+h2 { font-size: 18px; font-weight: 800; letter-spacing: -.01em; margin: 0; }
+.muted { color: var(--color-text-muted); margin: 0; }
+.small { font-size: 12px; }
+.error { color: var(--color-negative); margin: 0; }
+
+.panel { background: var(--color-surface); border-radius: 20px; padding: 20px; display: grid; gap: 10px; }
+.empty { text-align: center; padding: 40px 20px; }
+.row { display: flex; align-items: center; gap: 8px; }
+.spread { justify-content: space-between; }
+
+button { font: inherit; font-weight: 700; border: 0; border-radius: 999px; padding: 10px 18px; cursor: pointer; color: var(--color-text); }
+button:disabled { opacity: .4; cursor: default; }
+.primary { background: var(--color-accent); color: var(--color-accent-ink); box-shadow: var(--shadow-glow); }
+.secondary { background: var(--color-surface-mid); }
+.secondary:hover:not(:disabled) { background: var(--color-card); }
+.danger { color: var(--color-negative); }
+
+.tracks, .takes { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.track { display: flex; align-items: center; gap: 8px; background: var(--color-surface); border-radius: 16px; padding: 8px; }
+.track-open { flex: 1; min-width: 0; display: flex; justify-content: space-between; gap: 12px; background: transparent; border-radius: 12px; text-align: left; }
+.track-open:hover { background: var(--color-card); }
+.track-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.takes li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding: 10px 12px; background: var(--color-surface-mid); border-radius: 12px; }
+.take-name { font-weight: 700; }
+
+.progress { height: 8px; background: var(--color-surface-mid); border-radius: 999px; overflow: hidden; }
+.progress div { height: 100%; background: linear-gradient(90deg, var(--color-neon-from), var(--color-neon-to)); }
+
+.transport { display: flex; align-items: center; justify-content: center; gap: 24px; padding-top: 8px; }
+.round { width: 72px; height: 72px; padding: 0; border-radius: 50%; background: var(--color-accent); color: var(--color-accent-ink); box-shadow: var(--shadow-glow); }
+/* The record button; while recording, the mic level runs around it. */
+.rec { width: 96px; height: 96px; padding: 0; border-radius: 50%; background: var(--color-rec); color: white; position: relative; }
+.rec::before { content: ""; position: absolute; inset: -6px; border-radius: 50%; z-index: -1;
+  background: conic-gradient(var(--color-accent) var(--level, 0%), var(--color-surface-mid) 0); }
+.rec:not(.recording)::before { background: conic-gradient(var(--color-violet) var(--level, 0%), transparent 0); }
+
+label { font-weight: 700; }
+}

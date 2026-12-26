@@ -209,7 +209,8 @@
   "errorPage": {
     "notFoundTitle": "That page doesn't exist",
     "notFoundBody": "The link you followed doesn't point anywhere.",
-    "back": "Back to your library"
+    "back": "Back to your library",
+    "comingSoon": "This page is being rebuilt, and is coming back soon."
   },
   "titleBar": {
     "back": "Back",
@@ -729,6 +730,7 @@
     "tonight": "Tonight",
     "tonightCount": "Tonight, {count} singer waiting | Tonight, {count} singers waiting",
     "library": "Library",
+    "memos": "Memos",
     "jobs": "Jobs",
     "settings": "Settings",
     "import": "Import",

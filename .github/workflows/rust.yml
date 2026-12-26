@@ -43,6 +43,23 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
 
+  generated:
+    name: stylesheet and translations
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain (rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rs
+      - name: The committed stylesheet is the one the sources build
+        run: |
+          bash scripts/build-css.sh
+          git diff --exit-code -- crates/akapela-app/assets/app.gen.css
+      - name: How complete each Language is
+        run: cargo i18n-completeness >> "$GITHUB_STEP_SUMMARY"
+
   android:
     name: check (aarch64-linux-android)
     runs-on: ubuntu-latest

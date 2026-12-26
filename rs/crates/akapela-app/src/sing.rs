@@ -7,6 +7,8 @@ use akapela_audio::{Engine, Status};
 use akapela_core::{Adjustments, Backend, NewTake, TEMPO_PERCENT_MAX, TEMPO_PERCENT_MIN, TrackId};
 use dioxus::prelude::*;
 
+use crate::icons::IconName;
+use crate::ui::{NeonRange, RecordButton, RoundButton};
 use crate::{AppBackend, Screen, clock};
 
 #[component]
@@ -86,7 +88,7 @@ pub fn SingScreen(id: TrackId) -> Element {
         }
     };
 
-    let record = {
+    let mut record = {
         let engine = engine.clone();
         move |_| {
             message.set(String::new());
@@ -97,7 +99,7 @@ pub fn SingScreen(id: TrackId) -> Element {
         }
     };
 
-    let stop_recording = {
+    let mut stop_recording = {
         let (backend, engine, id) = (backend.clone(), engine.clone(), id.clone());
         move |_| {
             let (backend, engine, id) = (backend.clone(), engine.clone(), id.clone());
@@ -144,13 +146,11 @@ pub fn SingScreen(id: TrackId) -> Element {
     let ready = matches!(&*track.read(), Some(Ok(_))) && s.duration_seconds > 0.0;
     let pitch = adjustments().pitch_semitones;
     let tempo = adjustments().tempo_percent;
-    let pitch_fill = (pitch + 12) as f64 / 24.0 * 100.0;
-    let tempo_fill = (tempo as i64 - TEMPO_PERCENT_MIN) as f64 / (TEMPO_PERCENT_MAX - TEMPO_PERCENT_MIN) as f64 * 100.0;
 
     rsx! {
         main { class: "page sing",
             header { class: "bar",
-                button { class: "secondary", onclick: move |_| screen.set(Screen::Library), "← Library" }
+                button { class: "secondary", onclick: move |_| screen.set(Screen::Library(String::new())), "← Library" }
             }
             match &*track.read() {
                 None => rsx! { p { class: "muted", "Loading…" } },
@@ -170,18 +170,16 @@ pub fn SingScreen(id: TrackId) -> Element {
                 }
                 div { class: "transport",
                     if s.playing {
-                        button { class: "round", disabled: s.recording, onclick: { let e = engine.clone(); move |_| e.stop() }, "Stop" }
+                        RoundButton { label: "Stop", icon: IconName::Pause, disabled: s.recording, onclick: { let e = engine.clone(); move |_| e.stop() } }
                     } else {
-                        button { class: "round", disabled: !ready, onclick: { let e = engine.clone(); move |_| e.play() }, "Play" }
+                        RoundButton { label: "Play", icon: IconName::Play, disabled: !ready, onclick: { let e = engine.clone(); move |_| e.play() } }
                     }
-                    if s.recording {
-                        button { class: "rec recording", style: "--level: {level}%", disabled: saving(), onclick: stop_recording,
-                            "Stop {s.recorded_seconds:.0}s"
-                        }
-                    } else {
-                        button { class: "rec", style: "--level: {level}%", disabled: !ready || saving(), onclick: record,
-                            if saving() { "Saving…" } else { "Record" }
-                        }
+                    RecordButton {
+                        recording: s.recording,
+                        level: (level / 100.0) as f64,
+                        label: if s.recording { format!("Stop {:.0}s", s.recorded_seconds) } else if saving() { "Saving…".to_string() } else { "Record".to_string() },
+                        disabled: if s.recording { saving() } else { !ready || saving() },
+                        onclick: move |event| if s.recording { stop_recording(event) } else { record(event) },
                     }
                 }
             }
@@ -189,18 +187,12 @@ pub fn SingScreen(id: TrackId) -> Element {
             section { class: "panel",
                 h2 { "Adjustments" }
                 label { r#for: "pitch", "Pitch {pitch:+} st" }
-                input { id: "pitch", r#type: "range", min: "-12", max: "12", step: "1", value: "{pitch}",
-                    style: "--range-fill: {pitch_fill}%",
-                    oninput: { let adjust = adjust.clone(); move |e: FormEvent| {
-                        adjustments.write().pitch_semitones = e.value().parse().unwrap_or(0); adjust();
-                    }}
+                NeonRange { id: "pitch", label: "Pitch", value: pitch as f64, min: -12.0, max: 12.0,
+                    oninput: { let adjust = adjust.clone(); move |v: f64| { adjustments.write().pitch_semitones = v as i32; adjust(); } }
                 }
                 label { r#for: "tempo", "Tempo {tempo}%" }
-                input { id: "tempo", r#type: "range", min: "{TEMPO_PERCENT_MIN}", max: "{TEMPO_PERCENT_MAX}", step: "1", value: "{tempo}",
-                    style: "--range-fill: {tempo_fill}%",
-                    oninput: { let adjust = adjust.clone(); move |e: FormEvent| {
-                        adjustments.write().tempo_percent = e.value().parse().unwrap_or(100); adjust();
-                    }}
+                NeonRange { id: "tempo", label: "Tempo", value: tempo as f64, min: TEMPO_PERCENT_MIN as f64, max: TEMPO_PERCENT_MAX as f64,
+                    oninput: { let adjust = adjust.clone(); move |v: f64| { adjustments.write().tempo_percent = v as i32; adjust(); } }
                 }
             }
 
