@@ -412,7 +412,7 @@ body {
 .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .title { font-size: 36px; font-weight: 900; line-height: 1.1; margin: 0; overflow-wrap: anywhere; }
 .eyebrow { margin: 0; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.4px; color: var(--color-violet); }
-h2 { font-size: 18px; font-weight: 800; letter-spacing: -.01em; margin: 0; }
+:is(.page, .panel) h2 { font-size: 18px; font-weight: 800; letter-spacing: -.01em; margin: 0; }
 .muted { color: var(--color-text-muted); margin: 0; }
 .small { font-size: 12px; }
 .error { color: var(--color-negative); margin: 0; }
@@ -422,14 +422,14 @@ h2 { font-size: 18px; font-weight: 800; letter-spacing: -.01em; margin: 0; }
 .row { display: flex; align-items: center; gap: 8px; }
 .spread { justify-content: space-between; }
 
-button { font: inherit; font-weight: 700; border: 0; border-radius: 999px; padding: 10px 18px; cursor: pointer; color: var(--color-text); }
-button:disabled { opacity: .4; cursor: default; }
+:is(.page, .panel, .track) button { font: inherit; font-weight: 700; border: 0; border-radius: 999px; padding: 10px 18px; cursor: pointer; color: var(--color-text); }
+:is(.page, .panel, .track) button:disabled { opacity: .4; cursor: default; }
 .primary { background: var(--color-accent); color: var(--color-accent-ink); box-shadow: var(--shadow-glow); }
 .secondary { background: var(--color-surface-mid); }
 .secondary:hover:not(:disabled) { background: var(--color-card); }
 .danger { color: var(--color-negative); }
 
-.tracks, .takes { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.tracks, .takes { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .track { display: flex; align-items: center; gap: 8px; background: var(--color-surface); border-radius: 16px; padding: 8px; }
 .track-open { flex: 1; min-width: 0; display: flex; justify-content: space-between; gap: 12px; background: transparent; border-radius: 12px; text-align: left; }
 .track-open:hover { background: var(--color-card); }
@@ -441,12 +441,6 @@ button:disabled { opacity: .4; cursor: default; }
 .progress div { height: 100%; background: linear-gradient(90deg, var(--color-neon-from), var(--color-neon-to)); }
 
 .transport { display: flex; align-items: center; justify-content: center; gap: 24px; padding-top: 8px; }
-.round { width: 72px; height: 72px; padding: 0; border-radius: 50%; background: var(--color-accent); color: var(--color-accent-ink); box-shadow: var(--shadow-glow); }
-/* The record button; while recording, the mic level runs around it. */
-.rec { width: 96px; height: 96px; padding: 0; border-radius: 50%; background: var(--color-rec); color: white; position: relative; }
-.rec::before { content: ""; position: absolute; inset: -6px; border-radius: 50%; z-index: -1;
-  background: conic-gradient(var(--color-accent) var(--level, 0%), var(--color-surface-mid) 0); }
-.rec:not(.recording)::before { background: conic-gradient(var(--color-violet) var(--level, 0%), transparent 0); }
 
-label { font-weight: 700; }
+.page label { font-weight: 700; }
 }

@@ -96,7 +96,7 @@ pub fn RoundButton(
     rsx! {
         button {
             r#type: "button",
-            class: "flex {size} shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink shadow-glow transition hover:brightness-110 disabled:opacity-60",
+            class: "flex {size} shrink-0 items-center justify-center rounded-full p-0 bg-accent text-accent-ink shadow-glow transition hover:brightness-110 disabled:opacity-60",
             "aria-label": "{label}",
             disabled,
             onclick: move |event| onclick.call(event),
