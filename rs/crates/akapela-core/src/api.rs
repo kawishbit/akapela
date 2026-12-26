@@ -101,6 +101,10 @@ pub mod paths {
         format!("/api/tracks/{id}/backing")
     }
 
+    pub const TRACK_COVER: &str = "/api/tracks/{id}/cover";
+    pub const TRACK_DETAILS: &str = "/api/tracks/{id}/details";
+    pub const TRACK_RETRY: &str = "/api/tracks/{id}/retry";
+
     pub const JOBS: &str = "/api/jobs";
     pub const JOBS_BUSY: &str = "/api/jobs/busy";
     pub const JOBS_CLEAR: &str = "/api/jobs/clear";

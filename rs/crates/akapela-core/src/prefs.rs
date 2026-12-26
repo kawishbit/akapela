@@ -116,6 +116,9 @@ pub struct DevicePrefs {
     #[serde(serialize_with = "language_code")]
     pub language: Option<Language>,
     pub window: Option<Bounds>,
+    /// How the Library lays its Tracks out, and in what order.
+    pub library_view: crate::library_view::LibraryView,
+    pub library_sort: crate::library_view::LibrarySort,
 }
 
 fn language_code<S: serde::Serializer>(language: &Option<Language>, serializer: S) -> Result<S::Ok, S::Error> {
@@ -131,6 +134,8 @@ impl Default for DevicePrefs {
             microphone: None,
             language: None,
             window: None,
+            library_view: Default::default(),
+            library_sort: Default::default(),
         }
     }
 }
@@ -155,6 +160,12 @@ impl DevicePrefs {
             microphone: field("microphone").and_then(Value::as_str).map(str::to_owned),
             language: field("language").and_then(Value::as_str).and_then(Language::parse),
             window: field("window").and_then(|value| serde_json::from_value(value.clone()).ok()),
+            library_view: field("libraryView")
+                .and_then(Value::as_str)
+                .map_or(defaults.library_view, crate::library_view::LibraryView::parse),
+            library_sort: field("librarySort")
+                .and_then(Value::as_str)
+                .map_or(defaults.library_sort, crate::library_view::LibrarySort::parse),
         }
     }
 
@@ -233,12 +244,14 @@ mod tests {
             microphone: Some("USB mic".into()),
             language: Some(Language::Id),
             window: Some(Bounds { x: 10.0, y: 20.0, width: 900.0, height: 700.0 }),
+            library_view: crate::library_view::LibraryView::List,
+            library_sort: crate::library_view::LibrarySort::Az,
         };
         assert_eq!(DevicePrefs::from_json(&prefs.to_json()), prefs);
         assert_eq!(DevicePrefs::from_json("not json"), DevicePrefs::default());
         assert_eq!(DevicePrefs::from_json("[1, 2]"), DevicePrefs::default());
         let mixed = DevicePrefs::from_json(
-            r#"{ "volume": 9, "appearance": "purple", "language": "fr", "latencyNudgeMs": 99999, "microphone": "Mic" }"#,
+            r#"{ "volume": 9, "appearance": "purple", "language": "fr", "latencyNudgeMs": 99999, "microphone": "Mic", "libraryView": "table" }"#,
         );
         assert_eq!(
             mixed,

@@ -66,7 +66,7 @@ fn job_not_found() -> Error {
     Error::new(ErrorCode::jobNotFound, "Job not found")
 }
 
-fn target_gone() -> Error {
+pub(crate) fn target_gone() -> Error {
     Error::new(ErrorCode::jobTargetGone, "What this Job was working on no longer exists")
 }
 
@@ -496,6 +496,7 @@ impl Jobs {
             stop: AtomicBool::new(false),
         };
         jobs.handle(JobType::Noop, |ctx: &JobContext| ctx.progress(50.0));
+        jobs.handle(JobType::Import, crate::library::tracks::run_import);
         jobs
     }
 

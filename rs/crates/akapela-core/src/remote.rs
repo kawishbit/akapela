@@ -1,13 +1,10 @@
 //! A Server over HTTP: what a Connected App and the Web App talk to.
 
-#[cfg(feature = "local")]
-use std::path::PathBuf;
-
 use reqwest::{Client, Method, RequestBuilder, Response};
 use serde::de::DeserializeOwned;
 
 use crate::api::{ErrorBody, VersionInfo, paths};
-use crate::{Adjustments, Backend, Error, Job, JobListEntry, Result, Take, Track, TrackId};
+use crate::{Adjustments, Backend, Error, Job, JobListEntry, Result, Take, Track, TrackDetails, TrackId, TrackWithJob};
 #[cfg(feature = "local")]
 use crate::{Audio, ErrorCode, NewTake};
 
@@ -72,7 +69,7 @@ impl RemoteBackend {
 }
 
 impl Backend for RemoteBackend {
-    async fn tracks(&self, query: String) -> Result<Vec<Track>> {
+    async fn tracks(&self, query: String) -> Result<Vec<TrackWithJob>> {
         let request = self.request(Method::GET, paths::TRACKS);
         let request = if query.trim().is_empty() { request } else { request.query(&[("q", query)]) };
         self.json(request).await
@@ -92,6 +89,32 @@ impl Backend for RemoteBackend {
 
     async fn takes(&self, id: TrackId) -> Result<Vec<Take>> {
         self.json(self.request(Method::GET, &paths::track_takes(&id.0))).await
+    }
+
+    async fn upload(&self, file_name: String, bytes: Vec<u8>) -> Result<TrackWithJob> {
+        let part = reqwest::multipart::Part::bytes(bytes).file_name(file_name);
+        let form = reqwest::multipart::Form::new().part("file", part);
+        self.json(self.request(Method::POST, paths::TRACKS).multipart(form)).await
+    }
+
+    async fn save_track_details(&self, id: TrackId, details: TrackDetails) -> Result<TrackWithJob> {
+        let path = paths::with_id(paths::TRACK_DETAILS, &id.0);
+        self.json(self.request(Method::PUT, &path).json(&details)).await
+    }
+
+    async fn replace_cover(&self, id: TrackId, bytes: Vec<u8>) -> Result<TrackWithJob> {
+        let form =
+            reqwest::multipart::Form::new().part("file", reqwest::multipart::Part::bytes(bytes).file_name("cover"));
+        self.json(self.request(Method::PUT, &paths::with_id(paths::TRACK_COVER, &id.0)).multipart(form)).await
+    }
+
+    async fn retry_import(&self, id: TrackId, url: Option<String>) -> Result<TrackWithJob> {
+        let request = self.request(Method::POST, &paths::with_id(paths::TRACK_RETRY, &id.0));
+        let request = match url {
+            Some(url) => request.json(&serde_json::json!({ "url": url })),
+            None => request,
+        };
+        self.json(request).await
     }
 
     async fn list_jobs(&self) -> Result<Vec<JobListEntry>> {
@@ -141,11 +164,6 @@ impl Backend for RemoteBackend {
             .await
             .map_err(|error| Error::unexpected(format!("The Backing Track did not arrive whole: {error}")))?;
         crate::decode::bytes(bytes.to_vec())
-    }
-
-    #[cfg(feature = "local")]
-    async fn import_file(&self, _path: PathBuf) -> Result<Track> {
-        Err(Self::not_yet("Importing a file"))
     }
 
     #[cfg(feature = "local")]

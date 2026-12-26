@@ -8,12 +8,14 @@ mod device;
 #[cfg(test)]
 mod i18n_keys;
 mod icons;
+mod importer;
 mod jobs;
 mod library;
 mod shell;
 #[cfg(not(target_arch = "wasm32"))]
 mod sing;
 mod timer;
+mod track_edit;
 mod ui;
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -21,8 +23,6 @@ use std::path::PathBuf;
 
 #[cfg(not(target_arch = "wasm32"))]
 use akapela_audio::Engine;
-#[cfg(not(target_arch = "wasm32"))]
-use akapela_core::Backend;
 use akapela_core::prefs::Appearance;
 use dioxus::prelude::*;
 
@@ -34,10 +34,6 @@ use shell::{AppHeader, ErrorPage, MobileTabs, PlaceholderPage, SettingsPage};
 /// Bumped whenever the Library changes, so the screens listing it read it again.
 #[derive(Clone, Copy)]
 pub struct LibraryVersion(pub Signal<u32>);
-
-/// What the last import said, shown on the Library.
-#[derive(Clone, Copy)]
-pub struct ImportStatus(pub Signal<Option<String>>);
 
 fn main() {
     #[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
@@ -163,34 +159,13 @@ fn Shell(backend: AppBackend) -> Element {
     use_context_provider(|| backend.clone());
     #[cfg(not(target_arch = "wasm32"))]
     use_context_provider(Engine::start);
-    let mut screen = use_context_provider(|| Signal::new(Screen::Library(String::new())));
-    let mut version = use_context_provider(|| LibraryVersion(Signal::new(0))).0;
-    let mut status = use_context_provider(|| ImportStatus(Signal::new(None))).0;
-    jobs::use_jobs_provider(backend.clone());
-    let t = use_t();
-
-    // The Web App's upload comes with the Import slice.
-    #[cfg(target_arch = "wasm32")]
-    let import = move |_| {
-        let _ = &backend;
-        status.set(Some(t.t("errorPage.comingSoon")));
-        screen.set(Screen::Library(String::new()));
-        version += 1;
-    };
     #[cfg(not(target_arch = "wasm32"))]
-    let import = move |_| {
-        let backend = backend.clone();
-        spawn(async move {
-            let Some(path) = library::pick_audio_file().await else { return };
-            screen.set(Screen::Library(String::new()));
-            status.set(Some(t.t("track.importingTitle")));
-            match backend.import_file(path).await {
-                Ok(_) => status.set(None),
-                Err(error) => status.set(Some(t.describe_error(&error, None).message)),
-            }
-            version += 1;
-        });
-    };
+    covers::use_cover_handler(&backend);
+    let screen = use_context_provider(|| Signal::new(Screen::Library(String::new())));
+    use_context_provider(|| LibraryVersion(Signal::new(0)));
+    library::use_library_place_provider();
+    let importer = importer::use_importer_provider();
+    jobs::use_jobs_provider(backend.clone());
 
     let current = screen();
     #[cfg(not(target_arch = "wasm32"))]
@@ -198,19 +173,51 @@ fn Shell(backend: AppBackend) -> Element {
         return rsx! { sing::SingScreen { key: "{id}", id: id.clone() } };
     }
     rsx! {
-        AppHeader { onimport: import }
-        match current {
-            Screen::Tonight => rsx! { PlaceholderPage { title_key: "nav.tonight" } },
-            Screen::Library(query) => rsx! { library::LibraryScreen { query } },
-            Screen::Memos => rsx! { PlaceholderPage { title_key: "nav.memos" } },
-            Screen::Jobs => rsx! { jobs::JobsPage {} },
-            Screen::Settings => rsx! { SettingsPage {} },
-            // The Track page comes with its own slice.
-            Screen::Track(_) => rsx! { PlaceholderPage { title_key: "jobs.pasteLink" } },
-            // Singing in the browser comes with the web Sing slice.
-            Screen::Sing(_) => rsx! { PlaceholderPage { title_key: "common.sing" } },
+        importer::DropZone {
+            AppHeader { onimport: move |_| importer.open() }
+            match current {
+                Screen::Tonight => rsx! { PlaceholderPage { title_key: "nav.tonight" } },
+                Screen::Library(query) => rsx! { library::LibraryScreen { query } },
+                Screen::Memos => rsx! { PlaceholderPage { title_key: "nav.memos" } },
+                Screen::Jobs => rsx! { jobs::JobsPage {} },
+                Screen::Settings => rsx! { SettingsPage {} },
+                Screen::Track(id) => rsx! { TrackPage { id } },
+                // Singing in the browser comes with the web Sing slice.
+                Screen::Sing(_) => rsx! { PlaceholderPage { title_key: "common.sing" } },
+            }
+            MobileTabs {}
+            importer::ImportDialog {}
         }
-        MobileTabs {}
+    }
+}
+
+/// A Track's page, until the Track slice brings the real one: its name,
+/// and the way to Sing it.
+#[component]
+fn TrackPage(id: akapela_core::TrackId) -> Element {
+    let backend = use_context::<AppBackend>();
+    let mut screen = use_context::<Signal<Screen>>();
+    let t = use_t();
+    let track = use_resource({
+        let (backend, id) = (backend.clone(), id.clone());
+        move || {
+            let (backend, id) = (backend.clone(), id.clone());
+            async move { akapela_core::Backend::track(&backend, id).await }
+        }
+    });
+    rsx! {
+        main { class: "mx-auto max-w-7xl px-6 pb-44 pt-6 sm:pb-32",
+            match &*track.read() {
+                Some(Ok(track)) => rsx! {
+                    h1 { class: "text-4xl font-black leading-none tracking-tight sm:text-5xl", "{track.title}" }
+                    div { class: "mt-6",
+                        ui::PrimaryButton { onclick: move |_| screen.set(Screen::Sing(id.clone())), {t.t("common.sing")} }
+                    }
+                },
+                Some(Err(error)) => rsx! { ui::ErrorMessage { error: Some(t.describe_error(error, None)) } },
+                None => rsx! {},
+            }
+        }
     }
 }
 
@@ -221,6 +228,38 @@ pub fn clock(ms: i64) -> String {
 }
 
 const CSS: &str = include_str!("../assets/app.gen.css");
+
+/// Covers of the Library on this device, served to the page at `/covers/<id>`.
+#[cfg(not(target_arch = "wasm32"))]
+mod covers {
+    use akapela_core::TrackId;
+    use akapela_core::cover::cover_content_type;
+    use dioxus::desktop::use_asset_handler;
+    use dioxus::desktop::wry::http::{Response, StatusCode};
+
+    use crate::AppBackend;
+
+    pub fn use_cover_handler(backend: &AppBackend) {
+        let AppBackend::Local(local) = backend.clone() else { return };
+        use_asset_handler("covers", move |request, responder| {
+            let id = request.uri().path().trim_start_matches("/covers/").to_owned();
+            let local = local.clone();
+            std::thread::spawn(move || {
+                let found = local.library().cover_file(&TrackId(id)).ok().and_then(|path| {
+                    let bytes = std::fs::read(&path).ok()?;
+                    Some((bytes, cover_content_type(&path.to_string_lossy())))
+                });
+                let response = match found {
+                    Some((bytes, kind)) => {
+                        Response::builder().header("Content-Type", kind).header("Cache-Control", "no-cache").body(bytes)
+                    }
+                    None => Response::builder().status(StatusCode::NOT_FOUND).body(Vec::new()),
+                };
+                responder.respond(response.expect("a cover response is always well formed"));
+            });
+        });
+    }
+}
 
 /// Where the window was, remembered per device.
 #[cfg(not(any(target_os = "android", target_arch = "wasm32")))]

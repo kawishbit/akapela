@@ -8,3 +8,4 @@ publish.workspace = true
 [dependencies]
 timestretch.workspace = true
 hound.workspace = true
+rubato = "5.1.1"

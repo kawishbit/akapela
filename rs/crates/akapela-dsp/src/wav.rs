@@ -52,17 +52,36 @@ pub fn write(path: impl AsRef<Path>, audio: &Audio) -> Result<(), hound::Error> 
     writer.finalize()
 }
 
-/// Writes 16-bit PCM WAV, what the app stores Backing Tracks as today.
-pub fn write_pcm16(path: impl AsRef<Path>, audio: &Audio) -> Result<(), hound::Error> {
-    let spec = hound::WavSpec {
+fn pcm16_spec(audio: &Audio) -> hound::WavSpec {
+    hound::WavSpec {
         channels: audio.channels as u16,
         sample_rate: audio.sample_rate,
         bits_per_sample: 16,
         sample_format: hound::SampleFormat::Int,
-    };
-    let mut writer = hound::WavWriter::create(path, spec)?;
+    }
+}
+
+/// A sample as 16-bit PCM, rounded to the nearest step.
+pub fn pcm16(sample: f32) -> i16 {
+    (sample.clamp(-1.0, 1.0) * i16::MAX as f32).round() as i16
+}
+
+/// Writes 16-bit PCM WAV, what the app stores Backing Tracks as today.
+pub fn write_pcm16(path: impl AsRef<Path>, audio: &Audio) -> Result<(), hound::Error> {
+    let mut writer = hound::WavWriter::create(path, pcm16_spec(audio))?;
     for &s in &audio.samples {
-        writer.write_sample((s.clamp(-1.0, 1.0) * i16::MAX as f32) as i16)?;
+        writer.write_sample(pcm16(s))?;
     }
     writer.finalize()
+}
+
+/// 16-bit PCM WAV in memory: a stored master in the WAV Audio Format.
+pub fn pcm16_bytes(audio: &Audio) -> Result<Vec<u8>, hound::Error> {
+    let mut cursor = std::io::Cursor::new(Vec::new());
+    let mut writer = hound::WavWriter::new(&mut cursor, pcm16_spec(audio))?;
+    for &s in &audio.samples {
+        writer.write_sample(pcm16(s))?;
+    }
+    writer.finalize()?;
+    Ok(cursor.into_inner())
 }

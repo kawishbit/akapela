@@ -28,6 +28,11 @@ impl JobsState {
     pub fn active_count(&self) -> usize {
         active_job_count(&self.list.read())
     }
+
+    /// Reads the list again now, after something started a Job.
+    pub async fn refresh(self, backend: &AppBackend, t: Translator) {
+        reload(backend, self, t).await;
+    }
 }
 
 /// While anything is queued or running the list is read about once a

@@ -5,9 +5,11 @@
 //! Spike scope: pitch and tempo through `timestretch`, plus WAV I/O. Reverb,
 //! the low-pass and mixing come later.
 
+mod resample;
 mod stretch;
 pub mod wav;
 
+pub use resample::{BACKING_CHANNELS, BACKING_SAMPLE_RATE};
 pub use stretch::{Stretch, StretchError, Stretcher, render};
 
 /// Interleaved audio held in memory.

@@ -261,40 +261,6 @@ fn failed_jobs_from_before_codes_keep_their_text_and_have_no_code() {
 }
 
 #[test]
-fn imports_a_wav_file_as_a_track_and_keeps_the_original() {
-    let dir = tempfile::tempdir().unwrap();
-    let source = dir.path().join("My Song.wav");
-    wav::write_pcm16(&source, &tone(1.5, 44_100, 2)).unwrap();
-    let library = Library::open(dir.path().join("library")).unwrap();
-
-    let track = library.import_file(&source).unwrap();
-
-    assert_eq!(track.title, "My Song");
-    assert_eq!(track.source_ref, "My Song.wav");
-    assert_eq!(track.duration_ms, Some(1500));
-    assert_eq!(track.import_state, ImportState::Ready);
-    assert_eq!(library.tracks().unwrap(), vec![track.clone()]);
-    assert!(library.track_dir(&track.id).join("original.wav").exists());
-    let backing = library.backing(&track.id).unwrap();
-    assert_eq!((backing.sample_rate, backing.channels, backing.frames()), (44_100, 2, 66_150));
-}
-
-#[test]
-fn refuses_files_that_are_not_supported_audio() {
-    let dir = tempfile::tempdir().unwrap();
-    let library = Library::open(dir.path().join("library")).unwrap();
-    let notes = dir.path().join("notes.txt");
-    std::fs::write(&notes, "not audio").unwrap();
-    let fake = dir.path().join("fake.mp3");
-    std::fs::write(&fake, "not audio").unwrap();
-
-    assert_eq!(library.import_file(&notes).unwrap_err().code(), ErrorCode::unsupportedUpload);
-    assert_eq!(library.import_file(&fake).unwrap_err().code(), ErrorCode::audioUndecodable);
-    assert!(library.tracks().unwrap().is_empty());
-    assert_eq!(std::fs::read_dir(library.dir().join("tracks")).unwrap().count(), 0);
-}
-
-#[test]
 fn remembers_adjustments_across_reopening() {
     let dir = tempfile::tempdir().unwrap();
     let adjustments = Adjustments { pitch_semitones: -2, tempo_percent: 90, ..Adjustments::default() };

@@ -124,6 +124,31 @@ pub struct Track {
     pub updated_at: i64,
 }
 
+/// A Track as the Library lists it: with its latest import Job, whose
+/// progress and error its card shows, and its latest Separation's Job, which
+/// the card links to.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrackWithJob {
+    #[serde(flatten)]
+    pub track: Track,
+    pub job: Option<crate::Job>,
+    pub separation_job_id: Option<String>,
+}
+
+impl AsRef<Track> for TrackWithJob {
+    fn as_ref(&self) -> &Track {
+        &self.track
+    }
+}
+
+impl TrackWithJob {
+    /// A Playlist Import's Track that found nothing on YouTube: retrying it needs a link from the singer.
+    pub fn needs_youtube_link(&self) -> bool {
+        self.track.source_kind == SourceKind::Youtube && self.track.source_ref.is_empty()
+    }
+}
+
 /// What a singer can rename on a Track: the names the library lists it by,
 /// not the confirmed Song.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -141,12 +166,21 @@ impl TrackDetails {
     /// A title and artist from a request, trimmed, with a blank artist as none.
     pub fn parse(body: &Value) -> Result<TrackDetails> {
         let invalid = || Error::invalid(INVALID_TRACK_DETAILS_MESSAGE);
-        let title = body.get("title").and_then(Value::as_str).ok_or_else(invalid)?.trim();
+        let title = body.get("title").and_then(Value::as_str).ok_or_else(invalid)?;
         let artist = match body.get("artist") {
             None | Some(Value::Null) => None,
-            Some(Value::String(artist)) => Some(artist.trim()).filter(|a| !a.is_empty()),
+            Some(Value::String(artist)) => Some(artist.as_str()),
             Some(_) => return Err(invalid()),
         };
+        TrackDetails::new(title, artist)
+    }
+
+    /// A title and artist as the singer typed them, trimmed, with a blank
+    /// artist as none. Refused when the title is blank or either is too long.
+    pub fn new(title: &str, artist: Option<&str>) -> Result<TrackDetails> {
+        let invalid = || Error::invalid(INVALID_TRACK_DETAILS_MESSAGE);
+        let title = title.trim();
+        let artist = artist.map(str::trim).filter(|a| !a.is_empty());
         let too_long = |text: &str| text.chars().count() > TRACK_FIELD_MAX_LENGTH;
         if title.is_empty() || too_long(title) || artist.is_some_and(too_long) {
             return Err(invalid());

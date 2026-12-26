@@ -5,6 +5,7 @@
 
 pub mod files;
 mod jobs;
+mod tracks;
 
 use akapela_core::api::{ErrorBody, VersionInfo, paths};
 use akapela_core::{Adjustments, AudioFormat, Backend, Error, LocalBackend, TrackId};
@@ -48,6 +49,7 @@ pub fn router(backend: LocalBackend) -> Router {
         .route("/api/tracks/{id}/takes", get(takes))
         .route("/api/tracks/{id}/backing", get(backing))
         .merge(jobs::routes())
+        .merge(tracks::routes())
         .with_state(backend)
 }
 
@@ -96,8 +98,12 @@ async fn tracks(State(backend): State<LocalBackend>, Query(query): Query<TracksQ
     Ok(Json(backend.tracks(query.q).await?).into_response())
 }
 
+/// One Track, with its import and Separation Jobs, as the Library lists it.
 async fn track(State(backend): State<LocalBackend>, Path(id): Path<String>) -> ApiResult<Response> {
-    Ok(Json(backend.track(TrackId(id)).await?).into_response())
+    let track = tokio::task::spawn_blocking(move || backend.library().track_with_job(&TrackId(id)))
+        .await
+        .map_err(|e| ApiError(Error::unexpected(e.to_string())))??;
+    Ok(Json(track).into_response())
 }
 
 /// Removes a Track: its rows and every file under its directory.

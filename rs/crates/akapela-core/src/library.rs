@@ -101,36 +101,13 @@ impl Library {
             .ok_or_else(track_not_found)
     }
 
-    /// Imports an audio file as a new Track, titled after the file name. The
-    /// file is kept as the Track's original, and its audio becomes the
-    /// Backing Track.
-    pub fn import_file(&self, path: &Path) -> Result<Track> {
-        let file_name = path.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-        let extension = crate::upload_extension(&file_name)
-            .ok_or_else(|| Error::new(ErrorCode::unsupportedUpload, crate::UNSUPPORTED_UPLOAD_MESSAGE))?;
-        let audio = decode::file(path)?;
-        let title = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "Untitled".into());
-        self.insert_track(&title, &file_name, audio, |dir| {
-            std::fs::copy(path, dir.join(format!("original.{extension}")))?;
-            Ok(())
-        })
-    }
-
-    /// Imports already-decoded audio as a new Track.
+    /// A ready Track from audio already decoded, with no Job: what tests,
+    /// examples and fixtures start from. The Backing Track is written as an
+    /// import would write it, 44.1 kHz stereo in the singer's Audio Format.
+    /// Nothing is left behind if either the files or the row fail.
     pub fn import_audio(&self, title: &str, source_ref: &str, audio: Audio) -> Result<Track> {
-        self.insert_track(title, source_ref, audio, |_| Ok(()))
-    }
-
-    /// Writes the Backing Track as 16-bit WAV, at most stereo, and inserts a
-    /// ready upload Track. Nothing is left behind if either fails.
-    fn insert_track(
-        &self,
-        title: &str,
-        source_ref: &str,
-        audio: Audio,
-        keep_original: impl FnOnce(&Path) -> Result<()>,
-    ) -> Result<Track> {
-        let audio = audio.to_stereo_or_mono();
+        let audio = audio.to_backing_layout().map_err(Error::unexpected)?;
+        let format = self.settings()?.audio_format;
         let id = TrackId(new_id());
         let dir = self.track_dir(&id);
         let now = now_ms();
@@ -139,7 +116,7 @@ impl Library {
             title: title.to_owned(),
             artist: None,
             duration_ms: Some((audio.seconds() * 1000.0).round() as i64),
-            cover_path: None,
+            cover_path: Some("cover.svg".into()),
             source_kind: SourceKind::Upload,
             source_ref: source_ref.to_owned(),
             import_state: ImportState::Ready,
@@ -158,17 +135,16 @@ impl Library {
             updated_at: now,
         };
         let written = (|| {
-            std::fs::create_dir_all(&dir)?;
-            keep_original(&dir)?;
-            wav::write_pcm16(dir.join("backing.wav"), &audio).map_err(|e| Error::unexpected(format!("WAV: {e}")))?;
+            crate::audio_files::store(&dir, BACKING_BASENAME, &audio, format)?;
+            std::fs::write(dir.join("cover.svg"), crate::cover::placeholder_cover_svg(title))?;
             self.db
                 .lock()
                 .unwrap()
                 .execute(
                     "INSERT INTO tracks (id, title, artist, duration_ms, source_kind, source_ref, import_state,
                      separation_state, backing_source, stem_levels, adjustments, lyrics_provider, lyrics_offset_ms,
-                     created_at, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, 0, ?13, ?13)",
+                     created_at, updated_at, cover_path)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, 0, ?13, ?13, 'cover.svg')",
                     params![
                         track.id.0,
                         track.title,
@@ -207,8 +183,7 @@ impl Library {
     /// The Track's file called `basename` (`backing`, `instrumental`,
     /// `vocals`) in whichever Audio Format it was stored in, if there is one.
     pub fn audio_file(&self, id: &TrackId, basename: &str) -> Option<PathBuf> {
-        let dir = self.track_dir(id);
-        AudioFormat::ALL.iter().map(|format| dir.join(format!("{basename}.{}", format.as_str()))).find(|p| p.exists())
+        crate::audio_files::find_audio_file(&self.track_dir(id), basename)
     }
 
     /// Remembers the Adjustments last used on a Track.
@@ -604,6 +579,8 @@ pub(crate) fn new_id() -> String {
 pub(crate) fn now_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
+
+pub(crate) mod tracks;
 
 #[cfg(test)]
 mod tests;

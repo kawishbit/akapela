@@ -1,111 +1,688 @@
-//! The Library screen: every Track on this device, and Import.
+//! The whole Library, as a wall of posters or one Track per row. The search
+//! is the header box's; the filter chips and the page are kept while the
+//! singer is elsewhere, so coming back from a Track lands where they left.
 
-use akapela_core::{Backend, Track, TrackId};
+use std::time::Duration;
+
+use akapela_core::i18n::{ErrorText, Param, Translator};
+use akapela_core::library_view::{
+    LIBRARY_PAGE_SIZE, LibraryFilter, LibrarySort, LibraryView, PageLink, library_filter_counts, page_links, paginate,
+    sort_library,
+};
+use akapela_core::{Backend, ImportState, JobState, SeparationState, TrackId, TrackWithJob};
 use dioxus::prelude::*;
 
-use crate::device::use_t;
-use crate::ui::ErrorMessage;
-use crate::{AppBackend, ImportStatus, LibraryVersion, Screen, clock};
+use crate::device::{use_prefs, use_t};
+use crate::importer::{ChooseFiles, upload_formats, use_importer};
+use crate::jobs::use_jobs;
+use crate::timer::sleep;
+use crate::track_edit::TrackEditDialog;
+use crate::ui::{ConfirmDialog, ErrorMessage, Icon, IconName};
+use crate::{AppBackend, LibraryVersion, Screen, clock};
+
+/// Where the singer was on the Library: kept for the next visit.
+#[derive(Clone, Copy)]
+pub struct LibraryPlace {
+    filter: Signal<LibraryFilter>,
+    page: Signal<usize>,
+}
+
+pub fn use_library_place_provider() {
+    use_context_provider(|| LibraryPlace { filter: Signal::new(LibraryFilter::All), page: Signal::new(1) });
+}
+
+/// While anything imports or separates, the list is read again this often.
+const POLL: Duration = Duration::from_millis(1000);
+
+fn is_working(track: &TrackWithJob) -> bool {
+    track.track.import_state == ImportState::Importing || track.track.separation_state == SeparationState::Separating
+}
+
+/// How far an import has got: its Job's progress while it runs.
+fn progress(track: &TrackWithJob) -> f64 {
+    track.job.as_ref().filter(|job| job.state == JobState::Running).map_or(0.0, |job| job.progress as f64)
+}
+
+/// What a card says about an import still going.
+fn import_label(track: &TrackWithJob, t: &Translator) -> String {
+    match &track.job {
+        Some(job) if job.state != JobState::Queued => {
+            t.with("trackCard.importing", &[("progress", Param::from(job.progress))])
+        }
+        _ => t.t("trackCard.waiting"),
+    }
+}
+
+fn filter_key(filter: LibraryFilter) -> String {
+    format!("library.filters.{}", filter.as_str())
+}
+
+/// Shared look of the two segmented toggles in the header.
+fn segment(on: bool) -> &'static str {
+    if on { "bg-text text-ground" } else { "text-text-muted hover:text-text" }
+}
 
 #[component]
 pub fn LibraryScreen(query: String) -> Element {
     let backend = use_context::<AppBackend>();
-    let mut screen = use_context::<Signal<Screen>>();
-    let mut version = use_context::<LibraryVersion>().0;
-    let status = use_context::<ImportStatus>().0;
-    let mut message = use_signal(String::new);
+    let version = use_context::<LibraryVersion>().0;
+    let place = use_context::<LibraryPlace>();
+    let mut prefs = use_prefs();
+    let jobs = use_jobs();
     let t = use_t();
+    let mut tick = use_signal(|| 0u32);
+    let mut pending_delete = use_signal(|| None::<TrackWithJob>);
+    let mut deleting = use_signal(|| false);
+    let mut editing = use_signal(|| None::<TrackId>);
+    let mut action_error = use_signal(|| None::<ErrorText>);
 
     let tracks = use_resource({
         let backend = backend.clone();
         use_reactive!(|query| {
             version();
+            tick();
             let backend = backend.clone();
             async move { backend.tracks(query).await }
         })
     });
-
-    let delete = move |id: TrackId| {
-        let backend = backend.clone();
-        spawn(async move {
-            if let Err(error) = backend.delete_track(id).await {
-                message.set(t.describe_error(&error, None).message);
+    // Imports and Separations show their progress without a reload.
+    use_future(move || async move {
+        loop {
+            sleep(POLL).await;
+            let working = matches!(&*tracks.peek(), Some(Ok(list)) if list.iter().any(is_working));
+            if working {
+                tick += 1;
             }
-            version += 1;
-        });
+        }
+    });
+
+    let refresh = {
+        let backend = backend.clone();
+        move || {
+            let backend = backend.clone();
+            spawn(async move {
+                tick += 1;
+                jobs.refresh(&backend, t).await;
+            });
+        }
     };
+
+    let confirm_delete = {
+        let backend = backend.clone();
+        let refresh = refresh.clone();
+        move |_| {
+            let Some(track) = pending_delete() else { return };
+            deleting.set(true);
+            action_error.set(None);
+            let backend = backend.clone();
+            let refresh = refresh.clone();
+            spawn(async move {
+                match backend.delete_track(track.track.id.clone()).await {
+                    Ok(()) => pending_delete.set(None),
+                    Err(error) => action_error.set(Some(t.describe_error(&error, None))),
+                }
+                deleting.set(false);
+                refresh();
+            });
+        }
+    };
+
+    let retry = {
+        let backend = backend.clone();
+        let refresh = refresh.clone();
+        move |id: TrackId| {
+            action_error.set(None);
+            let backend = backend.clone();
+            let refresh = refresh.clone();
+            spawn(async move {
+                if let Err(error) = backend.retry_import(id, None).await {
+                    action_error.set(Some(t.describe_error(&error, None)));
+                }
+                refresh();
+            });
+        }
+    };
+
+    let list: Vec<TrackWithJob> = match &*tracks.read() {
+        Some(Ok(list)) => list.clone(),
+        _ => Vec::new(),
+    };
+    let loading = tracks.read().is_none();
+    let load_error = match &*tracks.read() {
+        Some(Err(error)) => Some(t.describe_error(error, None)),
+        _ => None,
+    };
+    let view = prefs.read().library_view;
+    let sort = prefs.read().library_sort;
+    let filter = (place.filter)();
+    let counts = library_filter_counts(list.iter().map(|t| &t.track));
+    let shown: Vec<TrackWithJob> = list.iter().filter(|t| filter.matches(&t.track)).cloned().collect();
+    let current = paginate(&sort_library(&shown, sort), (place.page)(), LIBRARY_PAGE_SIZE);
+    let editing_track = editing().and_then(|id| list.iter().find(|t| t.track.id == id).cloned());
+    let delete_message = pending_delete()
+        .map(|track| t.with("library.deleteMessage", &[("title", Param::from(track.track.title.as_str()))]))
+        .unwrap_or_default();
 
     rsx! {
         main { class: "mx-auto max-w-7xl px-6 pb-44 pt-6 sm:pb-32",
-            h1 { class: "mb-6 text-4xl font-black leading-none tracking-tight sm:text-5xl", {t.t("nav.library")} }
-            if let Some(status) = status() { p { class: "muted", "{status}" } }
-            if !message().is_empty() { p { class: "error", "{message}" } }
-            match &*tracks.read() {
-                None => rsx! { p { class: "muted", {t.t("jobs.loading")} } },
-                Some(Err(error)) => rsx! { ErrorMessage { error: Some(t.describe_error(error, None)) } },
-                Some(Ok(list)) if list.is_empty() => rsx! { Empty {} },
-                Some(Ok(list)) => rsx! {
-                    ul { class: "tracks",
-                        for track in list.iter().cloned() {
-                            TrackRow {
-                                key: "{track.id}",
-                                track: track.clone(),
-                                onopen: move |id| screen.set(Screen::Sing(id)),
-                                ondelete: delete.clone(),
+            header { class: "mb-5 flex flex-wrap items-end justify-between gap-4",
+                div {
+                    h1 { class: "text-4xl font-black leading-none tracking-tight sm:text-5xl", {t.t("library.title")} }
+                    if !query.trim().is_empty() {
+                        p { class: "mt-2 text-sm text-text-muted",
+                            {t.with("library.searchingFor", &[("query", Param::from(query.trim()))])}
+                        }
+                    }
+                }
+                if !list.is_empty() {
+                    div { class: "flex flex-wrap items-center gap-2",
+                        div { class: "flex items-center gap-1 rounded-pill bg-surface p-1", role: "group", "aria-label": t.t("library.sort.label"),
+                            for option in LibrarySort::ALL {
+                                button {
+                                    r#type: "button",
+                                    class: "h-8 rounded-pill px-3.5 text-xs font-bold transition {segment(option == sort)}",
+                                    "aria-pressed": "{option == sort}",
+                                    onclick: move |_| prefs.write().library_sort = option,
+                                    {t.t(&format!("library.sort.{}", option.as_str()))}
+                                }
+                            }
+                        }
+                        div { class: "flex items-center gap-1 rounded-pill bg-surface p-1", role: "group", "aria-label": t.t("library.view"),
+                            for option in LibraryView::ALL {
+                                button {
+                                    r#type: "button",
+                                    class: "flex size-8 items-center justify-center rounded-pill transition {segment(option == view)}",
+                                    "aria-pressed": "{option == view}",
+                                    "aria-label": t.t(&format!("library.views.{}", option.as_str())),
+                                    title: t.t(&format!("library.views.{}", option.as_str())),
+                                    onclick: move |_| prefs.write().library_view = option,
+                                    Icon { name: if option == LibraryView::Grid { IconName::LayoutGrid } else { IconName::List } }
+                                }
                             }
                         }
                     }
+                }
+            }
+
+            if !list.is_empty() {
+                nav { class: "mb-6 flex flex-wrap gap-2", "aria-label": t.t("library.filters.label"),
+                    for (option, count) in LibraryFilter::ALL.into_iter().zip(counts) {
+                        button {
+                            r#type: "button",
+                            class: "inline-flex h-9 items-center gap-1.5 rounded-pill px-4 text-sm font-bold transition {chip(option == filter)}",
+                            "aria-current": if option == filter { "true" },
+                            onclick: move |_| {
+                                let (mut filter, mut page) = (place.filter, place.page);
+                                filter.set(option);
+                                page.set(1);
+                            },
+                            {t.t(&filter_key(option))}
+                            span { class: "tabular-nums opacity-70", "{count}" }
+                        }
+                    }
+                }
+            }
+
+            if action_error().is_some() || load_error.is_some() {
+                div { class: "mb-6 rounded-[12px] bg-surface p-3", ErrorMessage { error: action_error().or(load_error.clone()) } }
+            }
+
+            if !current.items.is_empty() {
+                if view == LibraryView::Grid {
+                    section { class: "grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6", "aria-label": t.t("library.tracks"),
+                        for track in current.items.iter().cloned() {
+                            TrackCard {
+                                key: "{track.track.id}",
+                                track: track.clone(),
+                                onedit: move |id| editing.set(Some(id)),
+                                ondelete: move |track| pending_delete.set(Some(track)),
+                                onretry: retry.clone(),
+                                onretried: { let refresh = refresh.clone(); move |_| refresh() },
+                            }
+                        }
+                    }
+                } else {
+                    section { class: "rounded-[20px] bg-surface p-1.5 sm:p-2", "aria-label": t.t("library.tracks"),
+                        ul { class: "flex flex-col",
+                            for track in current.items.iter().cloned() {
+                                TrackRow {
+                                    key: "{track.track.id}",
+                                    track: track.clone(),
+                                    onedit: move |id| editing.set(Some(id)),
+                                    ondelete: move |track| pending_delete.set(Some(track)),
+                                    onretry: retry.clone(),
+                                    onretried: { let refresh = refresh.clone(); move |_| refresh() },
+                                }
+                            }
+                        }
+                    }
+                }
+                if current.page_count > 1 {
+                    Pager { page: current.page, page_count: current.page_count, first: current.first, last: current.last, total: current.total }
+                }
+            } else if !loading && (!query.trim().is_empty() || !list.is_empty()) {
+                section { class: "flex flex-col items-center justify-center rounded-[22px] bg-surface px-6 py-16 text-center",
+                    div { class: "mb-5 flex size-20 items-center justify-center rounded-full bg-card",
+                        Icon { name: IconName::Music2, class: "size-9 text-text-muted" }
+                    }
+                    h2 { class: "text-xl font-extrabold tracking-tight",
+                        if query.trim().is_empty() {
+                            {t.t("library.noFilterMatches")}
+                        } else {
+                            {t.with("library.noMatches", &[("query", Param::from(query.trim()))])}
+                        }
+                    }
+                    p { class: "mt-2 max-w-sm text-sm text-text-muted",
+                        if query.trim().is_empty() { {t.t("library.noFilterMatchesHint")} } else { {t.t("library.noMatchesHint")} }
+                    }
+                }
+            } else if !loading && load_error.is_none() {
+                DropHere {}
+            }
+
+            ConfirmDialog {
+                open: pending_delete().is_some(),
+                title: t.t("library.deleteTitle"),
+                message: delete_message,
+                confirm_label: t.t("library.delete"),
+                busy: deleting(),
+                onconfirm: confirm_delete,
+                oncancel: move |_| pending_delete.set(None),
+            }
+            if let Some(track) = editing_track {
+                TrackEditDialog {
+                    key: "{track.track.id}",
+                    track,
+                    onsaved: { let refresh = refresh.clone(); move |_| { editing.set(None); refresh() } },
+                    onchanged: { let refresh = refresh.clone(); move |_| refresh() },
+                    oncancel: move |_| editing.set(None),
+                }
+            }
+        }
+    }
+}
+
+fn chip(on: bool) -> &'static str {
+    if on { "bg-text text-ground" } else { "bg-surface text-text-muted hover:text-text" }
+}
+
+/// Nothing in the Library at all: the whole page is somewhere to drop songs.
+#[component]
+fn DropHere() -> Element {
+    let importer = use_importer();
+    let t = use_t();
+    let formats = upload_formats(&t);
+    rsx! {
+        section { class: "mt-[18px] flex min-h-[min(560px,65vh)] flex-col items-center justify-center gap-3.5 rounded-[22px] border-2 border-dashed border-border bg-surface/60 px-6 py-14 text-center",
+            div { class: "flex size-[84px] items-center justify-center rounded-full bg-card text-accent-text",
+                Icon { name: IconName::Upload, class: "size-9" }
+            }
+            h2 { class: "text-[30px] font-black tracking-[-0.03em]", {t.t("library.dropTitle")} }
+            p { class: "max-w-[46ch] text-text-muted", {t.with("library.dropBody", &[("formats", Param::from(formats.as_str()))])} }
+            div { class: "flex flex-wrap justify-center gap-2.5",
+                ChooseFiles {
+                    class: "inline-flex h-[52px] items-center gap-2 rounded-pill bg-accent px-[26px] text-[15px] font-bold text-accent-ink shadow-glow transition hover:brightness-110 disabled:opacity-60",
+                    icon_class: "size-5",
+                }
+                button {
+                    r#type: "button",
+                    class: "inline-flex h-[52px] items-center gap-2 rounded-pill border border-border px-[26px] text-[15px] font-bold text-text transition hover:border-text",
+                    onclick: move |_| importer.open(),
+                    Icon { name: IconName::Link, class: "size-5" }
+                    {t.t("library.dropPasteLink")}
+                }
+            }
+            if !(importer.dialog_open)() {
+                div { class: "max-w-xl whitespace-pre-wrap", ErrorMessage { error: (importer.error)() } }
+            }
+        }
+    }
+}
+
+#[component]
+fn Pager(page: usize, page_count: usize, first: usize, last: usize, total: usize) -> Element {
+    let place = use_context::<LibraryPlace>();
+    let t = use_t();
+    let go = move |to: usize| {
+        let mut page = place.page;
+        page.set(to);
+    };
+    let arrow = "flex size-10 items-center justify-center rounded-full text-text-muted transition hover:bg-surface-mid hover:text-text";
+    let off = "flex size-10 items-center justify-center text-text-muted opacity-40";
+    rsx! {
+        nav { class: "mt-8 flex flex-col items-center gap-3 sm:flex-row sm:justify-between", "aria-label": t.t("library.pagination"),
+            p { class: "text-sm text-text-muted",
+                {t.with("library.showing", &[("first", Param::from(first as i64)), ("last", Param::from(last as i64)), ("total", Param::from(total as i64))])}
+            }
+            ul { class: "flex items-center gap-1",
+                li {
+                    if page > 1 {
+                        button { r#type: "button", class: arrow, "aria-label": t.t("library.previousPage"), onclick: move |_| go(page - 1),
+                            Icon { name: IconName::ChevronLeft }
+                        }
+                    } else {
+                        span { class: off, "aria-hidden": "true", Icon { name: IconName::ChevronLeft } }
+                    }
+                }
+                for (index, link) in page_links(page, page_count).into_iter().enumerate() {
+                    li { key: "{index}",
+                        match link {
+                            PageLink::Gap => rsx! { span { class: "flex size-10 items-center justify-center text-sm text-text-muted", "aria-hidden": "true", "…" } },
+                            PageLink::Page(n) => rsx! {
+                                button {
+                                    r#type: "button",
+                                    class: "flex h-10 min-w-10 items-center justify-center rounded-pill px-3 text-sm font-bold tabular-nums transition {pager_look(n == page)}",
+                                    "aria-label": t.with("library.page", &[("page", Param::from(n as i64))]),
+                                    "aria-current": if n == page { "page" },
+                                    onclick: move |_| go(n),
+                                    "{n}"
+                                }
+                            },
+                        }
+                    }
+                }
+                li {
+                    if page < page_count {
+                        button { r#type: "button", class: arrow, "aria-label": t.t("library.nextPage"), onclick: move |_| go(page + 1),
+                            Icon { name: IconName::ChevronRight }
+                        }
+                    } else {
+                        span { class: off, "aria-hidden": "true", Icon { name: IconName::ChevronRight } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn pager_look(on: bool) -> &'static str {
+    if on { "bg-text text-ground" } else { "text-text-muted hover:bg-surface-mid hover:text-text" }
+}
+
+/// What a failed import says, and its way to try again: a pasted link for a
+/// Playlist Import's Track that found nothing, else Retry.
+#[component]
+fn FailedImport(
+    track: TrackWithJob,
+    lines: &'static str,
+    onretry: EventHandler<TrackId>,
+    onretried: EventHandler<()>,
+) -> Element {
+    let t = use_t();
+    let failure = track.job.as_ref().map(|job| t.describe_job_failure(job));
+    let id = track.track.id.clone();
+    rsx! {
+        p { class: "{lines} text-xs text-negative", title: failure.as_ref().and_then(|f| f.details.clone()),
+            {failure.as_ref().map(|f| f.message.clone()).unwrap_or_default()}
+        }
+        if track.needs_youtube_link() {
+            LinkRetry { id: id.clone(), title: track.track.title.clone(), onretried }
+        } else {
+            button {
+                r#type: "button",
+                class: "relative inline-flex items-center justify-center gap-2 self-start rounded-pill bg-surface-mid px-4 py-2 text-sm font-bold text-text transition hover:bg-card",
+                onclick: move |event| {
+                    event.stop_propagation();
+                    onretry.call(id.clone());
                 },
+                Icon { name: IconName::RotateCcw, class: "size-3.5" }
+                {t.t("common.retry")}
+            }
+        }
+    }
+}
+
+/// A link to import a Track from, for one whose own search found nothing.
+#[component]
+fn LinkRetry(id: TrackId, title: String, onretried: EventHandler<()>) -> Element {
+    let backend = use_context::<AppBackend>();
+    let t = use_t();
+    let mut url = use_signal(String::new);
+    let mut busy = use_signal(|| false);
+    let mut error = use_signal(|| None::<ErrorText>);
+    rsx! {
+        form {
+            class: "relative flex flex-col gap-2",
+            novalidate: true,
+            onsubmit: move |event| {
+                event.prevent_default();
+                let (backend, id) = (backend.clone(), id.clone());
+                busy.set(true);
+                error.set(None);
+                spawn(async move {
+                    match backend.retry_import(id, Some(url().trim().to_owned())).await {
+                        Ok(_) => onretried.call(()),
+                        Err(failure) => error.set(Some(t.describe_error(&failure, None))),
+                    }
+                    busy.set(false);
+                });
+            },
+            div { class: "flex flex-col gap-2",
+                input {
+                    r#type: "url",
+                    inputmode: "url",
+                    autocomplete: "off",
+                    spellcheck: "false",
+                    placeholder: "https://youtu.be/",
+                    "aria-label": t.with("youtubeLink.label", &[("title", Param::from(title.as_str()))]),
+                    class: "min-w-0 flex-1 appearance-none rounded-pill bg-surface-mid px-4 py-2 text-sm text-text shadow-[var(--shadow-inset-border)] outline-none placeholder:text-text-muted focus:shadow-[var(--shadow-inset-border),0_0_0_2px_var(--color-text)]",
+                    value: "{url}",
+                    oninput: move |event| url.set(event.value()),
+                    onclick: move |event| event.stop_propagation(),
+                }
+                button {
+                    r#type: "submit",
+                    class: "inline-flex shrink-0 items-center justify-center gap-2 rounded-pill bg-surface-mid px-4 py-2 text-sm font-bold text-text transition hover:bg-card disabled:opacity-60",
+                    disabled: busy() || url().trim().is_empty(),
+                    if busy() {
+                        Icon { name: IconName::LoaderCircle, class: "size-3.5 animate-spin" }
+                    } else {
+                        Icon { name: IconName::Plus, class: "size-3.5" }
+                    }
+                    {t.t("youtubeLink.import")}
+                }
+            }
+            ErrorMessage { error: error() }
+        }
+    }
+}
+
+/// A Track as a poster: the cover fills the card and the title sits on it.
+/// Status rides on the cover; editing and deleting wait for a hover.
+#[component]
+fn TrackCard(
+    track: TrackWithJob,
+    onedit: EventHandler<TrackId>,
+    ondelete: EventHandler<TrackWithJob>,
+    onretry: EventHandler<TrackId>,
+    onretried: EventHandler<()>,
+) -> Element {
+    let backend = use_context::<AppBackend>();
+    let mut screen = use_context::<Signal<Screen>>();
+    let t = use_t();
+    let id = track.track.id.clone();
+    let title = track.track.title.clone();
+    let ready = track.track.import_state == ImportState::Ready;
+    let dim = if ready { "" } else { "opacity-40" };
+    let artist = track.track.artist.clone().unwrap_or_else(|| t.t("common.unknownArtist"));
+    let duration = if ready { format!(" · {}", clock(track.track.duration_ms.unwrap_or(0))) } else { String::new() };
+    let percent = progress(&track);
+    let label = import_label(&track, &t);
+    let named = |key: &str| t.with(key, &[("title", Param::from(title.as_str()))]);
+    rsx! {
+        article { class: "group relative flex flex-col gap-2", "aria-busy": "{track.track.import_state == ImportState::Importing}",
+            div { class: "relative aspect-square overflow-hidden rounded-[16px] bg-surface-mid shadow-[var(--shadow-medium)]",
+                img {
+                    src: backend.cover_url(&track.track),
+                    alt: named("trackCard.cover"),
+                    class: "size-full object-cover transition duration-300 group-hover:scale-[1.03] {dim}",
+                    loading: "lazy",
+                    width: "512",
+                    height: "512",
+                }
+                button {
+                    r#type: "button",
+                    class: "absolute inset-0 flex flex-col justify-end rounded-[16px] bg-gradient-to-b from-transparent from-45% to-black/85 p-3 text-left text-white [text-shadow:0_1px_3px_rgb(0_0_0/0.6)] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-text",
+                    "aria-label": named("trackCard.open"),
+                    onclick: { let id = id.clone(); move |_| screen.set(Screen::Track(id.clone())) },
+                    span { class: "block truncate text-[15px] font-extrabold leading-tight", title: "{title}", "{title}" }
+                    span { class: "block truncate text-xs text-white/75", "{artist}{duration}" }
+                }
+                if track.track.import_state == ImportState::Importing {
+                    button {
+                        r#type: "button",
+                        class: "absolute inset-x-3 top-3 flex flex-col gap-2 rounded-[10px] bg-black/70 p-2.5 text-left text-white outline-none backdrop-blur hover:bg-black/85 focus-visible:ring-2 focus-visible:ring-text",
+                        "aria-label": t.with("trackCard.importOnJobs", &[("status", Param::from(label.as_str()))]),
+                        onclick: move |_| screen.set(Screen::Jobs),
+                        span { class: "flex items-center gap-1.5 text-xs font-bold",
+                            Icon { name: IconName::LoaderCircle, class: "size-3.5 animate-spin text-accent" }
+                            "{label}"
+                        }
+                        ProgressBar { percent, track_class: "bg-white/20" }
+                    }
+                } else if track.track.separation_state == SeparationState::Separating {
+                    button {
+                        r#type: "button",
+                        class: "absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-pill bg-black/70 px-3 py-1.5 text-xs font-bold text-white outline-none backdrop-blur hover:bg-black/85 focus-visible:ring-2 focus-visible:ring-text",
+                        "aria-label": named("trackCard.separatingOnJobs"),
+                        onclick: move |_| screen.set(Screen::Jobs),
+                        Icon { name: IconName::AudioLines, class: "size-3.5 text-accent" }
+                        {t.t("trackCard.separating")}
+                    }
+                } else if track.track.import_state == ImportState::Failed {
+                    span { class: "pointer-events-none absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-pill bg-black/70 px-3 py-1.5 text-xs font-bold text-white backdrop-blur",
+                        Icon { name: IconName::CircleX, class: "size-3.5 text-negative" }
+                        {t.t("trackCard.failed")}
+                    }
+                }
+                div { class: "pointer-events-none absolute right-2.5 top-2.5 flex gap-1.5",
+                    button {
+                        r#type: "button",
+                        class: "pointer-events-auto flex size-9 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur transition hover:bg-black/80 focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100",
+                        "aria-label": named("trackCard.edit"),
+                        title: t.t("trackCard.editShort"),
+                        onclick: { let id = id.clone(); move |_| onedit.call(id.clone()) },
+                        Icon { name: IconName::Pencil }
+                    }
+                    button {
+                        r#type: "button",
+                        class: "pointer-events-auto flex size-9 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur transition hover:text-negative focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100",
+                        "aria-label": named("trackCard.delete"),
+                        onclick: { let track = track.clone(); move |_| ondelete.call(track.clone()) },
+                        Icon { name: IconName::Trash2 }
+                    }
+                }
+            }
+            if track.track.import_state == ImportState::Failed {
+                div { class: "flex flex-col gap-2",
+                    FailedImport { track: track.clone(), lines: "line-clamp-3", onretry, onretried }
+                }
             }
         }
     }
 }
 
 #[component]
-fn Empty() -> Element {
+fn ProgressBar(percent: f64, track_class: &'static str) -> Element {
+    let width = percent.clamp(0.0, 100.0);
     rsx! {
-        section { class: "panel empty",
-            h2 { "Nothing to sing yet" }
-            if cfg!(target_os = "android") {
-                p { class: "muted", "Importing on Android comes next. For now, import on the desktop app." }
-            } else {
-                p { class: "muted", "Import an audio file (WAV, FLAC, MP3, M4A or Ogg) to make your first Track." }
-            }
+        span {
+            class: "block h-1 w-full overflow-hidden rounded-pill {track_class}",
+            role: "progressbar",
+            "aria-valuenow": "{width.round()}",
+            "aria-valuemin": "0",
+            "aria-valuemax": "100",
+            span { class: "block h-full rounded-pill bg-neon transition-[width] duration-500", style: "width: {width}%" }
         }
     }
 }
 
+/// A Track as one row of the list view: the card, laid out to scan rather than to browse.
 #[component]
-fn TrackRow(track: Track, onopen: EventHandler<TrackId>, ondelete: EventHandler<TrackId>) -> Element {
-    let mut confirming = use_signal(|| false);
-    let id = track.id.clone();
+fn TrackRow(
+    track: TrackWithJob,
+    onedit: EventHandler<TrackId>,
+    ondelete: EventHandler<TrackWithJob>,
+    onretry: EventHandler<TrackId>,
+    onretried: EventHandler<()>,
+) -> Element {
+    let backend = use_context::<AppBackend>();
+    let mut screen = use_context::<Signal<Screen>>();
+    let t = use_t();
+    let id = track.track.id.clone();
+    let title = track.track.title.clone();
+    let ready = track.track.import_state == ImportState::Ready;
+    let dim = if ready { "" } else { "opacity-40" };
+    let artist = track.track.artist.clone().unwrap_or_else(|| t.t("common.unknownArtist"));
+    let percent = progress(&track);
+    let label = import_label(&track, &t);
+    let named = |key: &str| t.with(key, &[("title", Param::from(title.as_str()))]);
+    let action = "flex size-10 items-center justify-center rounded-full text-text-muted transition hover:bg-card";
     rsx! {
-        li { class: "track",
-            button { class: "track-open", onclick: { let id = id.clone(); move |_| onopen.call(id.clone()) },
-                span { class: "track-title", "{track.title}" }
-                span { class: "muted", "{clock(track.duration_ms.unwrap_or(0))}" }
+        li { class: "group relative flex items-center gap-3 rounded-[12px] px-2 py-2 transition hover:bg-card sm:gap-4 sm:px-3",
+            "aria-busy": "{track.track.import_state == ImportState::Importing}",
+            button {
+                r#type: "button",
+                class: "absolute inset-0 rounded-[12px] outline-none focus-visible:ring-2 focus-visible:ring-text",
+                "aria-label": named("trackCard.open"),
+                onclick: { let id = id.clone(); move |_| screen.set(Screen::Track(id.clone())) },
             }
-            if confirming() {
-                button { class: "secondary danger", onclick: { let id = id.clone(); move |_| ondelete.call(id.clone()) }, "Delete Track and Takes" }
-                button { class: "secondary", onclick: move |_| confirming.set(false), "Keep" }
-            } else {
-                button { class: "secondary", onclick: move |_| confirming.set(true), "Delete" }
+            div { class: "pointer-events-none relative size-12 shrink-0 overflow-hidden rounded-[4px] bg-surface-mid shadow-[var(--shadow-medium)]",
+                img { src: backend.cover_url(&track.track), alt: named("trackCard.cover"), class: "size-full object-cover {dim}", loading: "lazy", width: "96", height: "96" }
+                if track.track.import_state == ImportState::Failed {
+                    div { class: "absolute inset-0 flex items-center justify-center", Icon { name: IconName::CircleX, class: "size-6 text-negative" } }
+                }
+            }
+            div { class: "min-w-0 flex-1",
+                h3 { class: "truncate text-base font-bold", title: "{title}", "{title}" }
+                p { class: "truncate text-sm text-text-muted", "{artist}" }
+                if track.track.import_state == ImportState::Importing {
+                    button {
+                        r#type: "button",
+                        class: "relative mt-1.5 flex w-full max-w-56 items-center gap-2 rounded-[4px] outline-none hover:underline focus-visible:ring-2 focus-visible:ring-text",
+                        "aria-label": t.with("trackCard.importOnJobs", &[("status", Param::from(label.as_str()))]),
+                        onclick: move |_| screen.set(Screen::Jobs),
+                        span { class: "shrink-0 text-xs font-bold text-text", "{label}" }
+                        ProgressBar { percent, track_class: "bg-surface-mid" }
+                    }
+                } else if track.track.import_state == ImportState::Failed {
+                    div { class: "mt-1.5 flex flex-col gap-2",
+                        FailedImport { track: track.clone(), lines: "line-clamp-2", onretry, onretried }
+                    }
+                }
+            }
+            if ready && track.track.separation_state == SeparationState::Separating {
+                button {
+                    r#type: "button",
+                    class: "relative hidden shrink-0 items-center gap-1.5 rounded-pill bg-surface-mid px-3 py-1.5 text-xs font-bold text-text outline-none hover:bg-card focus-visible:ring-2 focus-visible:ring-text sm:inline-flex",
+                    "aria-label": named("trackCard.separatingOnJobs"),
+                    onclick: move |_| screen.set(Screen::Jobs),
+                    Icon { name: IconName::AudioLines, class: "size-3.5 text-accent-text" }
+                    {t.t("trackCard.separating")}
+                }
+            }
+            if ready {
+                span { class: "pointer-events-none w-12 shrink-0 text-right text-sm tabular-nums text-text-muted",
+                    {clock(track.track.duration_ms.unwrap_or(0))}
+                }
+            }
+            div { class: "relative flex shrink-0 items-center gap-1",
+                button {
+                    r#type: "button",
+                    class: "{action} hover:text-text",
+                    "aria-label": named("trackCard.edit"),
+                    title: t.t("trackCard.editShort"),
+                    onclick: { let id = id.clone(); move |_| onedit.call(id.clone()) },
+                    Icon { name: IconName::Pencil }
+                }
+                button {
+                    r#type: "button",
+                    class: "{action} hover:text-negative",
+                    "aria-label": named("trackCard.delete"),
+                    onclick: { let track = track.clone(); move |_| ondelete.call(track.clone()) },
+                    Icon { name: IconName::Trash2 }
+                }
             }
         }
     }
-}
-
-#[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
-pub async fn pick_audio_file() -> Option<std::path::PathBuf> {
-    rfd::AsyncFileDialog::new()
-        .set_title("Import a Track")
-        .add_filter("Audio", &["wav", "flac", "mp3", "m4a", "aac", "ogg"])
-        .pick_file()
-        .await
-        .map(|file| file.path().to_path_buf())
-}
-
-#[cfg(target_os = "android")]
-pub async fn pick_audio_file() -> Option<std::path::PathBuf> {
-    None
 }

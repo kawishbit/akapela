@@ -30,9 +30,14 @@ pub fn bytes(bytes: Vec<u8>) -> Result<Audio> {
     stream(MediaSourceStream::new(Box::new(std::io::Cursor::new(bytes)), Default::default()), Hint::new())
 }
 
+/// Gapless, so an MP3 Akapela wrote, whose LAME tag records the encoder
+/// delay and padding, decodes onto the source's own samples.
+const FORMAT: FormatOptions =
+    FormatOptions { enable_gapless: true, prebuild_seek_index: false, seek_index_fill_rate: 20 };
+
 fn stream(source: MediaSourceStream, hint: Hint) -> Result<Audio> {
     let probed = symphonia::default::get_probe()
-        .format(&hint, source, &FormatOptions::default(), &MetadataOptions::default())
+        .format(&hint, source, &FORMAT, &MetadataOptions::default())
         .map_err(decode_error)?;
     let mut format = probed.format;
     let track =
@@ -60,6 +65,8 @@ fn stream(source: MediaSourceStream, hint: Hint) -> Result<Audio> {
             Ok(decoded) => decoded,
             // A corrupt frame is skipped rather than failing the whole import.
             Err(SymphoniaError::DecodeError(_)) => continue,
+            // A last frame cut short ends the stream.
+            Err(SymphoniaError::IoError(e)) if e.kind() == std::io::ErrorKind::UnexpectedEof => break,
             Err(e) => return Err(decode_error(e)),
         };
         let spec = *decoded.spec();

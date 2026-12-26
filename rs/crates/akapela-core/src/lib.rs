@@ -12,10 +12,12 @@ mod backend;
 mod backing;
 #[cfg(feature = "local")]
 pub mod bring_over;
+pub mod cover;
 mod error;
 pub mod i18n;
 mod job_list;
 mod library_types;
+pub mod library_view;
 mod links;
 mod lyrics;
 mod parse;
@@ -30,11 +32,13 @@ mod track;
 mod typed_number;
 
 #[cfg(feature = "local")]
+pub mod audio_files;
+#[cfg(feature = "local")]
 pub mod decode;
 #[cfg(feature = "local")]
 pub mod jobs;
 #[cfg(feature = "local")]
-mod library;
+pub(crate) mod library;
 #[cfg(feature = "local")]
 pub mod migrate;
 

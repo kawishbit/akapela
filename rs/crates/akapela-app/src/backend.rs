@@ -5,7 +5,9 @@
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
 
-use akapela_core::{Adjustments, Backend, Job, JobListEntry, RemoteBackend, Result, Take, Track, TrackId};
+use akapela_core::{
+    Adjustments, Backend, Job, JobListEntry, RemoteBackend, Result, Take, Track, TrackDetails, TrackId, TrackWithJob,
+};
 #[cfg(not(target_arch = "wasm32"))]
 use akapela_core::{Audio, Library, LocalBackend, NewTake, Services};
 
@@ -39,6 +41,19 @@ impl AppBackend {
             .ok_or_else(|| "Could not tell which Server this page came from".to_string())?;
         Ok(AppBackend::Remote(RemoteBackend::new(origin)))
     }
+
+    /// Where the page loads a Track's cover from: the Server's route, or,
+    /// for the Library on this device, the App's own `covers` handler
+    /// (`main.rs`). `updated_at` keeps a replaced cover from being cached.
+    pub fn cover_url(&self, track: &Track) -> String {
+        match self {
+            #[cfg(not(target_arch = "wasm32"))]
+            AppBackend::Local(_) => format!("/covers/{}?v={}", track.id, track.updated_at),
+            AppBackend::Remote(remote) => {
+                format!("{}/api/tracks/{}/cover?v={}", remote.origin(), track.id, track.updated_at)
+            }
+        }
+    }
 }
 
 macro_rules! each {
@@ -52,7 +67,7 @@ macro_rules! each {
 }
 
 impl Backend for AppBackend {
-    async fn tracks(&self, query: String) -> Result<Vec<Track>> {
+    async fn tracks(&self, query: String) -> Result<Vec<TrackWithJob>> {
         each!(self, backend => backend.tracks(query).await)
     }
     async fn track(&self, id: TrackId) -> Result<Track> {
@@ -66,6 +81,18 @@ impl Backend for AppBackend {
     }
     async fn takes(&self, id: TrackId) -> Result<Vec<Take>> {
         each!(self, backend => backend.takes(id).await)
+    }
+    async fn upload(&self, file_name: String, bytes: Vec<u8>) -> Result<TrackWithJob> {
+        each!(self, backend => backend.upload(file_name, bytes).await)
+    }
+    async fn save_track_details(&self, id: TrackId, details: TrackDetails) -> Result<TrackWithJob> {
+        each!(self, backend => backend.save_track_details(id, details).await)
+    }
+    async fn replace_cover(&self, id: TrackId, bytes: Vec<u8>) -> Result<TrackWithJob> {
+        each!(self, backend => backend.replace_cover(id, bytes).await)
+    }
+    async fn retry_import(&self, id: TrackId, url: Option<String>) -> Result<TrackWithJob> {
+        each!(self, backend => backend.retry_import(id, url).await)
     }
     async fn list_jobs(&self) -> Result<Vec<JobListEntry>> {
         each!(self, backend => backend.list_jobs().await)
@@ -91,10 +118,6 @@ impl Backend for AppBackend {
     #[cfg(not(target_arch = "wasm32"))]
     async fn backing(&self, id: TrackId) -> Result<Audio> {
         each!(self, backend => backend.backing(id).await)
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    async fn import_file(&self, path: PathBuf) -> Result<Track> {
-        each!(self, backend => backend.import_file(path).await)
     }
     #[cfg(not(target_arch = "wasm32"))]
     async fn save_take(&self, id: TrackId, take: NewTake) -> Result<Take> {
