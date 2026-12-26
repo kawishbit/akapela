@@ -1,0 +1,3 @@
+[alias]
+# How complete each Language other than English is (crates/akapela-core/examples/i18n_completeness.rs).
+i18n-completeness = "run --quiet -p akapela-core --example i18n_completeness"

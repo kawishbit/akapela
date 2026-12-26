@@ -11,6 +11,7 @@ pub mod api;
 mod backend;
 mod backing;
 mod error;
+pub mod i18n;
 mod library_types;
 mod links;
 mod lyrics;
