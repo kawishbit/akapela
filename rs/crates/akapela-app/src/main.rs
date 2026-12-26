@@ -2,6 +2,7 @@
 //! the native engine (`akapela-audio`).
 
 mod backend;
+mod bring_over;
 mod device;
 #[cfg(test)]
 mod i18n_keys;
@@ -66,9 +67,10 @@ fn data_dir() -> PathBuf {
     if let Ok(dir) = akapela_audio::android::files_dir() {
         return dir.join("library");
     }
+    // Beside, never inside, the Desktop App's own folder, which shares the name on some systems.
     #[cfg(not(target_os = "android"))]
     if let Some(dir) = dirs::data_dir() {
-        return dir.join("Akapela");
+        return dir.join("Akapela").join("library");
     }
     std::env::temp_dir().join("Akapela")
 }
@@ -83,15 +85,26 @@ fn App() -> Element {
         chosen => Some(chosen.as_str()),
     };
     let language = use_t().language.as_str();
-    let backend = use_hook(|| AppBackend::choose(data_dir()));
+    let mut offer = use_signal(|| bring_over::offer(&data_dir()));
     rsx! {
         style { {CSS} }
         div { class: "akapela-root", "data-theme": theme, lang: language,
-            match backend {
-                Ok(backend) => rsx! { Ready { backend } },
-                Err(error) => rsx! { ErrorPage { message: error, details: None, onback: move |_| {} } },
+            if let Some(from) = offer() {
+                bring_over::BringOverPage { from, to: data_dir(), ondone: move |_| offer.set(None) }
+            } else {
+                Opened {}
             }
         }
+    }
+}
+
+/// The Library, or the Server, once there is no library left to bring over.
+#[component]
+fn Opened() -> Element {
+    let backend = use_hook(|| AppBackend::choose(data_dir()));
+    match backend {
+        Ok(backend) => rsx! { Ready { backend } },
+        Err(error) => rsx! { ErrorPage { message: error, details: None, onback: move |_| {} } },
     }
 }
 

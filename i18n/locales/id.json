@@ -212,6 +212,14 @@
     "back": "Kembali ke pustakamu",
     "comingSoon": "Halaman ini sedang dibangun ulang, dan akan segera kembali."
   },
+  "bringOver": {
+    "title": "Bawa pustakamu ke sini?",
+    "body": "Akapela menemukan pustaka yang kamu pakai sebelumnya, di {path}. Membawanya akan menyalin Trek, Take, dan Mix-mu ke versi ini. Aslinya tetap sama persis.",
+    "bring": "Bawa ke sini",
+    "fresh": "Mulai pustaka baru",
+    "copying": "Menyalin pustakamu…",
+    "failed": "Tidak bisa membawa pustakamu. Aslinya tidak tersentuh."
+  },
   "titleBar": {
     "back": "Kembali",
     "forward": "Maju",

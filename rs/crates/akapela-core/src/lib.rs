@@ -10,6 +10,8 @@ mod adjustments;
 pub mod api;
 mod backend;
 mod backing;
+#[cfg(feature = "local")]
+pub mod bring_over;
 mod error;
 pub mod i18n;
 mod library_types;

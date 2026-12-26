@@ -108,14 +108,7 @@ pub fn run(db: &mut Connection, list: &[Migration]) -> Result<()> {
         "CREATE TABLE IF NOT EXISTS \"__drizzle_migrations\" (\n\t\t\t\tid SERIAL PRIMARY KEY,\n\t\t\t\thash text NOT NULL,\n\t\t\t\tcreated_at numeric\n\t\t\t)",
     )
     .map_err(failed)?;
-    let last: Option<i64> = db
-        .query_row("SELECT created_at FROM \"__drizzle_migrations\" ORDER BY created_at DESC LIMIT 1", [], |row| {
-            row.get::<_, Option<f64>>(0)
-        })
-        .optional()
-        .map_err(failed)?
-        .flatten()
-        .map(|when| when as i64);
+    let last = last_applied(db).map_err(failed)?;
     let pending: Vec<&Migration> = list.iter().filter(|m| last.is_none_or(|last| last < m.when)).collect();
     if pending.is_empty() {
         return Ok(());
@@ -134,6 +127,31 @@ pub fn run(db: &mut Connection, list: &[Migration]) -> Result<()> {
         .map_err(failed)?;
     }
     tx.commit().map_err(failed)
+}
+
+/// When the newest migration recorded in `db` was written, if any.
+fn last_applied(db: &Connection) -> rusqlite::Result<Option<i64>> {
+    let recorded: bool = db.query_row(
+        "SELECT count(*) > 0 FROM sqlite_master WHERE type = 'table' AND name = '__drizzle_migrations'",
+        [],
+        |row| row.get(0),
+    )?;
+    if !recorded {
+        return Ok(None);
+    }
+    Ok(db
+        .query_row("SELECT created_at FROM \"__drizzle_migrations\" ORDER BY created_at DESC LIMIT 1", [], |row| {
+            row.get::<_, Option<f64>>(0)
+        })
+        .optional()?
+        .flatten()
+        .map(|when| when as i64))
+}
+
+/// How many migrations `db` is still missing.
+pub fn pending(db: &Connection) -> Result<usize> {
+    let last = last_applied(db).map_err(|error| Error::unexpected(format!("Could not read the library: {error}")))?;
+    Ok(migrations().iter().filter(|m| last.is_none_or(|last| last < m.when)).count())
 }
 
 /// The migrations up to, not including, `tag`: the history as it stood

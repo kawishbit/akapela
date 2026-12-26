@@ -212,6 +212,14 @@
     "back": "Back to your library",
     "comingSoon": "This page is being rebuilt, and is coming back soon."
   },
+  "bringOver": {
+    "title": "Bring your library over?",
+    "body": "Akapela found the library you used before, in {path}. Bringing it over copies your Tracks, Takes and Mixes into this version. The original stays exactly as it is.",
+    "bring": "Bring it over",
+    "fresh": "Start a new library",
+    "copying": "Copying your library…",
+    "failed": "Could not bring your library over. The original is untouched."
+  },
   "titleBar": {
     "back": "Back",
     "forward": "Forward",

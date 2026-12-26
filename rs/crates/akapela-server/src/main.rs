@@ -15,6 +15,15 @@ async fn main() {
     let host = std::env::var("HOST").unwrap_or_else(|_| "0.0.0.0".into());
     let port = std::env::var("PORT").unwrap_or_else(|_| "3000".into());
 
+    // A Nuxt-era library is upgraded where it is, so its database goes aside first.
+    match akapela_core::bring_over::copy_aside_before_migrating(&data_dir) {
+        Ok(Some(aside)) => println!("Upgrading the library; it was copied first to {}", aside.display()),
+        Ok(None) => {}
+        Err(error) => {
+            eprintln!("Did not upgrade the library in {}, which is untouched: {error}", data_dir.display());
+            std::process::exit(1);
+        }
+    }
     let library = match Library::open(&data_dir) {
         Ok(library) => library,
         Err(error) => {
