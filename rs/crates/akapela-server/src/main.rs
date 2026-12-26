@@ -44,7 +44,12 @@ async fn main() {
             std::process::exit(1);
         }
     };
-    let mut app = akapela_server::router(LocalBackend::new(library, Services::offline()));
+    let backend = LocalBackend::new(library, Services::offline());
+    if let Err(error) = backend.runner().start() {
+        eprintln!("Could not start the Jobs: {error}");
+        std::process::exit(1);
+    }
+    let mut app = akapela_server::router(backend.clone());
     if let Some(web) = &web {
         if !web.join("index.html").is_file() {
             eprintln!("There is no Web App in {}; build it with scripts/build-web.sh", web.display());
@@ -64,7 +69,10 @@ async fn main() {
     let shutdown = async {
         let _ = tokio::signal::ctrl_c().await;
     };
-    if let Err(error) = axum::serve(listener, app).with_graceful_shutdown(shutdown).await {
+    let served = axum::serve(listener, app).with_graceful_shutdown(shutdown).await;
+    // A running Job finishes; nothing new starts.
+    backend.runner().shutdown();
+    if let Err(error) = served {
         eprintln!("The Server stopped: {error}");
         std::process::exit(1);
     }

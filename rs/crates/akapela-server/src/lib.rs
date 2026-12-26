@@ -4,6 +4,7 @@
 //! reads back exactly what the Local one returns.
 
 pub mod files;
+mod jobs;
 
 use akapela_core::api::{ErrorBody, VersionInfo, paths};
 use akapela_core::{Adjustments, AudioFormat, Backend, Error, LocalBackend, TrackId};
@@ -46,6 +47,7 @@ pub fn router(backend: LocalBackend) -> Router {
         .route("/api/tracks/{id}/adjustments", axum::routing::put(set_adjustments))
         .route("/api/tracks/{id}/takes", get(takes))
         .route("/api/tracks/{id}/backing", get(backing))
+        .merge(jobs::routes())
         .with_state(backend)
 }
 

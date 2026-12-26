@@ -29,6 +29,13 @@ use crate::{
 
 /// The database file, named as the Nuxt app named it.
 pub const DATABASE_FILE: &str = "akapela.db";
+
+/// The Backing Track master's file name, before its Audio Format's extension.
+pub const BACKING_BASENAME: &str = "backing";
+/// The instrumental Stem's, which a Separation writes.
+pub const INSTRUMENTAL_BASENAME: &str = "instrumental";
+/// The vocals Stem's.
+pub const VOCALS_BASENAME: &str = "vocals";
 /// The one settings row: one singer's library, so nothing to key them by.
 const SETTINGS_ROW_ID: i64 = 1;
 
@@ -191,13 +198,17 @@ impl Library {
     /// The Track's Backing Track master, whichever Audio Format it was stored in.
     pub fn backing(&self, id: &TrackId) -> Result<Audio> {
         self.track(id)?;
-        let dir = self.track_dir(id);
-        let path = AudioFormat::ALL
-            .iter()
-            .map(|format| dir.join(format!("backing.{}", format.as_str())))
-            .find(|path| path.exists())
+        let path = self
+            .audio_file(id, BACKING_BASENAME)
             .ok_or_else(|| Error::new(ErrorCode::fileNotFound, "This Track has no Backing Track."))?;
         decode::file(&path)
+    }
+
+    /// The Track's file called `basename` (`backing`, `instrumental`,
+    /// `vocals`) in whichever Audio Format it was stored in, if there is one.
+    pub fn audio_file(&self, id: &TrackId, basename: &str) -> Option<PathBuf> {
+        let dir = self.track_dir(id);
+        AudioFormat::ALL.iter().map(|format| dir.join(format!("{basename}.{}", format.as_str()))).find(|p| p.exists())
     }
 
     /// Remembers the Adjustments last used on a Track.
@@ -214,11 +225,24 @@ impl Library {
         if changed == 0 { Err(track_not_found()) } else { Ok(()) }
     }
 
-    /// Deletes a Track, everything stored for it, and its files.
+    /// Deletes a Track, everything stored for it, the Jobs that worked on
+    /// it, and its files.
     pub fn delete_track(&self, id: &TrackId) -> Result<()> {
-        let changed = self.db.lock().unwrap().execute("DELETE FROM tracks WHERE id = ?1", [&id.0]).map_err(database)?;
-        if changed == 0 {
-            return Err(track_not_found());
+        self.delete_track_keeping_job(id, None)
+    }
+
+    /// `delete_track`, keeping one Job's row: a cancelled import stays on the
+    /// Jobs page after its half-imported Track goes.
+    pub(crate) fn delete_track_keeping_job(&self, id: &TrackId, keep_job: Option<&str>) -> Result<()> {
+        {
+            let mut db = self.db.lock().unwrap();
+            let tx = db.transaction().map_err(database)?;
+            if tx.execute("DELETE FROM tracks WHERE id = ?1", [&id.0]).map_err(database)? == 0 {
+                return Err(track_not_found());
+            }
+            tx.execute("DELETE FROM jobs WHERE target_id = ?1 AND id IS NOT ?2", rusqlite::params![&id.0, keep_job])
+                .map_err(database)?;
+            tx.commit().map_err(database)?;
         }
         match std::fs::remove_dir_all(self.track_dir(id)) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
@@ -375,17 +399,16 @@ impl Library {
         .map_err(database)
     }
 
-    #[cfg(test)]
     pub(crate) fn with_db<T>(&self, work: impl FnOnce(&Connection) -> T) -> T {
         work(&self.db.lock().unwrap())
     }
 }
 
-fn database(error: rusqlite::Error) -> Error {
+pub(crate) fn database(error: rusqlite::Error) -> Error {
     Error::unexpected(format!("Database: {error}"))
 }
 
-fn track_not_found() -> Error {
+pub(crate) fn track_not_found() -> Error {
     Error::new(ErrorCode::trackNotFound, "Track not found")
 }
 
@@ -525,11 +548,11 @@ fn mix_from_row(row: &Row) -> rusqlite::Result<Mix> {
     })
 }
 
-const JOB_COLUMNS: &str = "id, type, target_id, state, progress, error, error_code, error_params, created_at, \
+pub(crate) const JOB_COLUMNS: &str = "id, type, target_id, state, progress, error, error_code, error_params, created_at, \
     started_at, finished_at, trace_parent, separation_model, detail, playlist_import_id, playlist_import_name, \
     playlist_import_separate";
 
-fn job_from_row(row: &Row) -> rusqlite::Result<Job> {
+pub(crate) fn job_from_row(row: &Row) -> rusqlite::Result<Job> {
     Ok(Job {
         id: row.get(0)?,
         job_type: text(row, 1, JobType::parse)?,
@@ -574,7 +597,7 @@ fn preset_from_row(row: &Row) -> rusqlite::Result<Preset> {
 }
 
 /// A new id: a random UUID, as the Nuxt app made them.
-fn new_id() -> String {
+pub(crate) fn new_id() -> String {
     uuid::Uuid::new_v4().to_string()
 }
 

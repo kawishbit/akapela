@@ -19,6 +19,8 @@ pub enum Screen {
     Memos,
     Jobs,
     Settings,
+    /// A Track's page.
+    Track(TrackId),
     Sing(TrackId),
 }
 
@@ -26,7 +28,7 @@ impl Screen {
     fn tab(&self) -> Option<Tab> {
         match self {
             Screen::Tonight => Some(Tab::Tonight),
-            Screen::Library(_) | Screen::Sing(_) => Some(Tab::Library),
+            Screen::Library(_) | Screen::Track(_) | Screen::Sing(_) => Some(Tab::Library),
             Screen::Memos => Some(Tab::Memos),
             Screen::Jobs => Some(Tab::Jobs),
             Screen::Settings => None,
@@ -73,6 +75,42 @@ impl Tab {
     }
 }
 
+/// What a tab's badge says: how many Jobs are queued or running. Hidden at zero.
+fn badge(count: usize) -> Option<String> {
+    match count {
+        0 => None,
+        1..=99 => Some(count.to_string()),
+        _ => Some("99+".into()),
+    }
+}
+
+/// A tab's name for a screen reader, with the count its badge shows.
+fn tab_label(tab: Tab, active_jobs: usize, t: &akapela_core::i18n::Translator) -> String {
+    match tab {
+        Tab::Jobs if active_jobs > 0 => {
+            t.with("jobsLink.labelActive", &[("count", akapela_core::i18n::Param::from(active_jobs))])
+        }
+        Tab::Jobs => t.t("jobsLink.label"),
+        _ => t.t(tab.key()),
+    }
+}
+
+impl Tab {
+    fn badge(self, active_jobs: usize) -> Option<String> {
+        if self == Tab::Jobs { badge(active_jobs) } else { None }
+    }
+}
+
+/// A header tab's look: the current one sits on a card.
+fn pill_look(current: bool) -> &'static str {
+    if current { "bg-card text-text" } else { "text-text-muted hover:text-text" }
+}
+
+/// A bottom tab's look.
+fn tab_look(current: bool) -> &'static str {
+    if current { "text-text" } else { "text-text-muted" }
+}
+
 pub fn use_screen() -> Signal<Screen> {
     use_context::<Signal<Screen>>()
 }
@@ -104,6 +142,7 @@ fn AppNav(onimport: EventHandler<()>) -> Element {
     let mut screen = use_screen();
     let current = screen.read().tab();
     let on_settings = *screen.read() == Screen::Settings;
+    let active_jobs = crate::jobs::use_jobs().active_count();
     let settings_look =
         if on_settings { "bg-surface-mid text-text" } else { "text-text-muted hover:bg-surface-mid hover:text-text" };
     rsx! {
@@ -113,16 +152,19 @@ fn AppNav(onimport: EventHandler<()>) -> Element {
                     button {
                         key: "{tab.key()}",
                         r#type: "button",
-                        class: if current == Some(tab) {
-                            "flex h-[38px] items-center gap-2 rounded-pill bg-card px-3.5 text-sm font-bold text-text transition lg:px-[18px]"
-                        } else {
-                            "flex h-[38px] items-center gap-2 rounded-pill px-3.5 text-sm font-bold text-text-muted transition hover:text-text lg:px-[18px]"
-                        },
+                        class: "flex h-[38px] items-center gap-2 rounded-pill px-3.5 text-sm font-bold transition lg:px-[18px] {pill_look(current == Some(tab))}",
                         "aria-current": if current == Some(tab) { "page" } else { "false" },
-                        "aria-label": t.t(tab.key()),
+                        "aria-label": tab_label(tab, active_jobs, &t),
                         onclick: move |_| screen.set(tab.screen()),
                         Icon { name: tab.icon(), class: if current == Some(tab) { "size-4 shrink-0 text-accent-text" } else { "size-4 shrink-0" } }
                         span { class: "hidden lg:inline", "aria-hidden": "true", {t.t(tab.key())} }
+                        if let Some(badge) = tab.badge(active_jobs) {
+                            span {
+                                class: "flex size-5 shrink-0 items-center justify-center rounded-full bg-accent text-[11px] font-extrabold leading-none text-accent-ink",
+                                "aria-hidden": "true",
+                                "{badge}"
+                            }
+                        }
                     }
                 }
             }
@@ -240,6 +282,7 @@ pub fn MobileTabs() -> Element {
     let t = use_t();
     let mut screen = use_screen();
     let current = screen.read().tab();
+    let active_jobs = crate::jobs::use_jobs().active_count();
     rsx! {
         nav {
             class: "fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t border-border bg-surface/95 backdrop-blur sm:hidden",
@@ -249,15 +292,20 @@ pub fn MobileTabs() -> Element {
                 button {
                     key: "{tab.key()}",
                     r#type: "button",
-                    class: if current == Some(tab) {
-                        "relative flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-bold text-text transition"
-                    } else {
-                        "relative flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-bold text-text-muted transition"
-                    },
+                    class: "relative flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-bold transition {tab_look(current == Some(tab))}",
                     "aria-current": if current == Some(tab) { "page" } else { "false" },
-                    "aria-label": t.t(tab.key()),
+                    "aria-label": tab_label(tab, active_jobs, &t),
                     onclick: move |_| screen.set(tab.screen()),
-                    Icon { name: tab.icon(), class: if current == Some(tab) { "size-6 text-accent-text" } else { "size-6" } }
+                    span { class: "relative",
+                        Icon { name: tab.icon(), class: if current == Some(tab) { "size-6 text-accent-text" } else { "size-6" } }
+                        if let Some(badge) = tab.badge(active_jobs) {
+                            span {
+                                class: "absolute -right-3 -top-1.5 flex size-[18px] items-center justify-center rounded-full bg-accent text-[10px] font-extrabold leading-none text-accent-ink",
+                                "aria-hidden": "true",
+                                "{badge}"
+                            }
+                        }
+                    }
                     span { "aria-hidden": "true", {t.t(tab.key())} }
                 }
             }

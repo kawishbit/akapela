@@ -100,6 +100,19 @@ pub mod paths {
     pub fn track_backing(id: &str) -> String {
         format!("/api/tracks/{id}/backing")
     }
+
+    pub const JOBS: &str = "/api/jobs";
+    pub const JOBS_BUSY: &str = "/api/jobs/busy";
+    pub const JOBS_CLEAR: &str = "/api/jobs/clear";
+    /// The routes naming one Job, as the Server matches them; `with_id` fills them in.
+    pub const JOB: &str = "/api/jobs/{id}";
+    pub const JOB_CANCEL: &str = "/api/jobs/{id}/cancel";
+    pub const JOB_RETRY: &str = "/api/jobs/{id}/retry";
+
+    /// A route pattern with its `{id}` filled in.
+    pub fn with_id(pattern: &str, id: &str) -> String {
+        pattern.replace("{id}", id)
+    }
 }
 
 /// Whether a Track's title or artist contains `query`, ignoring case: the

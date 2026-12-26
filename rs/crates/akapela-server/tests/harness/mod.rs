@@ -201,6 +201,10 @@ impl TestApi {
         self.request(Method::PUT, path, &[], Some(body)).await
     }
 
+    pub async fn post(&self, path: &str, body: Value) -> TestResponse {
+        self.request(Method::POST, path, &[], Some(body)).await
+    }
+
     pub async fn del(&self, path: &str) -> TestResponse {
         self.request(Method::DELETE, path, &[], None).await
     }

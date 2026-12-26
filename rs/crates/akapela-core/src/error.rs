@@ -165,7 +165,7 @@ impl Error {
     }
 }
 
-fn is_disk_full(message: &str) -> bool {
+pub(crate) fn is_disk_full(message: &str) -> bool {
     message.contains("ENOSPC") || message.contains("No space left on device") || message.contains("not enough space")
 }
 

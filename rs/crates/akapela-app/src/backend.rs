@@ -5,7 +5,7 @@
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
 
-use akapela_core::{Adjustments, Backend, RemoteBackend, Result, Take, Track, TrackId};
+use akapela_core::{Adjustments, Backend, Job, JobListEntry, RemoteBackend, Result, Take, Track, TrackId};
 #[cfg(not(target_arch = "wasm32"))]
 use akapela_core::{Audio, Library, LocalBackend, NewTake, Services};
 
@@ -25,7 +25,10 @@ impl AppBackend {
         }
         let library = Library::open(&data_dir)
             .map_err(|error| format!("Could not open the Library in {}: {error}", data_dir.display()))?;
-        Ok(AppBackend::Local(LocalBackend::new(library, Services::offline())))
+        let backend = LocalBackend::new(library, Services::offline());
+        // A Standalone App runs its own Jobs.
+        backend.runner().start().map_err(|error| format!("Could not start the Jobs: {error}"))?;
+        Ok(AppBackend::Local(backend))
     }
 
     /// The Web App's backend: the Server it was loaded from.
@@ -63,6 +66,27 @@ impl Backend for AppBackend {
     }
     async fn takes(&self, id: TrackId) -> Result<Vec<Take>> {
         each!(self, backend => backend.takes(id).await)
+    }
+    async fn list_jobs(&self) -> Result<Vec<JobListEntry>> {
+        each!(self, backend => backend.list_jobs().await)
+    }
+    async fn job(&self, id: String) -> Result<Job> {
+        each!(self, backend => backend.job(id).await)
+    }
+    async fn enqueue_job(&self, job_type: String, target_id: Option<String>) -> Result<Job> {
+        each!(self, backend => backend.enqueue_job(job_type, target_id).await)
+    }
+    async fn cancel_job(&self, id: String) -> Result<Job> {
+        each!(self, backend => backend.cancel_job(id).await)
+    }
+    async fn retry_job(&self, id: String) -> Result<Job> {
+        each!(self, backend => backend.retry_job(id).await)
+    }
+    async fn clear_finished_jobs(&self) -> Result<usize> {
+        each!(self, backend => backend.clear_finished_jobs().await)
+    }
+    async fn jobs_busy(&self) -> Result<bool> {
+        each!(self, backend => backend.jobs_busy().await)
     }
     #[cfg(not(target_arch = "wasm32"))]
     async fn backing(&self, id: TrackId) -> Result<Audio> {

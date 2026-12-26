@@ -14,6 +14,7 @@ mod backing;
 pub mod bring_over;
 mod error;
 pub mod i18n;
+mod job_list;
 mod library_types;
 mod links;
 mod lyrics;
@@ -31,6 +32,8 @@ mod typed_number;
 #[cfg(feature = "local")]
 pub mod decode;
 #[cfg(feature = "local")]
+pub mod jobs;
+#[cfg(feature = "local")]
 mod library;
 #[cfg(feature = "local")]
 pub mod migrate;
@@ -40,6 +43,7 @@ pub use akapela_dsp::Audio;
 pub use backend::Backend;
 pub use backing::*;
 pub use error::*;
+pub use job_list::*;
 pub use library_types::*;
 pub use links::*;
 pub use lyrics::*;
@@ -55,4 +59,4 @@ pub use typed_number::*;
 #[cfg(feature = "local")]
 pub use backend::LocalBackend;
 #[cfg(feature = "local")]
-pub use library::{DATABASE_FILE, Library};
+pub use library::{BACKING_BASENAME, DATABASE_FILE, INSTRUMENTAL_BASENAME, Library, VOCALS_BASENAME};

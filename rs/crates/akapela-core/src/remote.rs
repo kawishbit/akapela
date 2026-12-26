@@ -7,7 +7,7 @@ use reqwest::{Client, Method, RequestBuilder, Response};
 use serde::de::DeserializeOwned;
 
 use crate::api::{ErrorBody, VersionInfo, paths};
-use crate::{Adjustments, Backend, Error, Result, Take, Track, TrackId};
+use crate::{Adjustments, Backend, Error, Job, JobListEntry, Result, Take, Track, TrackId};
 #[cfg(feature = "local")]
 use crate::{Audio, ErrorCode, NewTake};
 
@@ -92,6 +92,45 @@ impl Backend for RemoteBackend {
 
     async fn takes(&self, id: TrackId) -> Result<Vec<Take>> {
         self.json(self.request(Method::GET, &paths::track_takes(&id.0))).await
+    }
+
+    async fn list_jobs(&self) -> Result<Vec<JobListEntry>> {
+        self.json(self.request(Method::GET, paths::JOBS)).await
+    }
+
+    async fn job(&self, id: String) -> Result<Job> {
+        self.json(self.request(Method::GET, &paths::with_id(paths::JOB, &id))).await
+    }
+
+    async fn enqueue_job(&self, job_type: String, target_id: Option<String>) -> Result<Job> {
+        let body = serde_json::json!({ "type": job_type, "targetId": target_id });
+        self.json(self.request(Method::POST, paths::JOBS).json(&body)).await
+    }
+
+    async fn cancel_job(&self, id: String) -> Result<Job> {
+        self.json(self.request(Method::POST, &paths::with_id(paths::JOB_CANCEL, &id))).await
+    }
+
+    async fn retry_job(&self, id: String) -> Result<Job> {
+        self.json(self.request(Method::POST, &paths::with_id(paths::JOB_RETRY, &id))).await
+    }
+
+    async fn clear_finished_jobs(&self) -> Result<usize> {
+        #[derive(serde::Deserialize)]
+        struct Cleared {
+            cleared: usize,
+        }
+        let answer: Cleared = self.json(self.request(Method::POST, paths::JOBS_CLEAR)).await?;
+        Ok(answer.cleared)
+    }
+
+    async fn jobs_busy(&self) -> Result<bool> {
+        #[derive(serde::Deserialize)]
+        struct Busy {
+            busy: bool,
+        }
+        let answer: Busy = self.json(self.request(Method::GET, paths::JOBS_BUSY)).await?;
+        Ok(answer.busy)
     }
 
     #[cfg(feature = "local")]

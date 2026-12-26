@@ -1,16 +1,17 @@
 """Writes crates/akapela-app/src/icons.rs from Lucide's icon data (ISC licence).
 
-    python rs/scripts/lucide-icons.py <lucide-vue-next dist/esm/icons dir> name...
+    python rs/scripts/lucide-icons.py <lucide-vue-next dist/esm/icons dir>
 
-Each icon becomes the inner markup of a 24x24 stroked SVG, which `Icon`
-draws. Add a name and rerun to bring in another icon.
+Each icon named in `lucide-icons.txt` becomes the inner markup of a 24x24
+stroked SVG, which `Icon` draws. Add a name there and rerun to bring in
+another icon.
 """
 import re
 import sys
 from pathlib import Path
 
 source = Path(sys.argv[1])
-names = sorted(set(sys.argv[2:]))
+names = sorted(set((Path(__file__).parent / "lucide-icons.txt").read_text(encoding="utf-8").split()))
 out = Path(__file__).resolve().parent.parent / "crates/akapela-app/src/icons.rs"
 
 element = re.compile(r'\[\s*"(\w+)",\s*\{([^}]*)\}\s*\]')

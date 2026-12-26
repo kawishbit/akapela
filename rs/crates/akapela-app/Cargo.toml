@@ -10,6 +10,7 @@ name = "akapela"
 path = "src/main.rs"
 
 [dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock", "wasmbind"] }
 # The Web App talks only to its Server, so it leaves the Library out.
 akapela-core = { path = "../akapela-core", default-features = false, features = ["remote"] }
 sys-locale = "0.3"
@@ -21,6 +22,7 @@ akapela-core = { path = "../akapela-core", features = ["local", "remote"] }
 tokio = { version = "1", features = ["rt", "time"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+gloo-timers = { version = "0.3", features = ["futures"] }
 dioxus = { version = "0.7", features = ["web"] }
 sys-locale = { version = "0.3", features = ["js"] }
 web-sys = { version = "0.3", features = ["Window", "Location"] }

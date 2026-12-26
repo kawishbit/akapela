@@ -8,10 +8,12 @@ mod device;
 #[cfg(test)]
 mod i18n_keys;
 mod icons;
+mod jobs;
 mod library;
 mod shell;
 #[cfg(not(target_arch = "wasm32"))]
 mod sing;
+mod timer;
 mod ui;
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -164,6 +166,7 @@ fn Shell(backend: AppBackend) -> Element {
     let mut screen = use_context_provider(|| Signal::new(Screen::Library(String::new())));
     let mut version = use_context_provider(|| LibraryVersion(Signal::new(0))).0;
     let mut status = use_context_provider(|| ImportStatus(Signal::new(None))).0;
+    jobs::use_jobs_provider(backend.clone());
     let t = use_t();
 
     // The Web App's upload comes with the Import slice.
@@ -200,8 +203,10 @@ fn Shell(backend: AppBackend) -> Element {
             Screen::Tonight => rsx! { PlaceholderPage { title_key: "nav.tonight" } },
             Screen::Library(query) => rsx! { library::LibraryScreen { query } },
             Screen::Memos => rsx! { PlaceholderPage { title_key: "nav.memos" } },
-            Screen::Jobs => rsx! { PlaceholderPage { title_key: "nav.jobs" } },
+            Screen::Jobs => rsx! { jobs::JobsPage {} },
             Screen::Settings => rsx! { SettingsPage {} },
+            // The Track page comes with its own slice.
+            Screen::Track(_) => rsx! { PlaceholderPage { title_key: "jobs.pasteLink" } },
             // Singing in the browser comes with the web Sing slice.
             Screen::Sing(_) => rsx! { PlaceholderPage { title_key: "common.sing" } },
         }
