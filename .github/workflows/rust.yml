@@ -71,5 +71,5 @@ jobs:
       - name: cargo check
         run: |
           export RUSTFLAGS="-C target-feature=+atomics,+bulk-memory,+mutable-globals"
-          cargo "+$(cat nightly-toolchain)" check -p akapela-dsp -p akapela-audio \
+          cargo "+$(cat nightly-toolchain)" check -p akapela-core --no-default-features -p akapela-dsp -p akapela-audio \
             --target wasm32-unknown-unknown -Z build-std=std,panic_abort

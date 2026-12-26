@@ -7,7 +7,7 @@
 use std::{thread, time::Duration};
 
 use akapela_audio::Engine;
-use akapela_dsp::{Adjustments, wav};
+use akapela_dsp::{Stretch, wav};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -17,14 +17,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let seconds: u64 = rest.first().map(|s| s.parse()).transpose()?.unwrap_or(6);
 
     let engine = Engine::start();
-    engine.load(wav::read(backing)?, Adjustments::default());
+    engine.load(wav::read(backing)?, Stretch::default());
     thread::sleep(Duration::from_millis(300));
     engine.play();
     engine.record();
     for tick in 0..seconds * 4 {
         thread::sleep(Duration::from_millis(250));
         if tick == seconds * 2 {
-            engine.adjust(Adjustments { semitones: 3.0, tempo: 1.1 });
+            engine.adjust(Stretch { semitones: 3.0, tempo: 1.1 });
         }
         let s = engine.status();
         if let Some(error) = s.error {

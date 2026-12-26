@@ -11,22 +11,23 @@ use crate::Audio;
 
 pub type StretchError = SessionError;
 
-/// The live Adjustments a singer can change while the Backing Track plays.
+/// What the stretcher is asked for: the pitch and tempo half of a singer's
+/// Adjustments, which `akapela-core` turns into this.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Adjustments {
+pub struct Stretch {
     /// Pitch shift in semitones, −12..=12.
     pub semitones: f64,
     /// Playback speed: 1.0 unchanged, 0.8 slower, 1.2 faster.
     pub tempo: f64,
 }
 
-impl Default for Adjustments {
+impl Default for Stretch {
     fn default() -> Self {
         Self { semitones: 0.0, tempo: 1.0 }
     }
 }
 
-impl Adjustments {
+impl Stretch {
     fn parameters(self) -> Result<Parameters, StretchError> {
         let parameters = Parameters {
             tempo: TempoRate::new(self.tempo)?,
@@ -38,7 +39,7 @@ impl Adjustments {
     }
 }
 
-fn config(source: &Audio, output_sample_rate: u32, adjustments: Adjustments) -> Result<SessionConfig, StretchError> {
+fn config(source: &Audio, output_sample_rate: u32, adjustments: Stretch) -> Result<SessionConfig, StretchError> {
     Ok(SessionConfig {
         source_sample_rate: source.sample_rate,
         output_sample_rate,
@@ -51,12 +52,12 @@ fn config(source: &Audio, output_sample_rate: u32, adjustments: Adjustments) -> 
 }
 
 /// Offline: the whole Backing Track through the stretch, as the Mix render does.
-pub fn render(source: &Audio, output_sample_rate: u32, adjustments: Adjustments) -> Result<Audio, StretchError> {
+pub fn render(source: &Audio, output_sample_rate: u32, adjustments: Stretch) -> Result<Audio, StretchError> {
     let rendered = timestretch::render(&source.samples, config(source, output_sample_rate, adjustments)?)?;
     Ok(Audio { samples: rendered.samples, sample_rate: output_sample_rate, channels: source.channels })
 }
 
-/// Live: pulls stretched audio block by block while the Adjustments change.
+/// Live: pulls stretched audio block by block while the Stretch change.
 ///
 /// Does FFT work, so it belongs on a worker thread that keeps a ring buffer
 /// ahead of the audio callback, never in the callback itself.
@@ -64,11 +65,11 @@ pub struct Stretcher {
     session: StreamSession,
     source: Arc<Audio>,
     next_command: u64,
-    adjustments: Adjustments,
+    adjustments: Stretch,
 }
 
 impl Stretcher {
-    pub fn new(source: Arc<Audio>, output_sample_rate: u32, adjustments: Adjustments) -> Result<Self, StretchError> {
+    pub fn new(source: Arc<Audio>, output_sample_rate: u32, adjustments: Stretch) -> Result<Self, StretchError> {
         let session = PreparedSession::new(config(&source, output_sample_rate, adjustments)?)?.activate();
         Ok(Self { session, source, next_command: 1, adjustments })
     }
@@ -77,12 +78,12 @@ impl Stretcher {
         self.source.channels
     }
 
-    pub fn adjustments(&self) -> Adjustments {
+    pub fn adjustments(&self) -> Stretch {
         self.adjustments
     }
 
     /// Takes effect at the next block the stretch renders.
-    pub fn set(&mut self, adjustments: Adjustments) -> Result<(), StretchError> {
+    pub fn set(&mut self, adjustments: Stretch) -> Result<(), StretchError> {
         let parameters = adjustments.parameters()?;
         let at = self.session.commit_horizon();
         self.session.schedule(self.next_command, at, parameters)?;
@@ -156,7 +157,7 @@ mod tests {
     #[test]
     fn live_pull_matches_requested_tempo() {
         let source = sine(440.0, 2.0, 48_000);
-        let mut stretcher = Stretcher::new(source, 48_000, Adjustments { semitones: 0.0, tempo: 0.8 }).unwrap();
+        let mut stretcher = Stretcher::new(source, 48_000, Stretch { semitones: 0.0, tempo: 0.8 }).unwrap();
         let mut block = vec![0.0; 512 * 2];
         let mut total = 0;
         loop {
@@ -174,10 +175,10 @@ mod tests {
     #[test]
     fn adjustments_change_mid_stream() {
         let source = sine(440.0, 1.0, 44_100);
-        let mut stretcher = Stretcher::new(source, 48_000, Adjustments::default()).unwrap();
+        let mut stretcher = Stretcher::new(source, 48_000, Stretch::default()).unwrap();
         let mut block = vec![0.0; 256 * 2];
         stretcher.pull(&mut block).unwrap();
-        stretcher.set(Adjustments { semitones: 3.0, tempo: 1.1 }).unwrap();
+        stretcher.set(Stretch { semitones: 3.0, tempo: 1.1 }).unwrap();
         while stretcher.pull(&mut block).unwrap() == 256 {}
         assert!(stretcher.finished());
     }

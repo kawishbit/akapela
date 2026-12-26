@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use akapela_audio::{Engine, Status};
-use akapela_core::{Adjustments, Backend, NewTake, TrackId};
+use akapela_core::{Adjustments, Backend, NewTake, TEMPO_PERCENT_MAX, TEMPO_PERCENT_MIN, TrackId};
 use dioxus::prelude::*;
 
 use crate::{AppBackend, Screen, clock};
@@ -15,8 +15,7 @@ pub fn SingScreen(id: TrackId) -> Element {
     let engine = use_context::<Engine>();
     let mut screen = use_context::<Signal<Screen>>();
     let mut status = use_signal(Status::default);
-    let mut semitones = use_signal(|| 0.0f64);
-    let mut tempo = use_signal(|| 1.0f64);
+    let mut adjustments = use_signal(Adjustments::default);
     let mut message = use_signal(String::new);
     let mut saving = use_signal(|| false);
     let mut takes_refresh = use_signal(|| 0u32);
@@ -30,9 +29,8 @@ pub fn SingScreen(id: TrackId) -> Element {
             async move {
                 let track = backend.track(id.clone()).await?;
                 let backing = backend.backing(id).await?;
-                semitones.set(track.adjustments.semitones);
-                tempo.set(track.adjustments.tempo);
-                engine.load(backing, track.adjustments);
+                adjustments.set(track.adjustments);
+                engine.load(backing, track.adjustments.stretch());
                 Ok::<_, akapela_core::Error>(track)
             }
         }
@@ -77,11 +75,11 @@ pub fn SingScreen(id: TrackId) -> Element {
     let adjust = {
         let (backend, engine, id) = (backend.clone(), engine.clone(), id.clone());
         move || {
-            let adjustments = Adjustments { semitones: semitones(), tempo: tempo() };
-            engine.adjust(adjustments);
+            let chosen = adjustments();
+            engine.adjust(chosen.stretch());
             let (backend, id) = (backend.clone(), id.clone());
             spawn(async move {
-                if let Err(e) = backend.set_adjustments(id, adjustments).await {
+                if let Err(e) = backend.set_adjustments(id, chosen).await {
                     message.set(format!("Could not remember the Adjustments: {e}"));
                 }
             });
@@ -103,7 +101,10 @@ pub fn SingScreen(id: TrackId) -> Element {
         let (backend, engine, id) = (backend.clone(), engine.clone(), id.clone());
         move |_| {
             let (backend, engine, id) = (backend.clone(), engine.clone(), id.clone());
-            let adjustments = Adjustments { semitones: semitones(), tempo: tempo() };
+            let (sung, backing_source, stem_levels) = match &*track.peek() {
+                Some(Ok(track)) => (adjustments(), track.backing_source, track.stem_levels),
+                _ => (adjustments(), Default::default(), Default::default()),
+            };
             saving.set(true);
             spawn(async move {
                 // Collecting the last buffered samples blocks for a moment.
@@ -120,7 +121,9 @@ pub fn SingScreen(id: TrackId) -> Element {
                         let new = NewTake {
                             audio: take.audio,
                             start_position_seconds: take.backing_offset_seconds,
-                            adjustments,
+                            adjustments: sung,
+                            backing_source,
+                            stem_levels,
                         };
                         match backend.save_take(id, new).await {
                             Ok(saved) => message.set(format!("Saved a {} Take", clock(saved.duration_ms))),
@@ -139,8 +142,10 @@ pub fn SingScreen(id: TrackId) -> Element {
     let progress = if s.duration_seconds > 0.0 { s.position_seconds / s.duration_seconds * 100.0 } else { 0.0 };
     let level = (s.input_peak.sqrt() * 100.0).min(100.0);
     let ready = matches!(&*track.read(), Some(Ok(_))) && s.duration_seconds > 0.0;
-    let pitch_fill = (semitones() + 12.0) / 24.0 * 100.0;
-    let tempo_fill = (tempo() - 0.75) / 0.5 * 100.0;
+    let pitch = adjustments().pitch_semitones;
+    let tempo = adjustments().tempo_percent;
+    let pitch_fill = (pitch + 12) as f64 / 24.0 * 100.0;
+    let tempo_fill = (tempo as i64 - TEMPO_PERCENT_MIN) as f64 / (TEMPO_PERCENT_MAX - TEMPO_PERCENT_MIN) as f64 * 100.0;
 
     rsx! {
         main { class: "page sing",
@@ -160,8 +165,8 @@ pub fn SingScreen(id: TrackId) -> Element {
             section { class: "panel",
                 div { class: "progress", div { style: "width: {progress}%" } }
                 div { class: "row spread",
-                    span { class: "muted", "{clock((s.position_seconds * 1000.0) as u64)}" }
-                    span { class: "muted", "{clock((s.duration_seconds * 1000.0) as u64)}" }
+                    span { class: "muted", "{clock((s.position_seconds * 1000.0) as i64)}" }
+                    span { class: "muted", "{clock((s.duration_seconds * 1000.0) as i64)}" }
                 }
                 div { class: "transport",
                     if s.playing {
@@ -183,18 +188,18 @@ pub fn SingScreen(id: TrackId) -> Element {
 
             section { class: "panel",
                 h2 { "Adjustments" }
-                label { r#for: "pitch", "Pitch {semitones():+.0} st" }
-                input { id: "pitch", r#type: "range", min: "-12", max: "12", step: "1", value: "{semitones}",
+                label { r#for: "pitch", "Pitch {pitch:+} st" }
+                input { id: "pitch", r#type: "range", min: "-12", max: "12", step: "1", value: "{pitch}",
                     style: "--range-fill: {pitch_fill}%",
                     oninput: { let adjust = adjust.clone(); move |e: FormEvent| {
-                        semitones.set(e.value().parse().unwrap_or(0.0)); adjust();
+                        adjustments.write().pitch_semitones = e.value().parse().unwrap_or(0); adjust();
                     }}
                 }
-                label { r#for: "tempo", "Tempo {tempo() * 100.0:.0}%" }
-                input { id: "tempo", r#type: "range", min: "0.75", max: "1.25", step: "0.05", value: "{tempo}",
+                label { r#for: "tempo", "Tempo {tempo}%" }
+                input { id: "tempo", r#type: "range", min: "{TEMPO_PERCENT_MIN}", max: "{TEMPO_PERCENT_MAX}", step: "1", value: "{tempo}",
                     style: "--range-fill: {tempo_fill}%",
                     oninput: { let adjust = adjust.clone(); move |e: FormEvent| {
-                        tempo.set(e.value().parse().unwrap_or(1.0)); adjust();
+                        adjustments.write().tempo_percent = e.value().parse().unwrap_or(100); adjust();
                     }}
                 }
             }
@@ -214,7 +219,7 @@ pub fn SingScreen(id: TrackId) -> Element {
                                     span { class: "take-name", "Take {list.len() - n}" }
                                     span { class: "muted",
                                         "{clock(take.duration_ms)} from {clock(take.start_position_ms)} · "
-                                        "{take.adjustments.semitones:+.0} st · {take.adjustments.tempo * 100.0:.0}%"
+                                        "{take.adjustments.pitch_semitones:+} st · {take.adjustments.tempo_percent}%"
                                     }
                                 }
                             }

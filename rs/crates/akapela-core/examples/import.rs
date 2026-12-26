@@ -13,11 +13,16 @@ fn main() {
     for file in args {
         let started = Instant::now();
         match library.import_file(file.as_ref()) {
-            Ok(track) => println!("imported {:?}: {} ms in {:.1?}", track.title, track.duration_ms, started.elapsed()),
+            Ok(track) => println!(
+                "imported {:?}: {} ms in {:.1?}",
+                track.title,
+                track.duration_ms.unwrap_or(0),
+                started.elapsed()
+            ),
             Err(e) => println!("{file}: {e}"),
         }
     }
     for track in library.tracks().expect("list tracks") {
-        println!("{}  {:>8} ms  {}", track.id, track.duration_ms, track.title);
+        println!("{}  {:>8} ms  {}", track.id, track.duration_ms.unwrap_or(0), track.title);
     }
 }

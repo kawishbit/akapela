@@ -1,10 +1,15 @@
-//! The Library on disk: one SQLite database for what the UI lists, and one
-//! directory per Track for its audio, as in the server's data directory.
+//! The Library on disk, laid out as the Nuxt app laid out its data directory,
+//! so an existing install opens here as it is:
 //!
 //! ```text
-//! <dir>/library.db
-//! <dir>/tracks/<track id>/backing.wav
+//! <dir>/akapela.db
+//! <dir>/tracks/<track id>/original.<ext>       the Source as delivered
+//! <dir>/tracks/<track id>/backing.<format>     the Backing Track master
+//! <dir>/tracks/<track id>/instrumental.<format>, vocals.<format>   the Stems
+//! <dir>/tracks/<track id>/cover.<ext>
 //! <dir>/tracks/<track id>/takes/<take id>.wav
+//! <dir>/tracks/<track id>/mixes/
+//! <dir>/cache/models/                          Separation Models
 //! ```
 
 use std::path::{Path, PathBuf};
@@ -12,37 +17,20 @@ use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use akapela_dsp::wav;
+use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row, params};
+use serde_json::Value;
 
-use crate::{Adjustments, Audio, Error, NewTake, Result, Take, TakeId, Track, TrackId, decode};
+use crate::{
+    Adjustments, Audio, AudioFormat, BackingSource, EffectsTarget, Error, ErrorCode, ImportState, Job, JobState,
+    JobType, Lyrics, LyricsKind, LyricsProviderName, Mix, NewTake, Preset, QueueEntry, Result, SeparationModel,
+    SeparationState, Settings, SourceKind, StemLevels, Take, TakeId, Track, TrackId, TrackSong, decode, migrate,
+};
 
-/// Each entry upgrades the schema by one version (`PRAGMA user_version`).
-/// Append only: a shipped migration is never edited.
-const MIGRATIONS: &[&str] = &[r#"
-    CREATE TABLE tracks (
-        id TEXT PRIMARY KEY,
-        title TEXT NOT NULL,
-        artist TEXT,
-        duration_ms INTEGER NOT NULL,
-        source_kind TEXT NOT NULL CHECK (source_kind IN ('upload')),
-        source_ref TEXT NOT NULL,
-        semitones REAL NOT NULL DEFAULT 0,
-        tempo REAL NOT NULL DEFAULT 1,
-        created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL
-    );
-    CREATE TABLE takes (
-        id TEXT PRIMARY KEY,
-        track_id TEXT NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
-        start_position_ms INTEGER NOT NULL,
-        duration_ms INTEGER NOT NULL,
-        file_path TEXT NOT NULL,
-        semitones REAL NOT NULL,
-        tempo REAL NOT NULL,
-        created_at INTEGER NOT NULL
-    );
-    CREATE INDEX takes_track ON takes(track_id, created_at);
-"#];
+/// The database file, named as the Nuxt app named it.
+pub const DATABASE_FILE: &str = "akapela.db";
+/// The one settings row: one singer's library, so nothing to key them by.
+const SETTINGS_ROW_ID: i64 = 1;
 
 pub struct Library {
     dir: PathBuf,
@@ -51,14 +39,19 @@ pub struct Library {
 
 impl Library {
     /// Opens the Library in `dir`, creating it and bringing its schema up to
-    /// date if needed.
+    /// date if needed, with the pragmas the Nuxt app opened it with.
     pub fn open(dir: impl Into<PathBuf>) -> Result<Library> {
+        Library::open_with(dir, &migrate::migrations())
+    }
+
+    pub(crate) fn open_with(dir: impl Into<PathBuf>, migrations: &[migrate::Migration]) -> Result<Library> {
         let dir = dir.into();
         std::fs::create_dir_all(dir.join("tracks"))?;
-        let mut db = Connection::open(dir.join("library.db"))?;
-        db.pragma_update(None, "foreign_keys", true)?;
-        db.pragma_update(None, "journal_mode", "WAL")?;
-        migrate(&mut db)?;
+        let mut db = Connection::open(dir.join(DATABASE_FILE)).map_err(database)?;
+        db.pragma_update(None, "journal_mode", "WAL").map_err(database)?;
+        db.pragma_update(None, "busy_timeout", 5000).map_err(database)?;
+        db.pragma_update(None, "foreign_keys", true).map_err(database)?;
+        migrate::run(&mut db, migrations)?;
         Ok(Library { dir, db: Mutex::new(db) })
     }
 
@@ -66,91 +59,166 @@ impl Library {
         &self.dir
     }
 
+    /// Where a Track's files live.
+    pub fn track_dir(&self, id: &TrackId) -> PathBuf {
+        self.dir.join("tracks").join(&id.0)
+    }
+
+    /// Where downloaded Separation Models are kept.
+    pub fn models_dir(&self) -> PathBuf {
+        self.dir.join("cache").join("models")
+    }
+
+    fn query<T>(&self, sql: &str, args: impl rusqlite::Params, map: fn(&Row) -> rusqlite::Result<T>) -> Result<Vec<T>> {
+        let db = self.db.lock().unwrap();
+        let mut statement = db.prepare(sql).map_err(database)?;
+        let rows =
+            statement.query_map(args, map).map_err(database)?.collect::<rusqlite::Result<_>>().map_err(database)?;
+        Ok(rows)
+    }
+
     /// Every Track, newest first.
     pub fn tracks(&self) -> Result<Vec<Track>> {
-        let db = self.db.lock().unwrap();
-        let mut query = db.prepare(&format!("SELECT {TRACK_COLUMNS} FROM tracks ORDER BY created_at DESC, id DESC"))?;
-        let tracks = query.query_map([], track_from_row)?.collect::<rusqlite::Result<_>>()?;
-        Ok(tracks)
+        self.query(
+            &format!("SELECT {TRACK_COLUMNS} FROM tracks ORDER BY created_at DESC, rowid DESC"),
+            [],
+            track_from_row,
+        )
     }
 
     pub fn track(&self, id: &TrackId) -> Result<Track> {
         let db = self.db.lock().unwrap();
         db.query_row(&format!("SELECT {TRACK_COLUMNS} FROM tracks WHERE id = ?1"), [&id.0], track_from_row)
-            .optional()?
-            .ok_or(Error::TrackNotFound)
+            .optional()
+            .map_err(database)?
+            .ok_or_else(track_not_found)
     }
 
-    /// Imports an audio file as a new Track, titled after the file name.
+    /// Imports an audio file as a new Track, titled after the file name. The
+    /// file is kept as the Track's original, and its audio becomes the
+    /// Backing Track.
     pub fn import_file(&self, path: &Path) -> Result<Track> {
+        let file_name = path.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        let extension = crate::upload_extension(&file_name)
+            .ok_or_else(|| Error::new(ErrorCode::unsupportedUpload, crate::UNSUPPORTED_UPLOAD_MESSAGE))?;
         let audio = decode::file(path)?;
         let title = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "Untitled".into());
-        let source_ref = path.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-        self.import_audio(&title, &source_ref, audio)
+        self.insert_track(&title, &file_name, audio, |dir| {
+            std::fs::copy(path, dir.join(format!("original.{extension}")))?;
+            Ok(())
+        })
     }
 
-    /// Imports already-decoded audio as a new Track. Its Backing Track is
-    /// stored as 16-bit WAV, at most stereo.
+    /// Imports already-decoded audio as a new Track.
     pub fn import_audio(&self, title: &str, source_ref: &str, audio: Audio) -> Result<Track> {
+        self.insert_track(title, source_ref, audio, |_| Ok(()))
+    }
+
+    /// Writes the Backing Track as 16-bit WAV, at most stereo, and inserts a
+    /// ready upload Track. Nothing is left behind if either fails.
+    fn insert_track(
+        &self,
+        title: &str,
+        source_ref: &str,
+        audio: Audio,
+        keep_original: impl FnOnce(&Path) -> Result<()>,
+    ) -> Result<Track> {
         let audio = audio.to_stereo_or_mono();
-        let id = TrackId(uuid::Uuid::now_v7().to_string());
-        let track_dir = self.track_dir(&id);
-        std::fs::create_dir_all(track_dir.join("takes"))?;
-        if let Err(error) = wav::write_pcm16(track_dir.join("backing.wav"), &audio) {
-            let _ = std::fs::remove_dir_all(&track_dir);
-            return Err(Error::wav(error));
-        }
+        let id = TrackId(new_id());
+        let dir = self.track_dir(&id);
         let now = now_ms();
         let track = Track {
             id,
             title: title.to_owned(),
             artist: None,
-            duration_ms: (audio.seconds() * 1000.0).round() as u64,
+            duration_ms: Some((audio.seconds() * 1000.0).round() as i64),
+            cover_path: None,
+            source_kind: SourceKind::Upload,
             source_ref: source_ref.to_owned(),
+            import_state: ImportState::Ready,
+            separation_state: SeparationState::None,
+            backing_source: BackingSource::Original,
+            stem_levels: StemLevels::default(),
+            stems_model: None,
             adjustments: Adjustments::default(),
+            song: None,
+            lyrics_provider: self.settings()?.default_lyrics_provider,
+            lyrics_offset_ms: 0,
+            title_edited: false,
+            artist_edited: false,
+            cover_edited: false,
             created_at: now,
+            updated_at: now,
         };
-        let inserted = self.db.lock().unwrap().execute(
-            "INSERT INTO tracks (id, title, artist, duration_ms, source_kind, source_ref, semitones, tempo, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, 'upload', ?5, ?6, ?7, ?8, ?8)",
-            params![
-                track.id.0,
-                track.title,
-                track.artist,
-                track.duration_ms,
-                track.source_ref,
-                track.adjustments.semitones,
-                track.adjustments.tempo,
-                now
-            ],
-        );
-        if let Err(error) = inserted {
-            let _ = std::fs::remove_dir_all(&track_dir);
-            return Err(error.into());
+        let written = (|| {
+            std::fs::create_dir_all(&dir)?;
+            keep_original(&dir)?;
+            wav::write_pcm16(dir.join("backing.wav"), &audio).map_err(|e| Error::unexpected(format!("WAV: {e}")))?;
+            self.db
+                .lock()
+                .unwrap()
+                .execute(
+                    "INSERT INTO tracks (id, title, artist, duration_ms, source_kind, source_ref, import_state,
+                     separation_state, backing_source, stem_levels, adjustments, lyrics_provider, lyrics_offset_ms,
+                     created_at, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, 0, ?13, ?13)",
+                    params![
+                        track.id.0,
+                        track.title,
+                        track.artist,
+                        track.duration_ms,
+                        track.source_kind.as_str(),
+                        track.source_ref,
+                        track.import_state.as_str(),
+                        track.separation_state.as_str(),
+                        track.backing_source.as_str(),
+                        serde_json::to_string(&track.stem_levels)?,
+                        serde_json::to_string(&track.adjustments)?,
+                        track.lyrics_provider.as_str(),
+                        now
+                    ],
+                )
+                .map_err(database)?;
+            Ok(())
+        })();
+        if let Err(error) = written {
+            let _ = std::fs::remove_dir_all(&dir);
+            return Err(error);
         }
         Ok(track)
     }
 
-    /// The Track's Backing Track, ready for the engine.
+    /// The Track's Backing Track master, whichever Audio Format it was stored in.
     pub fn backing(&self, id: &TrackId) -> Result<Audio> {
         self.track(id)?;
-        wav::read(self.track_dir(id).join("backing.wav")).map_err(Error::wav)
+        let dir = self.track_dir(id);
+        let path = AudioFormat::ALL
+            .iter()
+            .map(|format| dir.join(format!("backing.{}", format.as_str())))
+            .find(|path| path.exists())
+            .ok_or_else(|| Error::new(ErrorCode::fileNotFound, "This Track has no Backing Track."))?;
+        decode::file(&path)
     }
 
     /// Remembers the Adjustments last used on a Track.
-    pub fn set_adjustments(&self, id: &TrackId, adjustments: Adjustments) -> Result<()> {
-        let changed = self.db.lock().unwrap().execute(
-            "UPDATE tracks SET semitones = ?2, tempo = ?3, updated_at = ?4 WHERE id = ?1",
-            params![id.0, adjustments.semitones, adjustments.tempo, now_ms()],
-        )?;
-        if changed == 0 { Err(Error::TrackNotFound) } else { Ok(()) }
+    pub fn set_adjustments(&self, id: &TrackId, adjustments: &Adjustments) -> Result<()> {
+        let changed = self
+            .db
+            .lock()
+            .unwrap()
+            .execute(
+                "UPDATE tracks SET adjustments = ?2, updated_at = ?3 WHERE id = ?1",
+                params![id.0, serde_json::to_string(adjustments)?, now_ms()],
+            )
+            .map_err(database)?;
+        if changed == 0 { Err(track_not_found()) } else { Ok(()) }
     }
 
-    /// Deletes a Track, its Takes and its files.
+    /// Deletes a Track, everything stored for it, and its files.
     pub fn delete_track(&self, id: &TrackId) -> Result<()> {
-        let changed = self.db.lock().unwrap().execute("DELETE FROM tracks WHERE id = ?1", [&id.0])?;
+        let changed = self.db.lock().unwrap().execute("DELETE FROM tracks WHERE id = ?1", [&id.0]).map_err(database)?;
         if changed == 0 {
-            return Err(Error::TrackNotFound);
+            return Err(track_not_found());
         }
         match std::fs::remove_dir_all(self.track_dir(id)) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
@@ -161,192 +229,358 @@ impl Library {
     /// Stores a Take of a Track: the dry vocal as 32-bit float WAV (ADR 0006).
     pub fn save_take(&self, track_id: &TrackId, take: NewTake) -> Result<Take> {
         self.track(track_id)?;
-        let id = TakeId(uuid::Uuid::now_v7().to_string());
+        let id = TakeId(new_id());
         let file_path = format!("takes/{id}.wav");
         let path = self.track_dir(track_id).join(&file_path);
         std::fs::create_dir_all(path.parent().expect("takes dir"))?;
-        wav::write(&path, &take.audio).map_err(Error::wav)?;
+        wav::write(&path, &take.audio).map_err(|e| Error::unexpected(format!("WAV: {e}")))?;
+        let now = now_ms();
         let saved = Take {
             id,
             track_id: track_id.clone(),
-            start_position_ms: (take.start_position_seconds.max(0.0) * 1000.0).round() as u64,
-            duration_ms: (take.audio.seconds() * 1000.0).round() as u64,
+            start_position_ms: (take.start_position_seconds.max(0.0) * 1000.0).round() as i64,
+            duration_ms: (take.audio.seconds() * 1000.0).round() as i64,
+            file_path,
             adjustments: take.adjustments,
-            created_at: now_ms(),
+            backing_source: take.backing_source,
+            stem_levels: take.stem_levels,
+            latency_nudge_ms: 0,
+            vocal_gain: 1.0,
+            backing_gain: 1.0,
+            created_at: now,
+            updated_at: now,
         };
         let inserted = self.db.lock().unwrap().execute(
-            "INSERT INTO takes (id, track_id, start_position_ms, duration_ms, file_path, semitones, tempo, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            "INSERT INTO takes (id, track_id, start_position_ms, duration_ms, file_path, adjustments, backing_source,
+             stem_levels, latency_nudge_ms, vocal_gain, backing_gain, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 0, 1, 1, ?9, ?9)",
             params![
                 saved.id.0,
                 saved.track_id.0,
                 saved.start_position_ms,
                 saved.duration_ms,
-                file_path,
-                saved.adjustments.semitones,
-                saved.adjustments.tempo,
-                saved.created_at
+                saved.file_path,
+                serde_json::to_string(&saved.adjustments)?,
+                saved.backing_source.as_str(),
+                serde_json::to_string(&saved.stem_levels)?,
+                now
             ],
         );
         if let Err(error) = inserted {
             let _ = std::fs::remove_file(&path);
-            return Err(error.into());
+            return Err(database(error));
         }
         Ok(saved)
     }
 
     /// A Track's Takes, newest first.
     pub fn takes(&self, track_id: &TrackId) -> Result<Vec<Take>> {
-        let db = self.db.lock().unwrap();
-        let mut query = db.prepare(
-            "SELECT id, track_id, start_position_ms, duration_ms, semitones, tempo, created_at
-             FROM takes WHERE track_id = ?1 ORDER BY created_at DESC, id DESC",
-        )?;
-        let takes = query
-            .query_map([&track_id.0], |row| {
-                Ok(Take {
-                    id: TakeId(row.get(0)?),
-                    track_id: TrackId(row.get(1)?),
-                    start_position_ms: row.get(2)?,
-                    duration_ms: row.get(3)?,
-                    adjustments: Adjustments { semitones: row.get(4)?, tempo: row.get(5)? },
-                    created_at: row.get(6)?,
-                })
-            })?
-            .collect::<rusqlite::Result<_>>()?;
-        Ok(takes)
+        self.query(
+            &format!("SELECT {TAKE_COLUMNS} FROM takes WHERE track_id = ?1 ORDER BY created_at DESC, rowid DESC"),
+            [&track_id.0],
+            take_from_row,
+        )
     }
 
     /// Where a Take's vocal is stored.
     pub fn take_path(&self, take: &Take) -> PathBuf {
-        self.track_dir(&take.track_id).join(format!("takes/{}.wav", take.id))
+        self.track_dir(&take.track_id).join(&take.file_path)
     }
 
-    fn track_dir(&self, id: &TrackId) -> PathBuf {
-        self.dir.join("tracks").join(&id.0)
+    /// A Take's Mixes, newest first.
+    pub fn mixes(&self, take_id: &TakeId) -> Result<Vec<Mix>> {
+        self.query(
+            &format!("SELECT {MIX_COLUMNS} FROM mixes WHERE take_id = ?1 ORDER BY created_at DESC, rowid DESC"),
+            [&take_id.0],
+            mix_from_row,
+        )
+    }
+
+    /// Every Job, newest first.
+    pub fn jobs(&self) -> Result<Vec<Job>> {
+        self.query(&format!("SELECT {JOB_COLUMNS} FROM jobs ORDER BY created_at DESC, rowid DESC"), [], job_from_row)
+    }
+
+    /// The built-in Presets in the order they shipped, then the singer's own, newest first.
+    pub fn presets(&self) -> Result<Vec<Preset>> {
+        self.query(
+            &format!(
+                "SELECT {PRESET_COLUMNS} FROM presets ORDER BY built_in DESC,
+                 CASE WHEN built_in THEN rowid END ASC, created_at DESC, rowid DESC"
+            ),
+            [],
+            preset_from_row,
+        )
+    }
+
+    /// The library's settings. A fresh install has no row and reads the defaults.
+    pub fn settings(&self) -> Result<Settings> {
+        let db = self.db.lock().unwrap();
+        let row = db
+            .query_row(
+                "SELECT default_lyrics_provider, mic_processing_default, monitoring_default, cpu_cores,
+                 separation_model, audio_format, hardware_acceleration FROM settings WHERE id = ?1",
+                [SETTINGS_ROW_ID],
+                |row| {
+                    Ok(Settings {
+                        default_lyrics_provider: text(row, 0, LyricsProviderName::parse)?,
+                        mic_processing_default: row.get(1)?,
+                        monitoring_default: row.get(2)?,
+                        cpu_cores: row.get(3)?,
+                        separation_model: optional_text(row, 4, SeparationModel::parse)?,
+                        audio_format: text(row, 5, AudioFormat::parse)?,
+                        hardware_acceleration: row.get(6)?,
+                    })
+                },
+            )
+            .optional()
+            .map_err(database)?;
+        Ok(row.unwrap_or_default())
+    }
+
+    /// The Queue, in singing order.
+    pub fn queue(&self) -> Result<Vec<QueueEntry>> {
+        self.query(
+            "SELECT id, track_id, singer_name, position, created_at FROM queue_entries ORDER BY position, created_at",
+            [],
+            |row| {
+                Ok(QueueEntry {
+                    id: row.get(0)?,
+                    track_id: TrackId(row.get(1)?),
+                    singer_name: row.get(2)?,
+                    position: row.get(3)?,
+                    created_at: row.get(4)?,
+                })
+            },
+        )
+    }
+
+    /// A Track's Lyrics, when it has any.
+    pub fn lyrics(&self, track_id: &TrackId) -> Result<Option<Lyrics>> {
+        let db = self.db.lock().unwrap();
+        db.query_row(
+            "SELECT track_id, provider, kind, lines, fetched_at FROM lyrics WHERE track_id = ?1",
+            [&track_id.0],
+            |row| {
+                Ok(Lyrics {
+                    track_id: TrackId(row.get(0)?),
+                    provider: text(row, 1, LyricsProviderName::parse)?,
+                    kind: text(row, 2, LyricsKind::parse)?,
+                    lines: json(row, 3)?,
+                    fetched_at: row.get(4)?,
+                })
+            },
+        )
+        .optional()
+        .map_err(database)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_db<T>(&self, work: impl FnOnce(&Connection) -> T) -> T {
+        work(&self.db.lock().unwrap())
     }
 }
 
-const TRACK_COLUMNS: &str = "id, title, artist, duration_ms, source_ref, semitones, tempo, created_at";
+fn database(error: rusqlite::Error) -> Error {
+    Error::unexpected(format!("Database: {error}"))
+}
+
+fn track_not_found() -> Error {
+    Error::new(ErrorCode::trackNotFound, "No such Track.")
+}
+
+fn conversion(index: usize, kind: Type, message: String) -> rusqlite::Error {
+    rusqlite::Error::FromSqlConversionFailure(index, kind, message.into())
+}
+
+/// A text column holding one of an enum's values.
+fn text<T>(row: &Row, index: usize, parse: fn(&str) -> Option<T>) -> rusqlite::Result<T> {
+    let value: String = row.get(index)?;
+    parse(&value).ok_or_else(|| conversion(index, Type::Text, format!("unknown value {value:?}")))
+}
+
+fn optional_text<T>(row: &Row, index: usize, parse: fn(&str) -> Option<T>) -> rusqlite::Result<Option<T>> {
+    match row.get::<_, Option<String>>(index)? {
+        None => Ok(None),
+        Some(value) => {
+            parse(&value).map(Some).ok_or_else(|| conversion(index, Type::Text, format!("unknown value {value:?}")))
+        }
+    }
+}
+
+fn json<T: serde::de::DeserializeOwned>(row: &Row, index: usize) -> rusqlite::Result<T> {
+    let value: String = row.get(index)?;
+    serde_json::from_str(&value).map_err(|e| conversion(index, Type::Text, e.to_string()))
+}
+
+fn json_value(row: &Row, index: usize) -> rusqlite::Result<Value> {
+    json(row, index)
+}
+
+/// Adjustments as stored. Rows from before an Adjustment existed lack it and
+/// read with its default, as they did in the Nuxt app.
+fn adjustments(row: &Row, index: usize) -> rusqlite::Result<Adjustments> {
+    let value = json_value(row, index)?;
+    Adjustments::parse(&value).map_err(|e| conversion(index, Type::Text, e.message))
+}
+
+fn stem_levels(row: &Row, index: usize) -> rusqlite::Result<StemLevels> {
+    StemLevels::parse(&json_value(row, index)?).map_err(|e| conversion(index, Type::Text, e.message))
+}
+
+fn backing_source(row: &Row, index: usize) -> rusqlite::Result<BackingSource> {
+    let value: String = row.get(index)?;
+    BackingSource::parse(&value).map_err(|e| conversion(index, Type::Text, e.message))
+}
+
+const TRACK_COLUMNS: &str = "id, title, artist, duration_ms, cover_path, source_kind, source_ref, import_state, \
+    separation_state, backing_source, stem_levels, stems_model, adjustments, song_artist, song_title, \
+    song_provider_ids, song_album_art_url, lyrics_provider, lyrics_offset_ms, title_edited, artist_edited, \
+    cover_edited, created_at, updated_at";
 
 fn track_from_row(row: &Row) -> rusqlite::Result<Track> {
+    let song = match (row.get::<_, Option<String>>(13)?, row.get::<_, Option<String>>(14)?) {
+        (Some(artist), Some(title)) => Some(TrackSong {
+            artist,
+            title,
+            provider_ids: match row.get::<_, Option<String>>(15)? {
+                Some(ids) => serde_json::from_str(&ids).map_err(|e| conversion(15, Type::Text, e.to_string()))?,
+                None => Default::default(),
+            },
+            album_art_url: row.get(16)?,
+        }),
+        _ => None,
+    };
     Ok(Track {
         id: TrackId(row.get(0)?),
         title: row.get(1)?,
         artist: row.get(2)?,
         duration_ms: row.get(3)?,
-        source_ref: row.get(4)?,
-        adjustments: Adjustments { semitones: row.get(5)?, tempo: row.get(6)? },
-        created_at: row.get(7)?,
+        cover_path: row.get(4)?,
+        source_kind: text(row, 5, SourceKind::parse)?,
+        source_ref: row.get(6)?,
+        import_state: text(row, 7, ImportState::parse)?,
+        separation_state: text(row, 8, SeparationState::parse)?,
+        backing_source: backing_source(row, 9)?,
+        stem_levels: stem_levels(row, 10)?,
+        stems_model: optional_text(row, 11, SeparationModel::parse)?,
+        adjustments: adjustments(row, 12)?,
+        song,
+        lyrics_provider: text(row, 17, LyricsProviderName::parse)?,
+        lyrics_offset_ms: row.get(18)?,
+        title_edited: row.get(19)?,
+        artist_edited: row.get(20)?,
+        cover_edited: row.get(21)?,
+        created_at: row.get(22)?,
+        updated_at: row.get(23)?,
     })
 }
 
-fn migrate(db: &mut Connection) -> Result<()> {
-    let version: usize = db.pragma_query_value(None, "user_version", |row| row.get(0))?;
-    for (index, migration) in MIGRATIONS.iter().enumerate().skip(version) {
-        let tx = db.transaction()?;
-        tx.execute_batch(migration)?;
-        tx.pragma_update(None, "user_version", index + 1)?;
-        tx.commit()?;
-    }
-    Ok(())
+const TAKE_COLUMNS: &str = "id, track_id, start_position_ms, duration_ms, file_path, adjustments, backing_source, \
+    stem_levels, latency_nudge_ms, vocal_gain, backing_gain, created_at, updated_at";
+
+fn take_from_row(row: &Row) -> rusqlite::Result<Take> {
+    Ok(Take {
+        id: TakeId(row.get(0)?),
+        track_id: TrackId(row.get(1)?),
+        start_position_ms: row.get(2)?,
+        duration_ms: row.get(3)?,
+        file_path: row.get(4)?,
+        adjustments: adjustments(row, 5)?,
+        backing_source: backing_source(row, 6)?,
+        stem_levels: stem_levels(row, 7)?,
+        latency_nudge_ms: row.get(8)?,
+        vocal_gain: row.get(9)?,
+        backing_gain: row.get(10)?,
+        created_at: row.get(11)?,
+        updated_at: row.get(12)?,
+    })
 }
 
-fn now_ms() -> i64 {
+const MIX_COLUMNS: &str = "id, take_id, mp3_path, wav_path, wav_requested, pitch_semitones, tempo_percent, linked, \
+    reverb_amount, lowpass_hz, effects_target, backing_source, stem_levels, latency_nudge_ms, vocal_gain, \
+    backing_gain, job_id, created_at, updated_at";
+
+fn mix_from_row(row: &Row) -> rusqlite::Result<Mix> {
+    Ok(Mix {
+        id: row.get(0)?,
+        take_id: TakeId(row.get(1)?),
+        mp3_path: row.get(2)?,
+        wav_path: row.get(3)?,
+        wav_requested: row.get(4)?,
+        pitch_semitones: row.get(5)?,
+        tempo_percent: row.get(6)?,
+        linked: row.get(7)?,
+        reverb_amount: row.get(8)?,
+        lowpass_hz: row.get(9)?,
+        effects_target: text(row, 10, EffectsTarget::parse)?,
+        backing_source: backing_source(row, 11)?,
+        stem_levels: stem_levels(row, 12)?,
+        latency_nudge_ms: row.get(13)?,
+        vocal_gain: row.get(14)?,
+        backing_gain: row.get(15)?,
+        job_id: row.get(16)?,
+        created_at: row.get(17)?,
+        updated_at: row.get(18)?,
+    })
+}
+
+const JOB_COLUMNS: &str = "id, type, target_id, state, progress, error, error_code, error_params, created_at, \
+    started_at, finished_at, trace_parent, separation_model, detail, playlist_import_id, playlist_import_name, \
+    playlist_import_separate";
+
+fn job_from_row(row: &Row) -> rusqlite::Result<Job> {
+    Ok(Job {
+        id: row.get(0)?,
+        job_type: text(row, 1, JobType::parse)?,
+        target_id: row.get(2)?,
+        state: text(row, 3, JobState::parse)?,
+        progress: row.get(4)?,
+        error: row.get(5)?,
+        // A code this build doesn't know reads as no code, so as `unexpected`.
+        error_code: row.get::<_, Option<String>>(6)?.and_then(|code| crate::ErrorCode::parse(&code)),
+        error_params: match row.get::<_, Option<String>>(7)? {
+            Some(params) => serde_json::from_str(&params).map_err(|e| conversion(7, Type::Text, e.to_string()))?,
+            None => None,
+        },
+        created_at: row.get(8)?,
+        started_at: row.get(9)?,
+        finished_at: row.get(10)?,
+        trace_parent: row.get(11)?,
+        separation_model: optional_text(row, 12, SeparationModel::parse)?,
+        detail: row.get(13)?,
+        playlist_import_id: row.get(14)?,
+        playlist_import_name: row.get(15)?,
+        playlist_import_separate: row.get(16)?,
+    })
+}
+
+const PRESET_COLUMNS: &str =
+    "id, name, pitch_semitones, tempo_percent, linked, reverb_amount, lowpass_hz, built_in, created_at, updated_at";
+
+fn preset_from_row(row: &Row) -> rusqlite::Result<Preset> {
+    Ok(Preset {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        pitch_semitones: row.get(2)?,
+        tempo_percent: row.get(3)?,
+        linked: row.get(4)?,
+        reverb_amount: row.get(5)?,
+        lowpass_hz: row.get(6)?,
+        built_in: row.get(7)?,
+        created_at: row.get(8)?,
+        updated_at: row.get(9)?,
+    })
+}
+
+/// A new id: a random UUID, as the Nuxt app made them.
+fn new_id() -> String {
+    uuid::Uuid::new_v4().to_string()
+}
+
+pub(crate) fn now_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn tone(seconds: f32, rate: u32, channels: usize) -> Audio {
-        let frames = (seconds * rate as f32) as usize;
-        let samples = (0..frames)
-            .flat_map(|i| {
-                let s = (i as f32 / rate as f32 * 440.0 * std::f32::consts::TAU).sin() * 0.5;
-                std::iter::repeat_n(s, channels)
-            })
-            .collect();
-        Audio { samples, sample_rate: rate, channels }
-    }
-
-    #[test]
-    fn imports_a_wav_file_as_a_track() {
-        let dir = tempfile::tempdir().unwrap();
-        let source = dir.path().join("My Song.wav");
-        wav::write_pcm16(&source, &tone(1.5, 44_100, 2)).unwrap();
-        let library = Library::open(dir.path().join("library")).unwrap();
-
-        let track = library.import_file(&source).unwrap();
-
-        assert_eq!(track.title, "My Song");
-        assert_eq!(track.source_ref, "My Song.wav");
-        assert_eq!(track.duration_ms, 1500);
-        assert_eq!(library.tracks().unwrap(), vec![track.clone()]);
-        let backing = library.backing(&track.id).unwrap();
-        assert_eq!((backing.sample_rate, backing.channels, backing.frames()), (44_100, 2, 66_150));
-    }
-
-    #[test]
-    fn rejects_a_file_that_is_not_audio() {
-        let dir = tempfile::tempdir().unwrap();
-        let source = dir.path().join("notes.txt");
-        std::fs::write(&source, "not audio").unwrap();
-        let library = Library::open(dir.path().join("library")).unwrap();
-
-        assert!(matches!(library.import_file(&source), Err(Error::Decode(_))));
-        assert!(library.tracks().unwrap().is_empty());
-    }
-
-    #[test]
-    fn remembers_adjustments_across_reopening() {
-        let dir = tempfile::tempdir().unwrap();
-        let id = {
-            let library = Library::open(dir.path()).unwrap();
-            let track = library.import_audio("Song", "song.wav", tone(0.5, 48_000, 1)).unwrap();
-            library.set_adjustments(&track.id, Adjustments { semitones: -2.0, tempo: 0.9 }).unwrap();
-            track.id
-        };
-
-        let library = Library::open(dir.path()).unwrap();
-
-        assert_eq!(library.track(&id).unwrap().adjustments, Adjustments { semitones: -2.0, tempo: 0.9 });
-    }
-
-    #[test]
-    fn saves_takes_newest_first_and_deletes_them_with_the_track() {
-        let dir = tempfile::tempdir().unwrap();
-        let library = Library::open(dir.path()).unwrap();
-        let track = library.import_audio("Song", "song.wav", tone(2.0, 48_000, 2)).unwrap();
-        let adjustments = Adjustments { semitones: 3.0, tempo: 1.1 };
-
-        let first = library
-            .save_take(&track.id, NewTake { audio: tone(1.0, 48_000, 1), start_position_seconds: 0.25, adjustments })
-            .unwrap();
-        let second = library
-            .save_take(&track.id, NewTake { audio: tone(0.5, 48_000, 1), start_position_seconds: 1.0, adjustments })
-            .unwrap();
-
-        assert_eq!((first.start_position_ms, first.duration_ms, first.adjustments), (250, 1000, adjustments));
-        assert_eq!(library.takes(&track.id).unwrap(), vec![second.clone(), first.clone()]);
-        assert_eq!(wav::read(library.take_path(&first)).unwrap().frames(), 48_000);
-
-        library.delete_track(&track.id).unwrap();
-
-        assert!(library.tracks().unwrap().is_empty());
-        assert!(library.takes(&track.id).unwrap().is_empty());
-        assert!(!library.take_path(&first).exists());
-    }
-
-    #[test]
-    fn a_missing_track_is_reported() {
-        let dir = tempfile::tempdir().unwrap();
-        let library = Library::open(dir.path()).unwrap();
-        let missing = TrackId("nope".into());
-
-        assert!(matches!(library.track(&missing), Err(Error::TrackNotFound)));
-        assert!(matches!(library.set_adjustments(&missing, Adjustments::default()), Err(Error::TrackNotFound)));
-        assert!(matches!(library.delete_track(&missing), Err(Error::TrackNotFound)));
-    }
-}
+mod tests;

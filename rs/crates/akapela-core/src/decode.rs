@@ -12,7 +12,7 @@ use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
 
-use crate::{Audio, Error, Result};
+use crate::{Audio, Error, ErrorCode, Result};
 
 /// Decodes the first audio track of a WAV, FLAC, MP3, AAC/M4A or Ogg Vorbis
 /// file into interleaved f32 samples.
@@ -27,7 +27,8 @@ pub fn file(path: impl AsRef<Path>) -> Result<Audio> {
         .format(&hint, source, &FormatOptions::default(), &MetadataOptions::default())
         .map_err(decode_error)?;
     let mut format = probed.format;
-    let track = format.default_track().ok_or_else(|| Error::Decode("the file has no audio".into()))?;
+    let track =
+        format.default_track().ok_or_else(|| Error::new(ErrorCode::audioUndecodable, "the file has no audio"))?;
     let track_id = track.id;
     let mut decoder =
         symphonia::default::get_codecs().make(&track.codec_params, &DecoderOptions::default()).map_err(decode_error)?;
@@ -65,14 +66,16 @@ pub fn file(path: impl AsRef<Path>) -> Result<Audio> {
     }
 
     if samples.is_empty() || sample_rate == 0 || channels == 0 {
-        return Err(Error::Decode("the file has no audio".into()));
+        return Err(Error::new(ErrorCode::audioUndecodable, "the file has no audio"));
     }
     Ok(Audio { samples, sample_rate, channels })
 }
 
 fn decode_error(error: SymphoniaError) -> Error {
     match error {
-        SymphoniaError::Unsupported(what) => Error::Decode(format!("unsupported format ({what})")),
-        other => Error::Decode(other.to_string()),
+        SymphoniaError::Unsupported(what) => {
+            Error::new(ErrorCode::audioUndecodable, format!("unsupported format ({what})"))
+        }
+        other => Error::new(ErrorCode::audioUndecodable, other.to_string()),
     }
 }

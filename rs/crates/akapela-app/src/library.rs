@@ -104,7 +104,7 @@ fn TrackRow(track: Track, onopen: EventHandler<TrackId>, ondelete: EventHandler<
         li { class: "track",
             button { class: "track-open", onclick: { let id = id.clone(); move |_| onopen.call(id.clone()) },
                 span { class: "track-title", "{track.title}" }
-                span { class: "muted", "{clock(track.duration_ms)}" }
+                span { class: "muted", "{clock(track.duration_ms.unwrap_or(0))}" }
             }
             if confirming() {
                 button { class: "secondary danger", onclick: { let id = id.clone(); move |_| ondelete.call(id.clone()) }, "Delete Track and Takes" }

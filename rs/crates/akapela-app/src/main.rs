@@ -99,8 +99,8 @@ fn Shell(backend: AppBackend) -> Element {
 }
 
 /// `m:ss` for a duration or position in milliseconds.
-pub fn clock(ms: u64) -> String {
-    let seconds = ms / 1000;
+pub fn clock(ms: i64) -> String {
+    let seconds = ms.max(0) / 1000;
     format!("{}:{:02}", seconds / 60, seconds % 60)
 }
 

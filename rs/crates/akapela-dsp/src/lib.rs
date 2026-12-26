@@ -8,7 +8,7 @@
 mod stretch;
 pub mod wav;
 
-pub use stretch::{Adjustments, StretchError, Stretcher, render};
+pub use stretch::{Stretch, StretchError, Stretcher, render};
 
 /// Interleaved audio held in memory.
 #[derive(Clone, Debug)]

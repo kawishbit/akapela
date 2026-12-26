@@ -6,7 +6,7 @@
 
 use std::{path::PathBuf, time::Instant};
 
-use akapela_dsp::{Adjustments, Audio, render, wav};
+use akapela_dsp::{Audio, Stretch, render, wav};
 
 /// (semitones, tempo). Kept in step with listening-test.sh.
 const CASES: [(f64, f64); 5] = [(0.0, 1.0), (3.0, 1.0), (-3.0, 1.0), (0.0, 0.8), (0.0, 1.2)];
@@ -27,7 +27,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     for (semitones, tempo) in CASES {
         let started = Instant::now();
-        let out = render(&clip, clip.sample_rate, Adjustments { semitones, tempo })?;
+        let out = render(&clip, clip.sample_rate, Stretch { semitones, tempo })?;
         let name = format!("rust_p{semitones:+}_t{tempo}.wav");
         wav::write(out_dir.join(&name), &out)?;
         println!(

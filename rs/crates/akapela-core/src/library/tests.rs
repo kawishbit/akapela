@@ -1,0 +1,353 @@
+use super::*;
+use crate::{JobDetail, LyricsLine, SongProviderIds};
+
+const NUXT_DB: &[u8] = include_bytes!("../../fixtures/nuxt-akapela.db");
+
+fn tone(seconds: f32, rate: u32, channels: usize) -> Audio {
+    let frames = (seconds * rate as f32) as usize;
+    let samples = (0..frames)
+        .flat_map(|i| {
+            let s = (i as f32 / rate as f32 * 440.0 * std::f32::consts::TAU).sin() * 0.5;
+            std::iter::repeat_n(s, channels)
+        })
+        .collect();
+    Audio { samples, sample_rate: rate, channels }
+}
+
+fn nuxt_library() -> (tempfile::TempDir, Library) {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join(DATABASE_FILE), NUXT_DB).unwrap();
+    let library = Library::open(dir.path()).unwrap();
+    (dir, library)
+}
+
+fn schema(db: &Connection) -> Vec<(String, String, Option<String>)> {
+    db.prepare("SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name")
+        .unwrap()
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap()
+}
+
+fn history(db: &Connection) -> Vec<(String, i64)> {
+    db.prepare("SELECT hash, created_at FROM __drizzle_migrations ORDER BY created_at")
+        .unwrap()
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap()
+}
+
+#[test]
+fn a_fresh_library_has_the_schema_and_history_of_a_fresh_nuxt_install() {
+    let (_nuxt_dir, nuxt) = nuxt_library();
+    let dir = tempfile::tempdir().unwrap();
+    let fresh = Library::open(dir.path()).unwrap();
+
+    assert!(dir.path().join("akapela.db").exists());
+    assert_eq!(fresh.with_db(schema), nuxt.with_db(schema));
+    assert_eq!(fresh.with_db(history), nuxt.with_db(history));
+}
+
+#[test]
+fn a_nuxt_library_reads_back_every_track() {
+    let (_dir, library) = nuxt_library();
+    let tracks = library.tracks().unwrap();
+    assert_eq!(tracks.iter().map(|t| t.id.0.as_str()).collect::<Vec<_>>(), ["track-importing", "track-ready"]);
+
+    let importing = &tracks[0];
+    assert_eq!(importing.import_state, ImportState::Importing);
+    assert_eq!(importing.separation_state, SeparationState::None);
+    assert_eq!(importing.duration_ms, None);
+    assert_eq!(importing.adjustments, Adjustments::default());
+    assert_eq!(importing.stem_levels, StemLevels::default());
+    assert_eq!(importing.lyrics_provider, LyricsProviderName::Lrclib);
+    assert_eq!(importing.song, None);
+
+    let ready = library.track(&TrackId("track-ready".into())).unwrap();
+    assert_eq!(ready.title, "Yesterday");
+    assert_eq!(ready.artist.as_deref(), Some("The Beatles"));
+    assert_eq!(ready.duration_ms, Some(125_000));
+    assert_eq!(ready.cover_path.as_deref(), Some("cover.jpg"));
+    assert_eq!(ready.source_kind, SourceKind::Youtube);
+    assert_eq!((ready.import_state, ready.separation_state), (ImportState::Ready, SeparationState::Ready));
+    assert_eq!(ready.backing_source, BackingSource::Stems);
+    assert_eq!(ready.stem_levels, StemLevels { guide_vocal: 0.25, instrumental: 0.75 });
+    assert_eq!(ready.stems_model, Some(SeparationModel::KimVocal2));
+    assert_eq!(
+        ready.adjustments,
+        Adjustments {
+            pitch_semitones: -2,
+            tempo_percent: 90,
+            linked: false,
+            reverb_amount: 30,
+            lowpass_hz: 9000,
+            effects_target: EffectsTarget::Both
+        }
+    );
+    let song = ready.song.unwrap();
+    assert_eq!((song.artist.as_str(), song.title.as_str()), ("The Beatles", "Yesterday"));
+    assert_eq!(
+        song.provider_ids,
+        SongProviderIds::from([(LyricsProviderName::Lrclib, "123".into()), (LyricsProviderName::Genius, "456".into())])
+    );
+    assert_eq!(song.album_art_url.as_deref(), Some("https://i.scdn.co/a.jpg"));
+    assert_eq!((ready.lyrics_provider, ready.lyrics_offset_ms), (LyricsProviderName::Genius, -300));
+    assert_eq!((ready.title_edited, ready.artist_edited, ready.cover_edited), (true, false, true));
+    assert_eq!((ready.created_at, ready.updated_at), (1000, 2000));
+
+    let lyrics = library.lyrics(&ready.id).unwrap().unwrap();
+    assert_eq!(
+        (lyrics.provider, lyrics.kind, lyrics.fetched_at),
+        (LyricsProviderName::Lrclib, LyricsKind::Synced, 2500)
+    );
+    assert_eq!(
+        lyrics.lines,
+        vec![LyricsLine::synced("Yesterday", 12_340), LyricsLine::synced("All my troubles", 15_000)]
+    );
+    assert_eq!(library.lyrics(&importing.id).unwrap(), None);
+}
+
+#[test]
+fn a_nuxt_library_reads_back_takes_and_mixes() {
+    let (_dir, library) = nuxt_library();
+    let takes = library.takes(&TrackId("track-ready".into())).unwrap();
+    assert_eq!(takes.len(), 1);
+    let take = &takes[0];
+    assert_eq!((take.start_position_ms, take.duration_ms, take.file_path.as_str()), (1500, 60_000, "takes/take-1.wav"));
+    assert_eq!(take.adjustments.effects_target, EffectsTarget::Both);
+    assert_eq!((take.backing_source, take.stem_levels), (BackingSource::Stems, StemLevels::default()));
+    assert_eq!((take.latency_nudge_ms, take.vocal_gain, take.backing_gain), (-40, 1.5, 0.75));
+    assert!(library.take_path(take).ends_with("tracks/track-ready/takes/take-1.wav"));
+
+    let mixes = library.mixes(&take.id).unwrap();
+    assert_eq!(mixes.len(), 1);
+    let mix = &mixes[0];
+    assert_eq!(
+        (mix.mp3_path.as_deref(), mix.wav_path.as_deref(), mix.wav_requested),
+        (Some("mixes/mix-1.mp3"), None, false)
+    );
+    assert_eq!(mix.adjustments(), take.adjustments);
+    assert_eq!((mix.backing_source, mix.job_id.as_str()), (BackingSource::Stems, "job-render"));
+}
+
+#[test]
+fn a_nuxt_library_reads_back_jobs_presets_settings_and_the_queue() {
+    let (_dir, library) = nuxt_library();
+    let jobs = library.jobs().unwrap();
+    assert_eq!(jobs.iter().map(|j| j.id.as_str()).collect::<Vec<_>>(), ["job-old", "job-failed", "job-render"]);
+    let old = &jobs[0];
+    assert_eq!((old.job_type, old.state), (JobType::Import, JobState::Failed));
+    assert_eq!(
+        (old.error.as_deref(), old.error_code, &old.error_params),
+        (Some("SourceError: yt-dlp exploded"), None, &None)
+    );
+    let failed = &jobs[1];
+    assert_eq!(failed.error_code, Some(ErrorCode::modelDownloadFailed));
+    assert_eq!(failed.error_params.as_ref().unwrap()["model"], "Kim_Vocal_2");
+    assert_eq!(failed.separation_model, Some(SeparationModel::KimVocal2));
+    assert_eq!(failed.detail.as_deref().and_then(JobDetail::parse), Some(JobDetail::DownloadingModel));
+    assert_eq!(
+        (failed.playlist_import_id.as_deref(), failed.playlist_import_name.as_deref(), failed.playlist_import_separate),
+        (Some("playlist-1"), Some("Road trip"), Some(true))
+    );
+    assert!(jobs[2].state.is_finished() && jobs[2].playlist_import_separate.is_none());
+
+    let presets = library.presets().unwrap();
+    assert_eq!(
+        presets.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(),
+        ["preset-slowed-and-reverb", "preset-nightcore", "preset-practice", "preset-mine"]
+    );
+    assert!(presets[..3].iter().all(|p| p.built_in) && !presets[3].built_in);
+    assert_eq!(presets[0].adjustments().tempo_percent, 85);
+
+    assert_eq!(
+        library.settings().unwrap(),
+        Settings {
+            default_lyrics_provider: LyricsProviderName::Genius,
+            mic_processing_default: true,
+            monitoring_default: true,
+            cpu_cores: Some(3),
+            separation_model: Some(SeparationModel::InstHq4),
+            audio_format: AudioFormat::Flac,
+            hardware_acceleration: false,
+        }
+    );
+
+    let queue = library.queue().unwrap();
+    assert_eq!(queue.iter().map(|q| q.id.as_str()).collect::<Vec<_>>(), ["queue-1", "queue-2"]);
+    assert_eq!((queue[0].singer_name.as_deref(), queue[1].singer_name.as_deref()), (Some("Ana"), None));
+}
+
+#[test]
+fn a_fresh_library_reads_the_default_settings_and_the_built_in_presets() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = Library::open(dir.path()).unwrap();
+    assert_eq!(library.settings().unwrap(), Settings::default());
+    let presets = library.presets().unwrap();
+    assert_eq!(
+        presets.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(),
+        ["Slowed and Reverb", "Nightcore", "Practice"]
+    );
+    assert!(library.queue().unwrap().is_empty() && library.jobs().unwrap().is_empty());
+}
+
+#[test]
+fn instrumental_rows_from_before_stem_levels_become_stems_at_zero_and_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let before = Library::open_with(dir.path(), &migrate::before("0024_stem_levels")).unwrap();
+    before.with_db(|db| {
+        for source in ["original", "instrumental"] {
+            db.execute(
+                "INSERT INTO tracks (id, title, source_kind, source_ref, import_state, backing_source, created_at, updated_at)
+                 VALUES (?1, 'Song', 'upload', 'song.wav', 'ready', ?2, 1, 1)",
+                params![format!("track-{source}"), source],
+            )
+            .unwrap();
+            db.execute(
+                "INSERT INTO takes (id, track_id, start_position_ms, duration_ms, file_path, adjustments, backing_source,
+                 created_at, updated_at) VALUES (?1, ?2, 0, 1000, 'takes/x.wav', '{}', ?3, 1, 1)",
+                params![format!("take-{source}"), format!("track-{source}"), source],
+            )
+            .unwrap();
+            db.execute(
+                "INSERT INTO mixes (id, take_id, pitch_semitones, tempo_percent, linked, backing_source, latency_nudge_ms,
+                 vocal_gain, backing_gain, job_id, created_at, updated_at) VALUES (?1, ?2, 0, 100, 0, ?3, 0, 1, 1, 'j', 1, 1)",
+                params![format!("mix-{source}"), format!("take-{source}"), source],
+            )
+            .unwrap();
+        }
+    });
+    drop(before);
+
+    let after = Library::open(dir.path()).unwrap();
+    for table in ["tracks", "takes", "mixes"] {
+        let rows: Vec<(String, String)> = after.with_db(|db| {
+            db.prepare(&format!("SELECT backing_source, stem_levels FROM {table} ORDER BY id"))
+                .unwrap()
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+                .unwrap()
+                .collect::<rusqlite::Result<_>>()
+                .unwrap()
+        });
+        assert_eq!(rows.iter().map(|r| r.0.as_str()).collect::<Vec<_>>(), ["stems", "original"], "{table}");
+        for (_, levels) in rows {
+            assert_eq!(serde_json::from_str::<StemLevels>(&levels).unwrap(), StemLevels::default());
+        }
+    }
+    let tracks = after.tracks().unwrap();
+    assert_eq!(tracks.len(), 2);
+}
+
+#[test]
+fn failed_jobs_from_before_codes_keep_their_text_and_have_no_code() {
+    let dir = tempfile::tempdir().unwrap();
+    let before = Library::open_with(dir.path(), &migrate::before("0022_job_error_codes")).unwrap();
+    before.with_db(|db| {
+        db.execute(
+            "INSERT INTO jobs (id, type, state, progress, error, created_at, finished_at)
+             VALUES ('old', 'noop', 'failed', 0, 'SourceError: yt-dlp exploded', 1, 2)",
+            [],
+        )
+        .unwrap();
+    });
+    drop(before);
+
+    let jobs = Library::open(dir.path()).unwrap().jobs().unwrap();
+    assert_eq!(jobs.len(), 1);
+    assert_eq!(jobs[0].error.as_deref(), Some("SourceError: yt-dlp exploded"));
+    assert_eq!((jobs[0].error_code, &jobs[0].error_params), (None, &None));
+}
+
+#[test]
+fn imports_a_wav_file_as_a_track_and_keeps_the_original() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("My Song.wav");
+    wav::write_pcm16(&source, &tone(1.5, 44_100, 2)).unwrap();
+    let library = Library::open(dir.path().join("library")).unwrap();
+
+    let track = library.import_file(&source).unwrap();
+
+    assert_eq!(track.title, "My Song");
+    assert_eq!(track.source_ref, "My Song.wav");
+    assert_eq!(track.duration_ms, Some(1500));
+    assert_eq!(track.import_state, ImportState::Ready);
+    assert_eq!(library.tracks().unwrap(), vec![track.clone()]);
+    assert!(library.track_dir(&track.id).join("original.wav").exists());
+    let backing = library.backing(&track.id).unwrap();
+    assert_eq!((backing.sample_rate, backing.channels, backing.frames()), (44_100, 2, 66_150));
+}
+
+#[test]
+fn refuses_files_that_are_not_supported_audio() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = Library::open(dir.path().join("library")).unwrap();
+    let notes = dir.path().join("notes.txt");
+    std::fs::write(&notes, "not audio").unwrap();
+    let fake = dir.path().join("fake.mp3");
+    std::fs::write(&fake, "not audio").unwrap();
+
+    assert_eq!(library.import_file(&notes).unwrap_err().code(), ErrorCode::unsupportedUpload);
+    assert_eq!(library.import_file(&fake).unwrap_err().code(), ErrorCode::audioUndecodable);
+    assert!(library.tracks().unwrap().is_empty());
+    assert_eq!(std::fs::read_dir(library.dir().join("tracks")).unwrap().count(), 0);
+}
+
+#[test]
+fn remembers_adjustments_across_reopening() {
+    let dir = tempfile::tempdir().unwrap();
+    let adjustments = Adjustments { pitch_semitones: -2, tempo_percent: 90, ..Adjustments::default() };
+    let id = {
+        let library = Library::open(dir.path()).unwrap();
+        let track = library.import_audio("Song", "song.wav", tone(0.5, 48_000, 1)).unwrap();
+        library.set_adjustments(&track.id, &adjustments).unwrap();
+        track.id
+    };
+
+    let library = Library::open(dir.path()).unwrap();
+
+    assert_eq!(library.track(&id).unwrap().adjustments, adjustments);
+}
+
+#[test]
+fn saves_takes_newest_first_and_deletes_them_with_the_track() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = Library::open(dir.path()).unwrap();
+    let track = library.import_audio("Song", "song.wav", tone(2.0, 48_000, 2)).unwrap();
+    let adjustments = Adjustments { pitch_semitones: 3, tempo_percent: 110, ..Adjustments::default() };
+    let take = |audio, start| NewTake {
+        audio,
+        start_position_seconds: start,
+        adjustments,
+        backing_source: BackingSource::Original,
+        stem_levels: StemLevels::default(),
+    };
+
+    let first = library.save_take(&track.id, take(tone(1.0, 48_000, 1), 0.25)).unwrap();
+    let second = library.save_take(&track.id, take(tone(0.5, 48_000, 1), 1.0)).unwrap();
+
+    assert_eq!((first.start_position_ms, first.duration_ms, first.adjustments), (250, 1000, adjustments));
+    assert_eq!(library.takes(&track.id).unwrap(), vec![second.clone(), first.clone()]);
+    assert_eq!(wav::read(library.take_path(&first)).unwrap().frames(), 48_000);
+
+    library.delete_track(&track.id).unwrap();
+
+    assert!(library.tracks().unwrap().is_empty());
+    assert!(library.takes(&track.id).unwrap().is_empty());
+    assert!(!library.take_path(&first).exists());
+}
+
+#[test]
+fn a_missing_track_is_reported() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = Library::open(dir.path()).unwrap();
+    let missing = TrackId("nope".into());
+
+    assert_eq!(library.track(&missing).unwrap_err().code(), ErrorCode::trackNotFound);
+    assert_eq!(
+        library.set_adjustments(&missing, &Adjustments::default()).unwrap_err().code(),
+        ErrorCode::trackNotFound
+    );
+    assert_eq!(library.delete_track(&missing).unwrap_err().code(), ErrorCode::trackNotFound);
+}

@@ -1,0 +1,188 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1788463957989,
+      "tag": "0000_jobs",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1788465177658,
+      "tag": "0001_tracks",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1788468650839,
+      "tag": "0002_adjustments",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1788505444140,
+      "tag": "0003_song_and_lyrics",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1788508140513,
+      "tag": "0004_lyrics_provider_and_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1788524144999,
+      "tag": "0005_takes",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1788527466069,
+      "tag": "0006_mixes",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1788632903732,
+      "tag": "0007_job_trace_parent",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1788782343258,
+      "tag": "0008_separation_state",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1788783946005,
+      "tag": "0009_backing_source",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1788790173665,
+      "tag": "0010_reverb_and_lowpass",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1788805170289,
+      "tag": "0011_chilly_norman_osborn",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1788805563278,
+      "tag": "0012_lovely_satana",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1788805820174,
+      "tag": "0013_magical_pet_avengers",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1788835057770,
+      "tag": "0014_effects_target",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "6",
+      "when": 1788956600170,
+      "tag": "0015_absurd_makkari",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1789762685876,
+      "tag": "0016_track_edits",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1790363494007,
+      "tag": "0017_queue_entries",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1790614126540,
+      "tag": "0018_separation_cpu_cores",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1790637174323,
+      "tag": "0019_separation_models",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1790638003612,
+      "tag": "0020_audio_format",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1790638743624,
+      "tag": "0021_hardware_acceleration",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "6",
+      "when": 1790682583118,
+      "tag": "0022_job_error_codes",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1790692039441,
+      "tag": "0023_playlist_import_label",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1790700420002,
+      "tag": "0024_stem_levels",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1794407792877,
+      "tag": "0025_playlist_import_separate",
+      "breakpoints": true
+    }
+  ]
+}

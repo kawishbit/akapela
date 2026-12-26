@@ -10,7 +10,7 @@ use std::{
     time::Duration,
 };
 
-use akapela_dsp::{Adjustments, Audio, Stretcher};
+use akapela_dsp::{Audio, Stretch, Stretcher};
 
 use crate::{Status, Take};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
@@ -20,10 +20,10 @@ const OUTPUT_RING_SAMPLES: usize = 16_384;
 const INPUT_RING_SAMPLES: usize = 96_000;
 
 enum Command {
-    Load(Arc<Audio>, Adjustments),
+    Load(Arc<Audio>, Stretch),
     Play,
     Stop,
-    Adjust(Adjustments),
+    Adjust(Stretch),
     Record,
     StopRecording(mpsc::Sender<Option<Take>>),
 }
@@ -62,7 +62,7 @@ impl Engine {
         Engine { commands, shared }
     }
 
-    pub fn load(&self, backing: Audio, adjustments: Adjustments) {
+    pub fn load(&self, backing: Audio, adjustments: Stretch) {
         let _ = self.commands.send(Command::Load(Arc::new(backing.to_stereo_or_mono()), adjustments));
     }
     pub fn play(&self) {
@@ -71,7 +71,7 @@ impl Engine {
     pub fn stop(&self) {
         let _ = self.commands.send(Command::Stop);
     }
-    pub fn adjust(&self, adjustments: Adjustments) {
+    pub fn adjust(&self, adjustments: Stretch) {
         let _ = self.commands.send(Command::Adjust(adjustments));
     }
     pub fn record(&self) {
@@ -95,7 +95,7 @@ impl Engine {
 /// State the feeder thread owns while a Backing Track plays.
 struct Playback {
     stop: Arc<AtomicBool>,
-    adjust: mpsc::Sender<Adjustments>,
+    adjust: mpsc::Sender<Stretch>,
     /// Source position in seconds, as f64 bits.
     position: Arc<AtomicU64>,
     feeder: thread::JoinHandle<()>,
@@ -180,7 +180,7 @@ fn run(commands: mpsc::Receiver<Command>, shared: &Arc<Shared>) -> Result<(), St
         out_producer
     });
 
-    let mut backing: Option<(Arc<Audio>, Adjustments)> = None;
+    let mut backing: Option<(Arc<Audio>, Stretch)> = None;
     let mut playback: Option<Playback> = None;
     let mut take: Option<(Vec<f32>, f64)> = None;
 
@@ -275,7 +275,7 @@ fn spawn_feeder(
 ) -> Playback {
     let stop = Arc::new(AtomicBool::new(false));
     let position = Arc::new(AtomicU64::new(0f64.to_bits()));
-    let (adjust, adjustments) = mpsc::channel::<Adjustments>();
+    let (adjust, adjustments) = mpsc::channel::<Stretch>();
     let (thread_stop, thread_position) = (stop.clone(), position.clone());
     let feeder = thread::Builder::new()
         .name("akapela-feeder".into())

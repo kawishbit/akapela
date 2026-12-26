@@ -14,7 +14,7 @@ use std::{
     },
 };
 
-use akapela_dsp::{Adjustments, Audio, Stretcher};
+use akapela_dsp::{Audio, Stretch, Stretcher};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use wasm_bindgen::{JsCast, JsValue, prelude::Closure};
 use wasm_bindgen_futures::JsFuture;
@@ -38,13 +38,13 @@ struct Playback {
 }
 
 impl Playback {
-    fn store(&self, adjustments: Adjustments) {
+    fn store(&self, adjustments: Stretch) {
         self.semitones.store(adjustments.semitones.to_bits(), Ordering::Relaxed);
         self.tempo.store(adjustments.tempo.to_bits(), Ordering::Relaxed);
         self.version.fetch_add(1, Ordering::Release);
     }
-    fn load(&self) -> Adjustments {
-        Adjustments {
+    fn load(&self) -> Stretch {
+        Stretch {
             semitones: f64::from_bits(self.semitones.load(Ordering::Relaxed)),
             tempo: f64::from_bits(self.tempo.load(Ordering::Relaxed)),
         }
@@ -62,7 +62,7 @@ struct Capture {
 
 struct Inner {
     backing: RefCell<Option<Arc<Audio>>>,
-    adjustments: RefCell<Adjustments>,
+    adjustments: RefCell<Stretch>,
     playback: Arc<Playback>,
     stream: RefCell<Option<cpal::Stream>>,
     capture: Rc<RefCell<Capture>>,
@@ -83,10 +83,10 @@ impl Default for WebEngine {
 impl WebEngine {
     pub fn new() -> Self {
         let playback = Arc::new(Playback::default());
-        playback.store(Adjustments::default());
+        playback.store(Stretch::default());
         WebEngine(Rc::new(Inner {
             backing: RefCell::new(None),
-            adjustments: RefCell::new(Adjustments::default()),
+            adjustments: RefCell::new(Stretch::default()),
             playback,
             stream: RefCell::new(None),
             capture: Rc::new(RefCell::new(Capture::default())),
@@ -99,7 +99,7 @@ impl WebEngine {
         *self.0.backing.borrow_mut() = Some(Arc::new(backing.to_stereo_or_mono()));
     }
 
-    pub fn adjust(&self, adjustments: Adjustments) {
+    pub fn adjust(&self, adjustments: Stretch) {
         *self.0.adjustments.borrow_mut() = adjustments;
         self.0.playback.store(adjustments);
     }

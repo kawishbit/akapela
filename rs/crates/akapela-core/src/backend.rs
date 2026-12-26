@@ -48,7 +48,7 @@ impl LocalBackend {
         std::thread::Builder::new().name("akapela-library".into()).spawn(move || {
             let _ = reply.send(work(&library));
         })?;
-        answer.await.map_err(|_| Error::Io(std::io::Error::other("library worker stopped")))?
+        answer.await.map_err(|_| Error::unexpected("The library worker stopped."))?
     }
 }
 
@@ -69,7 +69,7 @@ impl Backend for LocalBackend {
         self.run(move |library| library.backing(&id)).await
     }
     async fn set_adjustments(&self, id: TrackId, adjustments: Adjustments) -> Result<()> {
-        self.run(move |library| library.set_adjustments(&id, adjustments)).await
+        self.run(move |library| library.set_adjustments(&id, &adjustments)).await
     }
     async fn takes(&self, id: TrackId) -> Result<Vec<Take>> {
         self.run(move |library| library.takes(&id)).await
