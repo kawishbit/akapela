@@ -34,13 +34,34 @@
  * - `Kim_Vocal_2`: 85 s (1.5×)
  * - `Inst_HQ_3`: 86 s (1.5×)
  *
+ * The four added on 2026-12-13, measured on the same machine the same way, on
+ * a 3 min 43 s song, beside `Inst_Main` and `Inst_HQ_4` again for scale:
+ *
+ * - `Inst_Main`: 55 s
+ * - `Karaoke_2`: 58 s (1.05×)
+ * - `Inst_HQ_5`: 73 s (1.3×), `Inst_HQ_4` 75 s on this song
+ * - `Kim_Inst`, `Voc_FT`: 87 s (1.6×)
+ *
  * The Speed scale Settings shows (`app/utils/separation.ts`) follows this order.
  *
  * Imports nothing, so `separate-cli.ts` can load it under plain Node, and the
  * compose image, which copies only this directory, carries it.
  */
 
-export const SEPARATION_MODEL_NAMES = ['Inst_Main', 'Inst_HQ_3', 'Inst_HQ_4', 'Kim_Vocal_2'] as const
+/**
+ * In the order Settings lists them: the Instrumental models, then the vocal
+ * models, then Karaoke, which keeps the backing vocals in the Instrumental.
+ */
+export const SEPARATION_MODEL_NAMES = [
+  'Inst_Main',
+  'Inst_HQ_3',
+  'Inst_HQ_4',
+  'Inst_HQ_5',
+  'Kim_Inst',
+  'Kim_Vocal_2',
+  'Voc_FT',
+  'Karaoke_2',
+] as const
 export type SeparationModelName = (typeof SEPARATION_MODEL_NAMES)[number]
 
 /** What a Separation is asked for with when nobody chose otherwise, and what made every Stem before there was a choice. */
@@ -95,12 +116,43 @@ export const SEPARATION_MODELS: Record<SeparationModelName, SeparationModel> = {
     partialMd5: '0f2a6bc5b49d87d64728ee40e23bceb1',
     config: { ...MDX_DEFAULTS, nFft: 5120, dimF: 2560, compensate: 1.019, primaryStem: 'instrumental' },
   },
+  Inst_HQ_5: {
+    name: 'Inst_HQ_5',
+    fileName: 'UVR-MDX-NET-Inst_HQ_5.onnx',
+    downloadBytes: 59_074_342,
+    partialMd5: 'cb790d0c913647ced70fc6b38f5bea1a',
+    config: { ...MDX_DEFAULTS, nFft: 5120, dimF: 2560, compensate: 1.01, primaryStem: 'instrumental' },
+  },
+  Kim_Inst: {
+    name: 'Kim_Inst',
+    fileName: 'Kim_Inst.onnx',
+    downloadBytes: 66_759_214,
+    partialMd5: 'b6bccda408a436db8500083ef3491e8b',
+    config: { ...MDX_DEFAULTS, nFft: 7680, dimF: 3072, compensate: 1.02, primaryStem: 'instrumental' },
+  },
   Kim_Vocal_2: {
     name: 'Kim_Vocal_2',
     fileName: 'Kim_Vocal_2.onnx',
     downloadBytes: 66_759_214,
     partialMd5: '970b3f9492014d18fefeedfe4773cb42',
     config: { ...MDX_DEFAULTS, nFft: 7680, dimF: 3072, compensate: 1.009, primaryStem: 'vocals' },
+  },
+  Voc_FT: {
+    name: 'Voc_FT',
+    fileName: 'UVR-MDX-NET-Voc_FT.onnx',
+    downloadBytes: 66_762_490,
+    partialMd5: '77d07b2667ddf05b9e3175941b4454a0',
+    config: { ...MDX_DEFAULTS, nFft: 7680, dimF: 3072, compensate: 1.021, primaryStem: 'vocals' },
+  },
+  // A karaoke model: its own output is the Instrumental *with the backing
+  // vocals still in it*, so the Vocals Stem it leaves is the lead singer
+  // alone. UVR marks it `is_karaoke`; nothing else about it differs.
+  Karaoke_2: {
+    name: 'Karaoke_2',
+    fileName: 'UVR_MDXNET_KARA_2.onnx',
+    downloadBytes: 52_786_726,
+    partialMd5: '1d64a6d2c30f709b8c9b4ce1366d96ee',
+    config: { ...MDX_DEFAULTS, nFft: 5120, dimF: 2048, compensate: 1.065, primaryStem: 'instrumental' },
   },
 }
 

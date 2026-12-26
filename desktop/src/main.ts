@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, screen, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, screen, shell } from 'electron'
 import { appendFileSync, existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join, resolve } from 'node:path'
@@ -21,7 +21,7 @@ import { buildMenu } from './menu.js'
 import { choosePort } from './port.js'
 import { AkapelaServer, ServerStartError } from './server.js'
 import { choicePage, errorPage, loadingPage, parseShellAction, tooNewPage, unreachablePage, type ChoicePageOptions, type ShellAction } from './splash.js'
-import { titleBarWindowOptions } from './titlebar.js'
+import { appMenuPosition, titleBarWindowOptions } from './titlebar.js'
 import { automaticChecks, checkForUpdate, checkLatestRelease, offeredUpdate, RELEASES_URL, updateInstallMode } from './update-check.js'
 import { UpdateInstaller } from './updater.js'
 
@@ -650,6 +650,11 @@ function registerBridge(): void {
     else mainWindow.maximize()
   })
   ipcMain.handle(BRIDGE_CHANNELS.closeWindow, () => mainWindow?.close())
+  ipcMain.handle(BRIDGE_CHANNELS.showAppMenu, (_event, x: unknown, y: unknown) => {
+    const menu = Menu.getApplicationMenu()
+    if (!mainWindow || !menu) return
+    menu.popup({ window: mainWindow, ...appMenuPosition(x, y, mainWindow.webContents.getZoomFactor()) })
+  })
 }
 
 app.on('second-instance', () => {

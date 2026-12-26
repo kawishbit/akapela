@@ -57,6 +57,15 @@ Then open <http://localhost:3000>.
 
 > **There is no login.** Anyone who can reach the port can see and use your library. Keep it on your own network, or put it behind a VPN or a reverse proxy with authentication.
 
+### On a phone or tablet
+
+There's no app to download from a store. Akapela installs from the browser instead, from your Docker server's address:
+
+- **iPhone and iPad:** open it in Safari, tap **Share**, then **Add to Home Screen**.
+- **Android:** open it in Chrome, open the **⋮** menu, then tap **Install app** (or **Add to Home screen**).
+
+It then opens from its own icon, full screen, like any other app. Browsing, importing and the Queue work straight away. **To sing and record, the address has to start with `https://`**: phones only give a page the microphone over a secure connection. [Singing from another device](docs/self-hosting.md#singing-from-another-device) shows the ways to get one.
+
 For the port, the data folder, the Genius token, updating, and backups, see [Self-hosting](docs/self-hosting.md). If something breaks, see [Troubleshooting](docs/troubleshooting.md).
 
 ## Roadmap
@@ -76,6 +85,9 @@ Roughly in order. Details in [ROADMAP.md](ROADMAP.md).
 - [ ] More languages
 - [ ] Automatic lyrics timing
 - [ ] Lyrics syncing for unsynced lyrics
+- [ ] Memos: record yourself without a backing track, with EQ, filter and pitch
+- [ ] A new layout for Settings
+- [ ] More vocal removal options: karaoke models that keep the backing vocals, quality presets, ensembles
 - [ ] Deezer and SoundCloud import
 - [ ] Automatic latency calibration
 - [ ] YouTube video playback alongside the song
