@@ -95,7 +95,7 @@ fn TrackRow(track: Track, onopen: EventHandler<TrackId>, ondelete: EventHandler<
     }
 }
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
 pub async fn pick_audio_file() -> Option<std::path::PathBuf> {
     rfd::AsyncFileDialog::new()
         .set_title("Import a Track")

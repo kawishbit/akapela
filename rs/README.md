@@ -22,10 +22,12 @@ cd rs
 cargo run -p akapela-app
 ```
 
-The library lives in the platform's data directory (`%APPDATA%\Akapela`,
+The library lives in `library/` under the platform's data directory (`%APPDATA%\Akapela`,
 `~/.local/share/Akapela`, `~/Library/Application Support/Akapela`; the app's files
-directory on Android). `AKAPELA_DATA_DIR` points it somewhere else, for example a scratch
-library while developing:
+directory on Android). On first launch, if the Desktop App's library or `./data` is there,
+the App offers to bring it over: it copies it and never writes to the original.
+`AKAPELA_DATA_DIR` points the library somewhere else, for example a scratch library while
+developing:
 
 ```
 AKAPELA_DATA_DIR=target/dev-library cargo run -p akapela-app
@@ -55,7 +57,8 @@ cargo run -p akapela-server -- --web target/web
 ```
 
 The Server reads `AKAPELA_DATA_DIR` (or the Nuxt-era `NUXT_DATA_DIR`) for its library,
-`./data` by default, and listens on `HOST`:`PORT`, `0.0.0.0:3000` by default.
+`./data` by default, and listens on `HOST`:`PORT`, `0.0.0.0:3000` by default. Before it
+upgrades an older library it copies the database into `backups/` there, and says where.
 
 Open `http://localhost:3000`. Singing needs `localhost` or `https://`: a browser only grants
 the microphone to a secure context. The page must be cross-origin isolated

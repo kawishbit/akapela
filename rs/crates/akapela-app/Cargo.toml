@@ -10,12 +10,22 @@ name = "akapela"
 path = "src/main.rs"
 
 [dependencies]
-akapela-audio = { path = "../akapela-audio" }
-akapela-core = { path = "../akapela-core", features = ["remote"] }
+# The Web App talks only to its Server, so it leaves the Library out.
+akapela-core = { path = "../akapela-core", default-features = false, features = ["remote"] }
 sys-locale = "0.3"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# The Web App's engine comes with its Sing screen.
+akapela-audio = { path = "../akapela-audio" }
+akapela-core = { path = "../akapela-core", features = ["local", "remote"] }
 tokio = { version = "1", features = ["rt", "time"] }
 
-[target.'cfg(not(target_os = "android"))'.dependencies]
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+dioxus = { version = "0.7", features = ["web"] }
+sys-locale = { version = "0.3", features = ["js"] }
+web-sys = { version = "0.3", features = ["Window", "Location"] }
+
+[target.'cfg(not(any(target_os = "android", target_arch = "wasm32")))'.dependencies]
 dioxus = { version = "0.7", features = ["desktop"] }
 dirs = "6"
 rfd = "0.17"

@@ -49,6 +49,29 @@ pub fn router(backend: LocalBackend) -> Router {
         .with_state(backend)
 }
 
+/// Also serves the Web App built into `dir` (`scripts/build-web.sh`): its
+/// files, and its page for any other path that is not the API. Every answer
+/// carries COOP/COEP, so the page is cross-origin isolated, which its shared
+/// memory needs.
+pub fn with_web(router: Router, dir: &std::path::Path) -> Router {
+    use axum::http::{HeaderName, HeaderValue};
+    use tower_http::services::{ServeDir, ServeFile};
+    use tower_http::set_header::SetResponseHeaderLayer;
+
+    let page = ServeDir::new(dir).fallback(ServeFile::new(dir.join("index.html")));
+    router
+        .route("/api/{*rest}", axum::routing::any(|| async { StatusCode::NOT_FOUND }))
+        .fallback_service(page)
+        .layer(SetResponseHeaderLayer::overriding(
+            HeaderName::from_static("cross-origin-opener-policy"),
+            HeaderValue::from_static("same-origin"),
+        ))
+        .layer(SetResponseHeaderLayer::overriding(
+            HeaderName::from_static("cross-origin-embedder-policy"),
+            HeaderValue::from_static("require-corp"),
+        ))
+}
+
 /// A JSON body, or a refusal saying what the route needed instead.
 fn json_body(body: &Bytes, invalid_message: &str) -> ApiResult<Value> {
     serde_json::from_slice(body).map_err(|_| ApiError(Error::invalid(invalid_message)))

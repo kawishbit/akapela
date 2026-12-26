@@ -37,6 +37,8 @@ const LOGO: &str = include_str!("../assets/logo.svg");
 /// How far along its track a range input's thumb sits, as a CSS percentage,
 /// which the neon slider fills its gradient up to. A collapsed or inverted
 /// range reads as empty rather than dividing by zero.
+// The Web App has no sliders until its Sing screen comes.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub fn range_fill_percent(value: f64, min: f64, max: f64) -> String {
     if !value.is_finite() || !min.is_finite() || !max.is_finite() || max <= min {
         return "0%".into();

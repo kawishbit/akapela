@@ -2,20 +2,23 @@
 //! or a Server (Connected). One enum rather than a trait object, so each call
 //! is a plain match.
 
+#[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
 
-use akapela_core::{
-    Adjustments, Audio, Backend, Library, LocalBackend, NewTake, RemoteBackend, Result, Services, Take, Track, TrackId,
-};
+use akapela_core::{Adjustments, Backend, RemoteBackend, Result, Take, Track, TrackId};
+#[cfg(not(target_arch = "wasm32"))]
+use akapela_core::{Audio, Library, LocalBackend, NewTake, Services};
 
 #[derive(Clone, PartialEq)]
 pub enum AppBackend {
+    #[cfg(not(target_arch = "wasm32"))]
     Local(LocalBackend),
     Remote(RemoteBackend),
 }
 
 impl AppBackend {
     /// A Server when `AKAPELA_SERVER` names one, else the Library in `data_dir`.
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn choose(data_dir: PathBuf) -> std::result::Result<AppBackend, String> {
         if let Ok(origin) = std::env::var("AKAPELA_SERVER") {
             return Ok(AppBackend::Remote(RemoteBackend::new(origin)));
@@ -24,11 +27,21 @@ impl AppBackend {
             .map_err(|error| format!("Could not open the Library in {}: {error}", data_dir.display()))?;
         Ok(AppBackend::Local(LocalBackend::new(library, Services::offline())))
     }
+
+    /// The Web App's backend: the Server it was loaded from.
+    #[cfg(target_arch = "wasm32")]
+    pub fn choose() -> std::result::Result<AppBackend, String> {
+        let origin = web_sys::window()
+            .and_then(|window| window.location().origin().ok())
+            .ok_or_else(|| "Could not tell which Server this page came from".to_string())?;
+        Ok(AppBackend::Remote(RemoteBackend::new(origin)))
+    }
 }
 
 macro_rules! each {
     ($self:ident, $backend:ident => $call:expr) => {
         match $self {
+            #[cfg(not(target_arch = "wasm32"))]
             AppBackend::Local($backend) => $call,
             AppBackend::Remote($backend) => $call,
         }
@@ -51,12 +64,15 @@ impl Backend for AppBackend {
     async fn takes(&self, id: TrackId) -> Result<Vec<Take>> {
         each!(self, backend => backend.takes(id).await)
     }
+    #[cfg(not(target_arch = "wasm32"))]
     async fn backing(&self, id: TrackId) -> Result<Audio> {
         each!(self, backend => backend.backing(id).await)
     }
+    #[cfg(not(target_arch = "wasm32"))]
     async fn import_file(&self, path: PathBuf) -> Result<Track> {
         each!(self, backend => backend.import_file(path).await)
     }
+    #[cfg(not(target_arch = "wasm32"))]
     async fn save_take(&self, id: TrackId, take: NewTake) -> Result<Take> {
         each!(self, backend => backend.save_take(id, take).await)
     }

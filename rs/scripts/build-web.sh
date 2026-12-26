@@ -22,7 +22,6 @@ export RUSTFLAGS="-C target-feature=+atomics,+bulk-memory,+mutable-globals \
   -C link-arg=--export=__tls_align -C link-arg=--export=__tls_base"
 
 cargo "+$nightly" build $flag --manifest-path "$rs/Cargo.toml" -p akapela-app \
-  --no-default-features --features web \
   --target wasm32-unknown-unknown -Z build-std=std,panic_abort
 
 rm -rf "$out"; mkdir -p "$out"

@@ -156,6 +156,12 @@ impl TestApi {
         TestApi { dir, backend, lrclib, genius, playlists, sources, images, router }
     }
 
+    /// Also serves the Web App built into `dir`, as `--web` does.
+    pub fn with_web(mut self, dir: &std::path::Path) -> TestApi {
+        self.router = akapela_server::with_web(self.router, dir);
+        self
+    }
+
     pub fn library(&self) -> &Library {
         self.backend.library()
     }

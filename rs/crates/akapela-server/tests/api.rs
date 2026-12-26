@@ -104,3 +104,26 @@ async fn an_error_raised_in_core_reaches_the_client_as_the_same_code() {
     let refused = remote.set_adjustments(track.id, bad).await.unwrap_err();
     assert_eq!(refused.code(), ErrorCode::invalidRequest);
 }
+
+#[tokio::test]
+async fn the_web_app_is_served_cross_origin_isolated() {
+    let web = tempfile::tempdir().unwrap();
+    std::fs::write(web.path().join("index.html"), "<!doctype html><div id=main></div>").unwrap();
+    std::fs::create_dir_all(web.path().join("pkg")).unwrap();
+    std::fs::write(web.path().join("pkg/akapela_bg.wasm"), b"\0asm").unwrap();
+    let api = TestApi::new().with_web(web.path());
+
+    for path in ["/", "/pkg/akapela_bg.wasm", "/api/version"] {
+        let response = api.get(path).await;
+        assert_eq!(response.status, 200, "{path}");
+        assert_eq!(response.header("cross-origin-opener-policy"), Some("same-origin"), "{path}");
+        assert_eq!(response.header("cross-origin-embedder-policy"), Some("require-corp"), "{path}");
+    }
+    assert_eq!(api.get("/pkg/akapela_bg.wasm").await.header("content-type"), Some("application/wasm"));
+    // The page's own routes come back to the page.
+    let deep = api.get("/library").await;
+    assert_eq!(deep.status, 200);
+    assert!(String::from_utf8_lossy(&deep.body).contains("id=main"));
+    // A missing API route stays an API refusal, not the page.
+    assert_eq!(api.get("/api/nothing-here").await.status, 404);
+}

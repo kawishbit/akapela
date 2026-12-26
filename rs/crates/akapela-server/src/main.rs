@@ -3,6 +3,8 @@
 //! Configured by environment, as the Nuxt Server was:
 //! - `AKAPELA_DATA_DIR` (or `NUXT_DATA_DIR`): the data directory, `./data` by default
 //! - `HOST` and `PORT`: where to listen, `0.0.0.0:3000` by default
+//!
+//! `--web <dir>` also serves the Web App built there (`scripts/build-web.sh`).
 
 use akapela_core::{Library, LocalBackend, Services};
 
@@ -12,6 +14,17 @@ async fn main() {
         .or_else(|| std::env::var_os("NUXT_DATA_DIR"))
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| "data".into());
+    let mut args = std::env::args().skip(1);
+    let mut web = None;
+    while let Some(arg) = args.next() {
+        match (arg.as_str(), args.next()) {
+            ("--web", Some(dir)) => web = Some(std::path::PathBuf::from(dir)),
+            _ => {
+                eprintln!("usage: akapela-server [--web <dir>]");
+                std::process::exit(2);
+            }
+        }
+    }
     let host = std::env::var("HOST").unwrap_or_else(|_| "0.0.0.0".into());
     let port = std::env::var("PORT").unwrap_or_else(|_| "3000".into());
 
@@ -31,7 +44,14 @@ async fn main() {
             std::process::exit(1);
         }
     };
-    let app = akapela_server::router(LocalBackend::new(library, Services::offline()));
+    let mut app = akapela_server::router(LocalBackend::new(library, Services::offline()));
+    if let Some(web) = &web {
+        if !web.join("index.html").is_file() {
+            eprintln!("There is no Web App in {}; build it with scripts/build-web.sh", web.display());
+            std::process::exit(1);
+        }
+        app = akapela_server::with_web(app, web);
+    }
     let address = format!("{host}:{port}");
     let listener = match tokio::net::TcpListener::bind(&address).await {
         Ok(listener) => listener,

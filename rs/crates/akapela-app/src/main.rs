@@ -2,6 +2,7 @@
 //! the native engine (`akapela-audio`).
 
 mod backend;
+#[cfg(not(target_arch = "wasm32"))]
 mod bring_over;
 mod device;
 #[cfg(test)]
@@ -9,12 +10,16 @@ mod i18n_keys;
 mod icons;
 mod library;
 mod shell;
+#[cfg(not(target_arch = "wasm32"))]
 mod sing;
 mod ui;
 
+#[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
 
+#[cfg(not(target_arch = "wasm32"))]
 use akapela_audio::Engine;
+#[cfg(not(target_arch = "wasm32"))]
 use akapela_core::Backend;
 use akapela_core::prefs::Appearance;
 use dioxus::prelude::*;
@@ -33,7 +38,7 @@ pub struct LibraryVersion(pub Signal<u32>);
 pub struct ImportStatus(pub Signal<Option<String>>);
 
 fn main() {
-    #[cfg(not(target_os = "android"))]
+    #[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
     {
         use dioxus::desktop::{Config, LogicalPosition, LogicalSize, WindowBuilder};
         let saved = device::prefs_file().load().window;
@@ -53,12 +58,13 @@ fn main() {
         let config = Config::new().with_window(window).with_menu(None).with_background_color((14, 10, 22, 255));
         dioxus::LaunchBuilder::desktop().with_cfg(config).launch(App);
     }
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", target_arch = "wasm32"))]
     dioxus::launch(App);
 }
 
 /// Where the Library lives: `AKAPELA_DATA_DIR` if set, else the platform's
 /// app data directory (the app's files directory on Android).
+#[cfg(not(target_arch = "wasm32"))]
 fn data_dir() -> PathBuf {
     if let Some(dir) = std::env::var_os("AKAPELA_DATA_DIR") {
         return dir.into();
@@ -78,30 +84,43 @@ fn data_dir() -> PathBuf {
 #[component]
 fn App() -> Element {
     let prefs = use_device_provider();
-    #[cfg(not(target_os = "android"))]
+    #[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
     window::use_remembered_bounds(prefs);
     let theme = match prefs.read().appearance {
         Appearance::System => None,
         chosen => Some(chosen.as_str()),
     };
     let language = use_t().language.as_str();
-    let mut offer = use_signal(|| bring_over::offer(&data_dir()));
     rsx! {
         style { {CSS} }
-        div { class: "akapela-root", "data-theme": theme, lang: language,
-            if let Some(from) = offer() {
-                bring_over::BringOverPage { from, to: data_dir(), ondone: move |_| offer.set(None) }
-            } else {
-                Opened {}
-            }
-        }
+        div { class: "akapela-root", "data-theme": theme, lang: language, Start {} }
     }
+}
+
+/// A Standalone App's first launch offers to bring a Nuxt-era library over.
+#[cfg(not(target_arch = "wasm32"))]
+#[component]
+fn Start() -> Element {
+    let mut offer = use_signal(|| bring_over::offer(&data_dir()));
+    match offer() {
+        Some(from) => rsx! { bring_over::BringOverPage { from, to: data_dir(), ondone: move |_| offer.set(None) } },
+        None => rsx! { Opened {} },
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+#[component]
+fn Start() -> Element {
+    rsx! { Opened {} }
 }
 
 /// The Library, or the Server, once there is no library left to bring over.
 #[component]
 fn Opened() -> Element {
+    #[cfg(not(target_arch = "wasm32"))]
     let backend = use_hook(|| AppBackend::choose(data_dir()));
+    #[cfg(target_arch = "wasm32")]
+    let backend = use_hook(AppBackend::choose);
     match backend {
         Ok(backend) => rsx! { Ready { backend } },
         Err(error) => rsx! { ErrorPage { message: error, details: None, onback: move |_| {} } },
@@ -140,12 +159,22 @@ fn Ready(backend: AppBackend) -> Element {
 #[component]
 fn Shell(backend: AppBackend) -> Element {
     use_context_provider(|| backend.clone());
+    #[cfg(not(target_arch = "wasm32"))]
     use_context_provider(Engine::start);
     let mut screen = use_context_provider(|| Signal::new(Screen::Library(String::new())));
     let mut version = use_context_provider(|| LibraryVersion(Signal::new(0))).0;
     let mut status = use_context_provider(|| ImportStatus(Signal::new(None))).0;
     let t = use_t();
 
+    // The Web App's upload comes with the Import slice.
+    #[cfg(target_arch = "wasm32")]
+    let import = move |_| {
+        let _ = &backend;
+        status.set(Some(t.t("errorPage.comingSoon")));
+        screen.set(Screen::Library(String::new()));
+        version += 1;
+    };
+    #[cfg(not(target_arch = "wasm32"))]
     let import = move |_| {
         let backend = backend.clone();
         spawn(async move {
@@ -161,6 +190,7 @@ fn Shell(backend: AppBackend) -> Element {
     };
 
     let current = screen();
+    #[cfg(not(target_arch = "wasm32"))]
     if let Screen::Sing(id) = &current {
         return rsx! { sing::SingScreen { key: "{id}", id: id.clone() } };
     }
@@ -172,7 +202,8 @@ fn Shell(backend: AppBackend) -> Element {
             Screen::Memos => rsx! { PlaceholderPage { title_key: "nav.memos" } },
             Screen::Jobs => rsx! { PlaceholderPage { title_key: "nav.jobs" } },
             Screen::Settings => rsx! { SettingsPage {} },
-            Screen::Sing(_) => rsx! {},
+            // Singing in the browser comes with the web Sing slice.
+            Screen::Sing(_) => rsx! { PlaceholderPage { title_key: "common.sing" } },
         }
         MobileTabs {}
     }
@@ -187,7 +218,7 @@ pub fn clock(ms: i64) -> String {
 const CSS: &str = include_str!("../assets/app.gen.css");
 
 /// Where the window was, remembered per device.
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
 mod window {
     use akapela_core::prefs::{Bounds, DevicePrefs, restore_bounds};
     use dioxus::desktop::tao::event::{Event, WindowEvent};
