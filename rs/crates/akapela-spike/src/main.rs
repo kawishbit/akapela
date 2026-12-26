@@ -68,11 +68,20 @@ fn take_dir() -> std::path::PathBuf {
     std::env::temp_dir()
 }
 
+/// The WAV path given on the command line. Android loads the app as a library
+/// with no process arguments, and reading them there segfaults.
+fn initial_path() -> String {
+    if cfg!(target_os = "android") {
+        return String::new();
+    }
+    std::env::args().nth(1).unwrap_or_default()
+}
+
 #[component]
 fn Sing() -> Element {
     let engine = use_hook(Engine::start);
     let mut status = use_signal(Status::default);
-    let mut path = use_signal(|| std::env::args().nth(1).unwrap_or_default());
+    let mut path = use_signal(initial_path);
     let mut semitones = use_signal(|| 0.0f64);
     let mut tempo = use_signal(|| 1.0f64);
     let mut message = use_signal(String::new);
