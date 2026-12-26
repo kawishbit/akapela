@@ -386,7 +386,7 @@ fn database(error: rusqlite::Error) -> Error {
 }
 
 fn track_not_found() -> Error {
-    Error::new(ErrorCode::trackNotFound, "No such Track.")
+    Error::new(ErrorCode::trackNotFound, "Track not found")
 }
 
 fn conversion(index: usize, kind: Type, message: String) -> rusqlite::Error {

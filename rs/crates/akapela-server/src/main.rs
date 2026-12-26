@@ -1,0 +1,42 @@
+//! The Server: one Library, served over HTTP to Connected Apps and the Web App.
+//!
+//! Configured by environment, as the Nuxt Server was:
+//! - `AKAPELA_DATA_DIR` (or `NUXT_DATA_DIR`): the data directory, `./data` by default
+//! - `HOST` and `PORT`: where to listen, `0.0.0.0:3000` by default
+
+use akapela_core::{Library, LocalBackend, Services};
+
+#[tokio::main]
+async fn main() {
+    let data_dir = std::env::var_os("AKAPELA_DATA_DIR")
+        .or_else(|| std::env::var_os("NUXT_DATA_DIR"))
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| "data".into());
+    let host = std::env::var("HOST").unwrap_or_else(|_| "0.0.0.0".into());
+    let port = std::env::var("PORT").unwrap_or_else(|_| "3000".into());
+
+    let library = match Library::open(&data_dir) {
+        Ok(library) => library,
+        Err(error) => {
+            eprintln!("Could not open the library in {}: {error}", data_dir.display());
+            std::process::exit(1);
+        }
+    };
+    let app = akapela_server::router(LocalBackend::new(library, Services::offline()));
+    let address = format!("{host}:{port}");
+    let listener = match tokio::net::TcpListener::bind(&address).await {
+        Ok(listener) => listener,
+        Err(error) => {
+            eprintln!("Could not listen on {address}: {error}");
+            std::process::exit(1);
+        }
+    };
+    println!("Akapela {} on http://{address}, library in {}", akapela_core::api::VERSION, data_dir.display());
+    let shutdown = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+    if let Err(error) = axum::serve(listener, app).with_graceful_shutdown(shutdown).await {
+        eprintln!("The Server stopped: {error}");
+        std::process::exit(1);
+    }
+}

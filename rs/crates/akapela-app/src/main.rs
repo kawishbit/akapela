@@ -1,17 +1,16 @@
 //! Akapela's native app: the Library on this device and the Sing screen, over
 //! the shared core (`akapela-core`) and the native engine (`akapela-audio`).
 
+mod backend;
 mod library;
 mod sing;
 
 use std::path::PathBuf;
 
 use akapela_audio::Engine;
-use akapela_core::{Library, LocalBackend, TrackId};
+use akapela_core::TrackId;
+pub use backend::AppBackend;
 use dioxus::prelude::*;
-
-/// The backend this build talks to. A Remote one comes with the server.
-pub type AppBackend = LocalBackend;
 
 #[derive(Clone, PartialEq)]
 pub enum Screen {
@@ -42,13 +41,13 @@ fn data_dir() -> PathBuf {
 
 #[component]
 fn App() -> Element {
-    let library = use_hook(|| Library::open(data_dir()).map(LocalBackend::new).map_err(|e| e.to_string()));
-    let content = match library {
+    let backend = use_hook(|| AppBackend::choose(data_dir()));
+    let content = match backend {
         Ok(backend) => rsx! { Ready { backend } },
         Err(error) => rsx! {
             main { class: "page",
                 h1 { class: "title", "Akapela" }
-                p { class: "error", "Could not open the Library in {data_dir().display()}: {error}" }
+                p { class: "error", "{error}" }
             }
         },
     };

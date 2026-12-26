@@ -1,0 +1,223 @@
+//! Runs the real router in-process over a fresh Library in a temp folder,
+//! with fakes for everything outside it, so no test touches the network.
+//! The Rust counterpart of the Nuxt suite's `tests/api/harness.ts`: every
+//! slice's API tests are written against it.
+
+#![allow(dead_code)]
+
+use std::sync::{Arc, Mutex};
+
+use akapela_core::{
+    BoxFuture, FetchedImage, FetchedLyrics, FetchedSource, Images, Library, LocalBackend, LyricsProvider,
+    LyricsProviderName, Playlist, PlaylistLink, PlaylistReader, Result, Services, SongMatch, SongSearchQuery,
+    SourceFetcher, TrackSong,
+};
+use axum::Router;
+use axum::body::Body;
+use axum::http::{HeaderMap, Method, Request, StatusCode};
+use http_body_util::BodyExt;
+use serde_json::Value;
+use tower::ServiceExt;
+
+/// A Lyrics Provider whose answers a test sets before the call that reads them.
+#[derive(Default)]
+pub struct FakeLyricsProvider {
+    pub name: Option<LyricsProviderName>,
+    pub matches: Mutex<Vec<SongMatch>>,
+    pub lyrics: Mutex<Option<FetchedLyrics>>,
+    pub searched: Mutex<Vec<SongSearchQuery>>,
+}
+
+impl LyricsProvider for FakeLyricsProvider {
+    fn name(&self) -> LyricsProviderName {
+        self.name.unwrap_or_default()
+    }
+    fn available(&self) -> bool {
+        true
+    }
+    fn search_songs(&self, query: SongSearchQuery) -> BoxFuture<'_, Result<Vec<SongMatch>>> {
+        self.searched.lock().unwrap().push(query);
+        let matches = self.matches.lock().unwrap().clone();
+        Box::pin(async move { Ok(matches) })
+    }
+    fn fetch_lyrics(&self, _song: TrackSong) -> BoxFuture<'_, Result<Option<FetchedLyrics>>> {
+        let lyrics = self.lyrics.lock().unwrap().clone();
+        Box::pin(async move { Ok(lyrics) })
+    }
+}
+
+/// A playlist service: answers every read with `playlist`, or refuses with `error`.
+#[derive(Default)]
+pub struct FakePlaylistReader {
+    pub playlist: Mutex<Option<Playlist>>,
+    pub read: Mutex<Vec<PlaylistLink>>,
+}
+
+impl PlaylistReader for FakePlaylistReader {
+    fn read(&self, link: PlaylistLink) -> BoxFuture<'_, Result<Playlist>> {
+        self.read.lock().unwrap().push(link);
+        let playlist = self.playlist.lock().unwrap().clone();
+        Box::pin(async move {
+            playlist.ok_or_else(|| akapela_core::Error::new(akapela_core::ErrorCode::playlistNotFound, "No playlist"))
+        })
+    }
+}
+
+/// yt-dlp: writes `audio` where it is asked to, as `title` by `artist`.
+#[derive(Default)]
+pub struct FakeSources {
+    pub audio: Mutex<Vec<u8>>,
+    pub title: Mutex<String>,
+    pub fetched: Mutex<Vec<String>>,
+}
+
+impl SourceFetcher for FakeSources {
+    fn fetch_audio(&self, video_id: String, into: std::path::PathBuf) -> BoxFuture<'_, Result<FetchedSource>> {
+        self.fetched.lock().unwrap().push(video_id);
+        let (audio, title) = (self.audio.lock().unwrap().clone(), self.title.lock().unwrap().clone());
+        Box::pin(async move {
+            let path = into.join("source.wav");
+            std::fs::write(&path, audio)?;
+            Ok(FetchedSource { path, title, artist: None })
+        })
+    }
+}
+
+/// The web as far as cover art is concerned.
+pub struct FakeImages {
+    pub requested: Mutex<Vec<String>>,
+    pub image: Mutex<FetchedImage>,
+}
+
+impl Default for FakeImages {
+    fn default() -> Self {
+        FakeImages {
+            requested: Mutex::default(),
+            image: Mutex::new(FetchedImage {
+                content_type: "image/jpeg".into(),
+                bytes: vec![0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46],
+            }),
+        }
+    }
+}
+
+impl Images for FakeImages {
+    fn fetch(&self, url: String) -> BoxFuture<'_, Result<FetchedImage>> {
+        self.requested.lock().unwrap().push(url);
+        let image = self.image.lock().unwrap().clone();
+        Box::pin(async move { Ok(image) })
+    }
+}
+
+pub struct TestApi {
+    pub dir: tempfile::TempDir,
+    pub backend: LocalBackend,
+    pub lrclib: Arc<FakeLyricsProvider>,
+    pub genius: Arc<FakeLyricsProvider>,
+    pub playlists: Arc<FakePlaylistReader>,
+    pub sources: Arc<FakeSources>,
+    pub images: Arc<FakeImages>,
+    router: Router,
+}
+
+pub struct TestResponse {
+    pub status: StatusCode,
+    pub headers: HeaderMap,
+    pub body: Vec<u8>,
+}
+
+impl TestResponse {
+    pub fn json(&self) -> Value {
+        serde_json::from_slice(&self.body)
+            .unwrap_or_else(|e| panic!("not JSON ({e}): {:?}", String::from_utf8_lossy(&self.body)))
+    }
+
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers.get(name).and_then(|value| value.to_str().ok())
+    }
+}
+
+impl TestApi {
+    pub fn new() -> TestApi {
+        let dir = tempfile::tempdir().unwrap();
+        let lrclib = Arc::new(FakeLyricsProvider { name: Some(LyricsProviderName::Lrclib), ..Default::default() });
+        let genius = Arc::new(FakeLyricsProvider { name: Some(LyricsProviderName::Genius), ..Default::default() });
+        let playlists = Arc::new(FakePlaylistReader::default());
+        let sources = Arc::new(FakeSources::default());
+        let images = Arc::new(FakeImages::default());
+        let services = Services {
+            lyrics_providers: vec![lrclib.clone(), genius.clone()],
+            playlist_reader: playlists.clone(),
+            sources: sources.clone(),
+            images: images.clone(),
+        };
+        let backend = LocalBackend::new(Library::open(dir.path()).unwrap(), services);
+        let router = akapela_server::router(backend.clone());
+        TestApi { dir, backend, lrclib, genius, playlists, sources, images, router }
+    }
+
+    pub fn library(&self) -> &Library {
+        self.backend.library()
+    }
+
+    pub async fn request(
+        &self,
+        method: Method,
+        path: &str,
+        headers: &[(&str, &str)],
+        body: Option<Value>,
+    ) -> TestResponse {
+        let mut request = Request::builder().method(method).uri(path);
+        for (name, value) in headers {
+            request = request.header(*name, *value);
+        }
+        let body = match body {
+            Some(json) => {
+                request = request.header("content-type", "application/json");
+                Body::from(json.to_string())
+            }
+            None => Body::empty(),
+        };
+        let response = self.router.clone().oneshot(request.body(body).unwrap()).await.unwrap();
+        let (parts, body) = response.into_parts();
+        TestResponse {
+            status: parts.status,
+            headers: parts.headers,
+            body: body.collect().await.unwrap().to_bytes().to_vec(),
+        }
+    }
+
+    pub async fn get(&self, path: &str) -> TestResponse {
+        self.request(Method::GET, path, &[], None).await
+    }
+
+    pub async fn put(&self, path: &str, body: Value) -> TestResponse {
+        self.request(Method::PUT, path, &[], Some(body)).await
+    }
+
+    pub async fn del(&self, path: &str) -> TestResponse {
+        self.request(Method::DELETE, path, &[], None).await
+    }
+
+    /// Serves the router on a real port, for a Remote backend to talk to.
+    /// Answers the origin; the server stops with the test's runtime.
+    pub async fn serve(&self) -> String {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let router = self.router.clone();
+        tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        origin
+    }
+}
+
+/// A second of a 440 Hz tone, for Tracks that need real audio.
+pub fn tone(seconds: f32, rate: u32, channels: usize) -> akapela_core::Audio {
+    let frames = (seconds * rate as f32) as usize;
+    let samples = (0..frames)
+        .flat_map(|i| {
+            let s = (i as f32 / rate as f32 * 440.0 * std::f32::consts::TAU).sin() * 0.5;
+            std::iter::repeat_n(s, channels)
+        })
+        .collect();
+    akapela_core::Audio { samples, sample_rate: rate, channels }
+}

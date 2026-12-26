@@ -31,6 +31,9 @@ library while developing:
 AKAPELA_DATA_DIR=target/dev-library cargo run -p akapela-app
 ```
 
+`AKAPELA_SERVER=http://host:3000` makes the App Connected instead: it talks to that
+Server rather than a library of its own.
+
 **macOS (M1):** run from Terminal. The first recording asks for microphone access for
 Terminal; allow it, then quit and run again.
 
@@ -50,6 +53,9 @@ rs/scripts/build-web.sh
 cd rs
 cargo run -p akapela-server -- --web target/web
 ```
+
+The Server reads `AKAPELA_DATA_DIR` (or the Nuxt-era `NUXT_DATA_DIR`) for its library,
+`./data` by default, and listens on `HOST`:`PORT`, `0.0.0.0:3000` by default.
 
 Open `http://localhost:3000`. Singing needs `localhost` or `https://`: a browser only grants
 the microphone to a secure context. The page must be cross-origin isolated

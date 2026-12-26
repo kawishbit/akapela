@@ -7,6 +7,8 @@
 //! and `LocalBackend`, the boundary the UI talks to.
 
 mod adjustments;
+pub mod api;
+mod backend;
 mod backing;
 mod error;
 mod library_types;
@@ -14,13 +16,14 @@ mod links;
 mod lyrics;
 mod parse;
 mod records;
+#[cfg(feature = "remote")]
+mod remote;
+mod services;
 mod song;
 mod take;
 mod track;
 mod typed_number;
 
-#[cfg(feature = "local")]
-mod backend;
 #[cfg(feature = "local")]
 pub mod decode;
 #[cfg(feature = "local")]
@@ -30,18 +33,22 @@ pub mod migrate;
 
 pub use adjustments::*;
 pub use akapela_dsp::Audio;
+pub use backend::Backend;
 pub use backing::*;
 pub use error::*;
 pub use library_types::*;
 pub use links::*;
 pub use lyrics::*;
 pub use records::*;
+#[cfg(feature = "remote")]
+pub use remote::RemoteBackend;
+pub use services::*;
 pub use song::*;
 pub use take::*;
 pub use track::*;
 pub use typed_number::*;
 
 #[cfg(feature = "local")]
-pub use backend::{Backend, LocalBackend};
+pub use backend::LocalBackend;
 #[cfg(feature = "local")]
 pub use library::{DATABASE_FILE, Library};

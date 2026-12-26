@@ -1,0 +1,156 @@
+//! What the Library reaches outside itself for: Lyrics Providers, playlist
+//! pages, Sources (yt-dlp) and images. Each sits behind a trait so tests
+//! answer it with a fake and nothing in a test touches the network.
+
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::Arc;
+
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    Error, ErrorCode, LyricsKind, LyricsLine, LyricsProviderName, PlaylistKind, PlaylistLink, Result, SongGuess,
+    TrackSong,
+};
+
+pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+
+/// What a Lyrics Provider is asked: a guessed Song, and the Backing Track's
+/// length, which providers rank matches by.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SongSearchQuery {
+    #[serde(flatten)]
+    pub guess: SongGuess,
+    pub duration_ms: Option<i64>,
+}
+
+/// A Song a provider knows, with what helps pick between matches.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SongMatch {
+    #[serde(flatten)]
+    pub song: TrackSong,
+    pub album: Option<String>,
+    pub duration_ms: Option<i64>,
+    /// The provider says this recording has no vocals, so no words to offer.
+    pub instrumental: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FetchedLyrics {
+    pub kind: LyricsKind,
+    pub lines: Vec<LyricsLine>,
+}
+
+/// Where Lyrics come from. A provider that needs a credential the self-hoster
+/// has not configured is still listed, but not `available`.
+pub trait LyricsProvider: Send + Sync {
+    fn name(&self) -> LyricsProviderName;
+    fn available(&self) -> bool;
+    /// Songs matching the guess, best first.
+    fn search_songs(&self, query: SongSearchQuery) -> BoxFuture<'_, Result<Vec<SongMatch>>>;
+    /// The Lyrics of a confirmed Song, or `None` when the provider has none.
+    fn fetch_lyrics(&self, song: TrackSong) -> BoxFuture<'_, Result<Option<FetchedLyrics>>>;
+}
+
+/// One song as a service lists it, before anything in Akapela is made of it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaylistSong {
+    /// The service's own id; a YouTube video's id.
+    pub service_id: String,
+    /// As the service writes it; a YouTube video's channel.
+    pub artist: String,
+    pub title: String,
+    /// 0 when the listing did not say.
+    pub duration_ms: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Playlist {
+    pub name: String,
+    pub kind: PlaylistKind,
+    /// How many songs the service says it has, when it said.
+    pub total: Option<i64>,
+    /// How many it listed that cannot be imported and are not in `songs`.
+    pub left_out: i64,
+    pub songs: Vec<PlaylistSong>,
+}
+
+/// Reads a playlist or album from another service.
+pub trait PlaylistReader: Send + Sync {
+    fn read(&self, link: PlaylistLink) -> BoxFuture<'_, Result<Playlist>>;
+}
+
+/// Fetches a Source's audio: yt-dlp, in the real thing.
+pub trait SourceFetcher: Send + Sync {
+    /// Downloads a video's audio into `into`, and says what it was called.
+    fn fetch_audio(&self, video_id: String, into: std::path::PathBuf) -> BoxFuture<'_, Result<FetchedSource>>;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FetchedSource {
+    pub path: std::path::PathBuf,
+    pub title: String,
+    pub artist: Option<String>,
+}
+
+/// An image from the web: album art.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FetchedImage {
+    pub content_type: String,
+    pub bytes: Vec<u8>,
+}
+
+pub trait Images: Send + Sync {
+    fn fetch(&self, url: String) -> BoxFuture<'_, Result<FetchedImage>>;
+}
+
+/// Everything outside the Library, together.
+#[derive(Clone)]
+pub struct Services {
+    pub lyrics_providers: Vec<Arc<dyn LyricsProvider>>,
+    pub playlist_reader: Arc<dyn PlaylistReader>,
+    pub sources: Arc<dyn SourceFetcher>,
+    pub images: Arc<dyn Images>,
+}
+
+impl Services {
+    /// No way out: every outside call is refused. What a Library has until
+    /// the slices that reach out are built.
+    pub fn offline() -> Services {
+        Services {
+            lyrics_providers: vec![],
+            playlist_reader: Arc::new(Offline),
+            sources: Arc::new(Offline),
+            images: Arc::new(Offline),
+        }
+    }
+}
+
+struct Offline;
+
+fn offline<T>(code: ErrorCode, what: &str) -> BoxFuture<'static, Result<T>> {
+    let error = Error::new(code, format!("{what} is not available in this build yet."));
+    Box::pin(async move { Err(error) })
+}
+
+impl PlaylistReader for Offline {
+    fn read(&self, _: PlaylistLink) -> BoxFuture<'_, Result<Playlist>> {
+        offline(ErrorCode::playlistUnreadable, "Reading playlists")
+    }
+}
+
+impl SourceFetcher for Offline {
+    fn fetch_audio(&self, _: String, _: std::path::PathBuf) -> BoxFuture<'_, Result<FetchedSource>> {
+        offline(ErrorCode::ytDlpFailed, "Downloading from YouTube")
+    }
+}
+
+impl Images for Offline {
+    fn fetch(&self, _: String) -> BoxFuture<'_, Result<FetchedImage>> {
+        offline(ErrorCode::unexpected, "Fetching images")
+    }
+}

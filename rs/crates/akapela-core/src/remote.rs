@@ -1,0 +1,116 @@
+//! A Server over HTTP: what a Connected App and the Web App talk to.
+
+#[cfg(feature = "local")]
+use std::path::PathBuf;
+
+use reqwest::{Client, Method, RequestBuilder, Response};
+use serde::de::DeserializeOwned;
+
+use crate::api::{ErrorBody, VersionInfo, paths};
+use crate::{Adjustments, Backend, Error, Result, Take, Track, TrackId};
+#[cfg(feature = "local")]
+use crate::{Audio, ErrorCode, NewTake};
+
+#[derive(Clone)]
+pub struct RemoteBackend {
+    /// The Server's origin, such as `http://192.168.1.20:3000`, with no trailing slash.
+    origin: String,
+    client: Client,
+}
+
+impl PartialEq for RemoteBackend {
+    fn eq(&self, other: &Self) -> bool {
+        self.origin == other.origin
+    }
+}
+
+impl RemoteBackend {
+    pub fn new(origin: impl Into<String>) -> RemoteBackend {
+        let origin = origin.into().trim_end_matches('/').to_owned();
+        RemoteBackend { origin, client: Client::new() }
+    }
+
+    pub fn origin(&self) -> &str {
+        &self.origin
+    }
+
+    /// Which app and Release answers at this origin.
+    pub async fn version(&self) -> Result<VersionInfo> {
+        self.json(self.request(Method::GET, paths::VERSION)).await
+    }
+
+    fn request(&self, method: Method, path: &str) -> RequestBuilder {
+        self.client.request(method, format!("{}{path}", self.origin))
+    }
+
+    /// Sends a request, turning a refusal into the core Error it was raised as.
+    async fn send(&self, request: RequestBuilder) -> Result<Response> {
+        let response = request
+            .send()
+            .await
+            .map_err(|error| Error::unexpected(format!("Could not reach the Server at {}: {error}", self.origin)))?;
+        if response.status().is_success() {
+            return Ok(response);
+        }
+        let status = response.status();
+        let text = response.text().await.unwrap_or_default();
+        Err(match serde_json::from_str::<ErrorBody>(&text) {
+            Ok(body) => body.into_error(),
+            Err(_) => Error::unexpected(format!("The Server answered {status}: {text}")),
+        })
+    }
+
+    async fn json<T: DeserializeOwned>(&self, request: RequestBuilder) -> Result<T> {
+        let response = self.send(request).await?;
+        response.json().await.map_err(|error| Error::unexpected(format!("The Server's answer was unreadable: {error}")))
+    }
+
+    #[cfg(feature = "local")]
+    fn not_yet(what: &str) -> Error {
+        Error::new(ErrorCode::unexpected, format!("{what} through a Server is not available in this build yet."))
+    }
+}
+
+impl Backend for RemoteBackend {
+    async fn tracks(&self, query: String) -> Result<Vec<Track>> {
+        let request = self.request(Method::GET, paths::TRACKS);
+        let request = if query.trim().is_empty() { request } else { request.query(&[("q", query)]) };
+        self.json(request).await
+    }
+
+    async fn track(&self, id: TrackId) -> Result<Track> {
+        self.json(self.request(Method::GET, &paths::track(&id.0))).await
+    }
+
+    async fn delete_track(&self, id: TrackId) -> Result<()> {
+        self.send(self.request(Method::DELETE, &paths::track(&id.0))).await.map(|_| ())
+    }
+
+    async fn set_adjustments(&self, id: TrackId, adjustments: Adjustments) -> Result<Track> {
+        self.json(self.request(Method::PUT, &paths::track_adjustments(&id.0)).json(&adjustments)).await
+    }
+
+    async fn takes(&self, id: TrackId) -> Result<Vec<Take>> {
+        self.json(self.request(Method::GET, &paths::track_takes(&id.0))).await
+    }
+
+    #[cfg(feature = "local")]
+    async fn backing(&self, id: TrackId) -> Result<Audio> {
+        let response = self.send(self.request(Method::GET, &paths::track_backing(&id.0))).await?;
+        let bytes = response
+            .bytes()
+            .await
+            .map_err(|error| Error::unexpected(format!("The Backing Track did not arrive whole: {error}")))?;
+        crate::decode::bytes(bytes.to_vec())
+    }
+
+    #[cfg(feature = "local")]
+    async fn import_file(&self, _path: PathBuf) -> Result<Track> {
+        Err(Self::not_yet("Importing a file"))
+    }
+
+    #[cfg(feature = "local")]
+    async fn save_take(&self, _id: TrackId, _take: NewTake) -> Result<Take> {
+        Err(Self::not_yet("Saving a Take"))
+    }
+}

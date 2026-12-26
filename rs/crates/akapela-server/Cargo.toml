@@ -1,0 +1,25 @@
+[package]
+name = "akapela-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "akapela-server"
+path = "src/main.rs"
+
+[dependencies]
+akapela-core = { path = "../akapela-core" }
+axum = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "fs", "io-util", "signal"] }
+tokio-util = { version = "0.7", features = ["io"] }
+
+[dev-dependencies]
+akapela-core = { path = "../akapela-core", features = ["remote"] }
+akapela-dsp = { path = "../akapela-dsp" }
+http-body-util = "0.1"
+tempfile = "3"
+tower = { version = "0.5", features = ["util"] }

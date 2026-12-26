@@ -1,0 +1,142 @@
+//! The HTTP API between a Server and its clients: paths, the shapes that
+//! cross the wire, and refusals. The Server's routes and the Remote backend
+//! both use these, so the two cannot drift apart.
+
+use serde::{Deserialize, Serialize};
+
+use crate::{CodedFailure, Error, ErrorCode};
+
+/// The app name a Server answers `/api/version` with, which is how a client
+/// tells an Akapela from any other web server at that address.
+pub const APP_NAME: &str = "akapela";
+
+/// This build's Release.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VersionInfo {
+    pub app: String,
+    pub version: String,
+}
+
+impl VersionInfo {
+    pub fn this_build() -> VersionInfo {
+        VersionInfo { app: APP_NAME.into(), version: VERSION.into() }
+    }
+}
+
+/// A refused request as the Nuxt Server sent it: the English `statusMessage`
+/// for logs and anyone calling by hand, and the code and its parameters in
+/// `data`, which is what a client puts into the singer's Language.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ErrorBody {
+    pub status_code: u16,
+    pub status_message: String,
+    pub data: CodedFailure,
+}
+
+impl ErrorBody {
+    pub fn from_error(error: &Error) -> ErrorBody {
+        ErrorBody {
+            status_code: error.code().http_status(),
+            status_message: error.message.clone(),
+            data: error.failure.clone(),
+        }
+    }
+
+    pub fn into_error(self) -> Error {
+        Error::coded(self.data, self.status_message)
+    }
+}
+
+impl ErrorCode {
+    /// The status a refusal with this code is sent with.
+    pub fn http_status(self) -> u16 {
+        use ErrorCode::*;
+        match self {
+            trackNotFound | takeNotFound | mixNotFound | presetNotFound | jobNotFound | queueEntryGone
+            | fileNotFound | sourceNotFound | playlistNotFound => 404,
+            alreadySeparating
+            | notRetryable
+            | jobFinished
+            | jobTargetGone
+            | mixNotReady
+            | trackNotImported
+            | coverWhileImporting
+            | presetNameTaken
+            | presetBuiltIn
+            | manualLyricsOverwrite
+            | songInLibrary
+            | restoreNeedsConfirmation => 409,
+            coverTooLarge => 413,
+            unsupportedUpload | unsupportedCover => 415,
+            unexpected | diskFull | toolMissing | jsRuntimeMissing | jsRuntimeFailed | ytDlpFailed
+            | ytDlpDownloadFailed | modelDownloadFailed | ytDlpNotManaged => 500,
+            lyricsProviderUnreachable => 502,
+            lyricsProviderUnavailable => 503,
+            _ => 400,
+        }
+    }
+}
+
+/// Where each resource lives on a Server, relative to its origin.
+pub mod paths {
+    pub const VERSION: &str = "/api/version";
+    pub const TRACKS: &str = "/api/tracks";
+
+    pub fn track(id: &str) -> String {
+        format!("/api/tracks/{id}")
+    }
+
+    pub fn track_adjustments(id: &str) -> String {
+        format!("/api/tracks/{id}/adjustments")
+    }
+
+    pub fn track_takes(id: &str) -> String {
+        format!("/api/tracks/{id}/takes")
+    }
+
+    pub fn track_backing(id: &str) -> String {
+        format!("/api/tracks/{id}/backing")
+    }
+}
+
+/// Whether a Track's title or artist contains `query`, ignoring case: the
+/// Library's search box, and the Server's `?q=`.
+pub fn track_matches(track: &crate::Track, query: &str) -> bool {
+    let needle = query.trim().to_lowercase();
+    needle.is_empty()
+        || track.title.to_lowercase().contains(&needle)
+        || track.artist.as_deref().is_some_and(|artist| artist.to_lowercase().contains(&needle))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_refusal_round_trips_with_its_code_and_parameters() {
+        let error = Error::coded(CodedFailure::new(ErrorCode::coverTooLarge).with("megabytes", 10), "Cover too large");
+        let body = ErrorBody::from_error(&error);
+        let wire = serde_json::to_value(&body).unwrap();
+        assert_eq!(
+            wire,
+            serde_json::json!({
+                "statusCode": 413,
+                "statusMessage": "Cover too large",
+                "data": { "code": "coverTooLarge", "params": { "megabytes": 10 } }
+            })
+        );
+        assert_eq!(serde_json::from_value::<ErrorBody>(wire).unwrap().into_error(), error);
+    }
+
+    #[test]
+    fn this_build_is_the_release_the_nuxt_app_was() {
+        let nuxt = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../package.json");
+        if let Ok(package) = std::fs::read_to_string(nuxt) {
+            let package: serde_json::Value = serde_json::from_str(&package).unwrap();
+            assert_eq!(package["version"], VERSION, "rs/Cargo.toml's workspace version follows package.json");
+        }
+    }
+}

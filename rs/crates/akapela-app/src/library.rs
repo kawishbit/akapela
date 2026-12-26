@@ -18,7 +18,7 @@ pub fn LibraryScreen() -> Element {
         move || {
             refresh();
             let backend = backend.clone();
-            async move { backend.tracks().await }
+            async move { backend.tracks(String::new()).await }
         }
     });
 

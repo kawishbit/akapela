@@ -18,11 +18,19 @@ use crate::{Audio, Error, ErrorCode, Result};
 /// file into interleaved f32 samples.
 pub fn file(path: impl AsRef<Path>) -> Result<Audio> {
     let path = path.as_ref();
-    let source = MediaSourceStream::new(Box::new(File::open(path)?), Default::default());
     let mut hint = Hint::new();
     if let Some(extension) = path.extension().and_then(|e| e.to_str()) {
         hint.with_extension(extension);
     }
+    stream(MediaSourceStream::new(Box::new(File::open(path)?), Default::default()), hint)
+}
+
+/// Decodes audio already in memory, such as a Backing Track a Server sent.
+pub fn bytes(bytes: Vec<u8>) -> Result<Audio> {
+    stream(MediaSourceStream::new(Box::new(std::io::Cursor::new(bytes)), Default::default()), Hint::new())
+}
+
+fn stream(source: MediaSourceStream, hint: Hint) -> Result<Audio> {
     let probed = symphonia::default::get_probe()
         .format(&hint, source, &FormatOptions::default(), &MetadataOptions::default())
         .map_err(decode_error)?;

@@ -11,7 +11,7 @@ path = "src/main.rs"
 
 [dependencies]
 akapela-audio = { path = "../akapela-audio" }
-akapela-core = { path = "../akapela-core" }
+akapela-core = { path = "../akapela-core", features = ["remote"] }
 tokio = { version = "1", features = ["rt", "time"] }
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
