@@ -57,4 +57,3 @@ pub struct Status {
     pub recorded_seconds: f64,
     pub error: Option<String>,
 }
-

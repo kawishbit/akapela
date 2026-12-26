@@ -37,10 +37,7 @@ fn decode<R: std::io::Read>(mut reader: hound::WavReader<R>) -> Result<Audio, ho
         hound::SampleFormat::Float => reader.samples::<f32>().collect::<Result<_, _>>()?,
         hound::SampleFormat::Int => {
             let scale = 1.0 / (1u64 << (spec.bits_per_sample - 1)) as f32;
-            reader
-                .samples::<i32>()
-                .map(|s| s.map(|s| s as f32 * scale))
-                .collect::<Result<_, _>>()?
+            reader.samples::<i32>().map(|s| s.map(|s| s as f32 * scale)).collect::<Result<_, _>>()?
         }
     };
     Ok(Audio { samples, sample_rate: spec.sample_rate, channels: spec.channels as usize })

@@ -1,0 +1,5 @@
+# Stable for everything but the Web App's wasm build, which needs nightly for
+# shared memory (see scripts/build-web.sh and nightly-toolchain).
+[toolchain]
+channel = "1.98.1"
+components = ["clippy", "rustfmt"]

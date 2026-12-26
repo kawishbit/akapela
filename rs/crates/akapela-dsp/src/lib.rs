@@ -32,11 +32,7 @@ impl Audio {
         match self.channels {
             1 | 2 => self,
             n => {
-                let samples = self
-                    .samples
-                    .chunks_exact(n)
-                    .flat_map(|frame| [frame[0], frame[1]])
-                    .collect();
+                let samples = self.samples.chunks_exact(n).flat_map(|frame| [frame[0], frame[1]]).collect();
                 Audio { samples, sample_rate: self.sample_rate, channels: 2 }
             }
         }

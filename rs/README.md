@@ -1,55 +1,101 @@
 # Rust workspace
 
-The native app on the Rust core + Dioxus direction. The Nuxt app at the repo root is
-still what ships; nothing here replaces it yet.
+Akapela on one Rust core and one Dioxus UI (ADR 0018). The plan is GitHub issue #75.
+The Nuxt app at the repo root is still what ships until the 2.0 cutover.
 
 | Crate | What it is |
 |---|---|
-| `akapela-core` | The Library on this device: Tracks and Takes in SQLite, their audio as files, and the `Backend` boundary the UI talks to |
-| `akapela-app` | The app: Library and Sing screens in Dioxus (desktop on Windows, Linux and macOS; mobile on Android) |
-| `akapela-audio` | The live engine: plays the stretched Backing Track and records a Take (cpal) |
-| `akapela-dsp` | Pitch and tempo (`timestretch`), WAV I/O |
-| `akapela-spike*` | The throwaway spike; see `spike/README.md` |
+| `akapela-core` | The domain, the library (SQLite and files), the Jobs, and the `Backend` boundary the UI talks to: Local (in-process) and Remote (HTTP to a Server) |
+| `akapela-dsp` | Pitch and tempo (`timestretch`), and later the Effects, the Stem blend and mixing: one implementation, live and at render |
+| `akapela-audio` | The live engine: cpal on Windows, macOS, Linux and Android; a Rust AudioWorklet in the browser |
+| `akapela-server` | The Server (axum): the API, the Web App and the Jobs. What compose runs |
+| `akapela-app` | The one Dioxus UI: desktop Apps, the Android App, and the Web App |
 
-## Running it
+Toolchains: stable is pinned in `rust-toolchain.toml`. The Web App alone builds on the
+nightly named in `nightly-toolchain`, for shared memory. `dx` must be the same version as
+the `dioxus` crate in `Cargo.lock` (`cargo install dioxus-cli --version <it> --locked`).
+
+## The App (desktop)
 
 ```
 cd rs
 cargo run -p akapela-app
 ```
 
-Import an audio file (WAV, FLAC, MP3, M4A or Ogg Vorbis), open the Track, Play, change
-pitch and tempo, Record, sing, Stop. Each Take is stored with the Track.
-
-The Library lives in the platform's data directory (`%APPDATA%\Akapela`,
+The library lives in the platform's data directory (`%APPDATA%\Akapela`,
 `~/.local/share/Akapela`, `~/Library/Application Support/Akapela`; the app's files
-directory on Android). Set `AKAPELA_DATA_DIR` to use another one, for example a scratch
-Library while developing:
+directory on Android). `AKAPELA_DATA_DIR` points it somewhere else, for example a scratch
+library while developing:
 
 ```
 AKAPELA_DATA_DIR=target/dev-library cargo run -p akapela-app
-cargo run --release -p akapela-core --example import -- target/dev-library some-song.mp3
 ```
+
+**macOS (M1):** run from Terminal. The first recording asks for microphone access for
+Terminal; allow it, then quit and run again.
+
+## The Server and the Web App
+
+One-time setup for the Web App:
+
+```
+rustup toolchain install "$(cat rs/nightly-toolchain)" --component rust-src --target wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version <the wasm-bindgen version in Cargo.lock> --locked
+```
+
+Build the Web App, then run the Server, which serves it:
+
+```
+rs/scripts/build-web.sh
+cd rs
+cargo run -p akapela-server -- --web target/web
+```
+
+Open `http://localhost:3000`. Singing needs `localhost` or `https://`: a browser only grants
+the microphone to a secure context. The page must be cross-origin isolated
+(`crossOriginIsolated` is `true`), which the Server's COOP/COEP headers do.
+
+Why the web build is unusual: playback runs the Rust stretch inside an AudioWorklet, which
+shares memory with the page. That needs nightly (`-Z build-std` with atomics), the linker
+flags in `scripts/build-web.sh` that make the memory shared, and the two cross-origin
+headers. Without the linker flags the page renders but never updates: async tasks never
+wake after their first `await`. The only hand-written JavaScript is
+`crates/akapela-audio/src/web/capture-worklet.js`, which registers the microphone worklet
+and forwards samples to Rust, and the one-line loader in `crates/akapela-app/web/index.html`.
 
 ## Android
 
-Same setup as the spike (`spike/README.md`): SDK, NDK, `ANDROID_HOME`,
-`ANDROID_NDK_HOME`, `JAVA_HOME`. Then:
+Needs the Android SDK with an NDK (r29 tested), and `ANDROID_HOME`, `ANDROID_NDK_HOME` and
+`JAVA_HOME` (Android Studio's `jbr`) set.
 
 ```
-dx build --platform android --target aarch64-linux-android -p akapela-app
+cd rs
+dx build --platform android --target x86_64-linux-android -p akapela-app    # emulator
+dx build --platform android --target aarch64-linux-android -p akapela-app   # phone
 ```
 
-Importing on Android is not there yet (it needs the system file picker), so the
-Library starts empty there.
+`crates/akapela-app/Dioxus.toml` declares the microphone, which dx writes into the manifest
+as `RECORD_AUDIO`; the App still asks for it at runtime (`akapela-audio/src/android.rs`).
 
 ## Checks
 
 ```
-cargo test -p akapela-core
-cargo clippy -p akapela-core -p akapela-app --all-targets -- -D warnings
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
 ```
 
-For Android targets, `cargo clippy --target aarch64-linux-android` also compiles
-SQLite, so point `CC_aarch64_linux_android` at the NDK's
-`aarch64-linux-android24-clang` (dx does this itself).
+CI (`.github/workflows/rust.yml`) runs these on Windows, macOS arm64 and Linux, plus a
+`cargo check` for `aarch64-linux-android` and for the wasm target. For Android targets
+locally, point `CC_aarch64_linux_android` at the NDK's `aarch64-linux-android24-clang`
+(dx does this itself), since SQLite is compiled in.
+
+## Listening test (stretch quality)
+
+```
+rs/scripts/listening-test.sh data/tracks/<id>/backing.wav 45
+```
+
+Writes `rs/target/listening/`: a clip, then `rust_*` and `rubberband_*` pairs at 0 st,
++3 st, −3 st, 0.8× and 1.2×, to compare by ear. It needs the Nuxt app's `node_modules`
+for the Rubber Band side, so it goes with the Nuxt app at cutover.

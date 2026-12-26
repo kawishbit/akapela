@@ -27,13 +27,10 @@ pub fn file(path: impl AsRef<Path>) -> Result<Audio> {
         .format(&hint, source, &FormatOptions::default(), &MetadataOptions::default())
         .map_err(decode_error)?;
     let mut format = probed.format;
-    let track = format
-        .default_track()
-        .ok_or_else(|| Error::Decode("the file has no audio".into()))?;
+    let track = format.default_track().ok_or_else(|| Error::Decode("the file has no audio".into()))?;
     let track_id = track.id;
-    let mut decoder = symphonia::default::get_codecs()
-        .make(&track.codec_params, &DecoderOptions::default())
-        .map_err(decode_error)?;
+    let mut decoder =
+        symphonia::default::get_codecs().make(&track.codec_params, &DecoderOptions::default()).map_err(decode_error)?;
 
     let mut samples = Vec::new();
     let mut sample_rate = track.codec_params.sample_rate.unwrap_or(0);

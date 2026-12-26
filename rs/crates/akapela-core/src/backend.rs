@@ -45,11 +45,9 @@ impl LocalBackend {
     async fn run<T: Send + 'static>(&self, work: impl FnOnce(&Library) -> Result<T> + Send + 'static) -> Result<T> {
         let library = self.library.clone();
         let (reply, answer) = tokio::sync::oneshot::channel();
-        std::thread::Builder::new()
-            .name("akapela-library".into())
-            .spawn(move || {
-                let _ = reply.send(work(&library));
-            })?;
+        std::thread::Builder::new().name("akapela-library".into()).spawn(move || {
+            let _ = reply.send(work(&library));
+        })?;
         answer.await.map_err(|_| Error::Io(std::io::Error::other("library worker stopped")))?
     }
 }

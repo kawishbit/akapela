@@ -2,7 +2,7 @@
 # Listening test: the Rust stretch (timestretch) against today's Rubber Band,
 # same clip, same settings. Writes pairs to rs/target/listening/ to A/B by ear.
 #
-# Usage (from the repo root): rs/spike/listening-test.sh <backing.wav> [seconds]
+# Usage (from the repo root): rs/scripts/listening-test.sh <backing.wav> [seconds]
 set -euo pipefail
 input="$1"; seconds="${2:-45}"
 root="$(cd "$(dirname "$0")/../.." && pwd)"

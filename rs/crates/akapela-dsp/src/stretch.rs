@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use timestretch::{
-    Parameters, PitchRatio, PreparedSession, ProcessStatus, SessionConfig, SessionError,
-    SourceAccess, StreamSession, TempoRate,
+    Parameters, PitchRatio, PreparedSession, ProcessStatus, SessionConfig, SessionError, SourceAccess, StreamSession,
+    TempoRate,
 };
 
 use crate::Audio;

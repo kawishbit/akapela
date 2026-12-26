@@ -22,9 +22,8 @@ fn with_activity<T>(f: impl FnOnce(&mut jni::JNIEnv, &JObject) -> jni::errors::R
 pub fn microphone_allowed() -> Result<bool, String> {
     with_activity(|env, activity| {
         let permission = env.new_string(RECORD_AUDIO)?;
-        let result = env
-            .call_method(activity, "checkSelfPermission", "(Ljava/lang/String;)I", &[(&permission).into()])?
-            .i()?;
+        let result =
+            env.call_method(activity, "checkSelfPermission", "(Ljava/lang/String;)I", &[(&permission).into()])?.i()?;
         Ok(result == PERMISSION_GRANTED)
     })
 }

@@ -123,11 +123,8 @@ impl WebEngine {
 
         let host = cpal::host_from_id(cpal::HostId::AudioWorklet).map_err(|e| e.to_string())?;
         let device = host.default_output_device().ok_or("AudioWorklet is unavailable in this browser")?;
-        let config = cpal::StreamConfig {
-            channels: 2,
-            sample_rate: OUTPUT_RATE,
-            buffer_size: cpal::BufferSize::Default,
-        };
+        let config =
+            cpal::StreamConfig { channels: 2, sample_rate: OUTPUT_RATE, buffer_size: cpal::BufferSize::Default };
         let callback_shared = shared.clone();
         let error_shared = shared.clone();
         let stream = device
@@ -199,15 +196,11 @@ impl WebEngine {
         let context = web_sys::AudioContext::new().map_err(js)?;
         let options = web_sys::BlobPropertyBag::new();
         options.set_type("text/javascript");
-        let blob = web_sys::Blob::new_with_str_sequence_and_options(
-            &js_sys::Array::of1(&CAPTURE_WORKLET.into()),
-            &options,
-        )
-        .map_err(js)?;
+        let blob =
+            web_sys::Blob::new_with_str_sequence_and_options(&js_sys::Array::of1(&CAPTURE_WORKLET.into()), &options)
+                .map_err(js)?;
         let url = web_sys::Url::create_object_url_with_blob(&blob).map_err(js)?;
-        JsFuture::from(context.audio_worklet().map_err(js)?.add_module(&url).map_err(js)?)
-            .await
-            .map_err(js)?;
+        JsFuture::from(context.audio_worklet().map_err(js)?.add_module(&url).map_err(js)?).await.map_err(js)?;
 
         let source = context.create_media_stream_source(&stream).map_err(js)?;
         let node = web_sys::AudioWorkletNode::new(&context, "akapela-capture").map_err(js)?;

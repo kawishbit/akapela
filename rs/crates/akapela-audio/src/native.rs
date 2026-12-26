@@ -192,10 +192,7 @@ fn run(commands: mpsc::Receiver<Command>, shared: &Arc<Shared>) -> Result<(), St
             }
         }
 
-        let position = playback
-            .as_ref()
-            .map(|p| f64::from_bits(p.position.load(Ordering::Relaxed)))
-            .unwrap_or(0.0);
+        let position = playback.as_ref().map(|p| f64::from_bits(p.position.load(Ordering::Relaxed))).unwrap_or(0.0);
         if let Some(p) = playback.as_ref().filter(|p| p.feeder.is_finished()) {
             p.stop.store(true, Ordering::Relaxed);
             playback = None;
