@@ -89,7 +89,7 @@ The playback settings applied to a Backing Track: pitch in semitones, tempo as a
 _Avoid_: Settings, filters, FX chain
 
 **Effects**:
-The part of Adjustments that colours a sound rather than its pitch or speed: a reverb and a low-pass filter. One set, always chosen together. Applied live in the browser and again when a Mix is rendered (ADR 0003).
+The part of Adjustments that colours a sound rather than its pitch or speed: a reverb and a low-pass filter. One set, always chosen together. Applied live while singing and again when a Mix is rendered, and the two sound the same.
 _Avoid_: FX, processing, filters (a filter is one Effect, not the set)
 
 **Effects Target**:
@@ -112,6 +112,20 @@ _Avoid_: Export, render, output, bounce
 Hearing your own voice in headphones while recording a Take.
 _Avoid_: Playback, feedback, loopback
 
+### Memos
+
+**Memo**:
+A recording made with no Track behind it: an idea, a lyric line, a warm-up. It has a name, an optional note, and a trim, a start and end marked on it that never cut the recording. Its voice is kept dry; a Memo is not a Take and belongs to no Track.
+_Avoid_: Recording, voice note, clip, Take
+
+**Memo Sound**:
+What shapes a Memo's voice: its pitch, EQ, high- and low-pass filters, and reverb. Heard live while recording and listening, changeable at any time, and rendered into the file only when the Memo is exported. Not Adjustments, which only ever reach a Backing Track, and not Effects.
+_Avoid_: Effects, Adjustments, filters, FX
+
+**Memo Preset**:
+A named Memo Sound, such as Warm or Telephone. Kept apart from Presets, which bundle Adjustments.
+_Avoid_: Preset (that is a Track's)
+
 ### Background work
 
 **Job**:
@@ -130,13 +144,25 @@ _Avoid_: Locale, translation, i18n
 
 ### Development
 
-**Desktop App**:
-The packaged Akapela you download and open on one machine; the same app compose serves, in a window of its own. Either it runs the Akapela it starts itself, or it is Connected.
-_Avoid_: Electron app, native app, client
+**App**:
+The packaged Akapela you install on one device: Windows, macOS, Linux, or Android. It is either Standalone or Connected, and the singer chooses which on first launch.
+_Avoid_: Desktop App, Electron app, native app, client, mobile app
+
+**Standalone**:
+An App working with a library of its own, on the device it runs on. Everything it does happens there, with no Server involved.
+_Avoid_: Local mode, offline mode, this computer
 
 **Connected**:
-A Desktop App pointed at an Akapela running elsewhere — a compose install on the household server — instead of the one it would start itself. Connected, it starts nothing of its own and has no library of its own; what it adds over a browser on the same machine is that singing works at all, since it can make that address a secure context.
+An App working against a Server's library instead of one of its own: the household's compose install, say. Connected, it keeps no library on the device; it records and plays on the device and keeps everything on the Server.
 _Avoid_: Remote mode, client mode, thin client
+
+**Server**:
+The Akapela a self-hoster runs with compose: one library for the household, the Jobs that work on it, and the Web App. Connected Apps and browsers share it.
+_Avoid_: Backend, instance, host, compose install (that is how it is run, not what it is)
+
+**Web App**:
+Akapela in a browser, served by a Server and working against its library. Singing in it needs the Server reached over `https://` or `localhost`, because a browser allows the microphone nowhere else.
+_Avoid_: PWA, web client, site (the Website is something else)
 
 **Dashboard**:
 The standalone Aspire Dashboard that `z_dev -Telemetry` runs in Docker for local development: an OpenTelemetry collector with a UI for the app's traces and logs. Development only: it is not part of what a self-hoster deploys (ADR 0017).
@@ -147,13 +173,13 @@ One request followed through everything it caused: the API route that served it,
 _Avoid_: Log, span tree, transaction
 
 **Release**:
-A tagged, published version of Akapela: a `vMAJOR.MINOR.PATCH` git tag with a GitHub Release carrying the Windows, macOS, and Linux Desktop App installers. What the Desktop App's update check compares against (ADR 0011).
+A tagged, published version of Akapela: a `vMAJOR.MINOR.PATCH` git tag with a GitHub Release carrying the Windows, macOS, and Linux App installers and the Android APK. What an App's update check compares against (ADR 0011).
 _Avoid_: Version, build, artifact
 
 **Update**:
-A Release newer than the running Desktop App, offered to the singer when it launches. They can take it now, be asked again next launch, or skip that Release until a newer one appears. There is one stream of Releases, so there is no choice of what to be offered. A compose install is never offered an Update; it is rebuilt from newer source.
+A Release newer than the running App, offered to the singer when a desktop App launches. They can take it now, be asked again next launch, or skip that Release until a newer one appears. There is one stream of Releases, so there is no choice of what to be offered. An Android App is updated by Obtainium, not offered Updates; a Server is never offered one either, since it is rebuilt from newer source.
 _Avoid_: Update channel, upgrade, patch
 
 **Website**:
-The public page at akapela.kawishbit.com where a singer downloads the Desktop App for the latest Release. It is not the app and serves no part of it.
+The public page at akapela.kawishbit.com where a singer downloads the App for the latest Release. It is not the app and serves no part of it.
 _Avoid_: Landing page, homepage, download page, docs site
