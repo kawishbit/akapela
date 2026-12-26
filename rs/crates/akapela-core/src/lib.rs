@@ -16,6 +16,7 @@ mod library_types;
 mod links;
 mod lyrics;
 mod parse;
+pub mod prefs;
 mod records;
 #[cfg(feature = "remote")]
 mod remote;
