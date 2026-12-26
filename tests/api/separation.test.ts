@@ -252,7 +252,7 @@ describe('the Separation Model', () => {
     const settings = await (await api.get('/api/settings')).json()
     expect(settings.separationModel).toBe('Inst_Main')
     expect(settings.separationModels.map((m: { name: string }) => m.name))
-      .toEqual(['Inst_Main', 'Inst_HQ_3', 'Inst_HQ_4', 'Kim_Vocal_2'])
+      .toEqual(['Inst_Main', 'Inst_HQ_3', 'Inst_HQ_4', 'Inst_HQ_5', 'Kim_Inst', 'Kim_Vocal_2', 'Voc_FT', 'Karaoke_2'])
     expect((await api.put('/api/settings', { separationModel: 'nope' })).status).toBe(400)
   })
 
@@ -261,7 +261,8 @@ describe('the Separation Model', () => {
       (await (await api.get('/api/settings')).json()).separationModels
         .map((m: { name: string, downloaded: boolean }) => [m.name, m.downloaded]),
     )
-    expect(await downloaded()).toEqual({ Inst_Main: false, Inst_HQ_3: false, Inst_HQ_4: false, Kim_Vocal_2: false })
+    const none = { Inst_Main: false, Inst_HQ_3: false, Inst_HQ_4: false, Inst_HQ_5: false, Kim_Inst: false, Kim_Vocal_2: false, Voc_FT: false, Karaoke_2: false }
+    expect(await downloaded()).toEqual(none)
 
     mkdirSync(join(api.dataDir, 'cache', 'models'), { recursive: true })
     writeFileSync(join(api.dataDir, 'cache', 'models', 'UVR-MDX-NET-Inst_HQ_4.onnx'), 'weights')
@@ -271,7 +272,7 @@ describe('the Separation Model', () => {
     mkdirSync(join(api.dataDir, 'models'), { recursive: true })
     writeFileSync(join(api.dataDir, 'models', 'UVR-MDX-NET-Inst_Main.onnx'), 'weights')
 
-    expect(await downloaded()).toEqual({ Inst_Main: true, Inst_HQ_3: false, Inst_HQ_4: true, Kim_Vocal_2: false })
+    expect(await downloaded()).toEqual({ ...none, Inst_Main: true, Inst_HQ_4: true })
   })
 
   test('says how big each model is to download', async () => {

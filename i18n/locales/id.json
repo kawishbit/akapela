@@ -91,14 +91,22 @@
     "labels": {
       "Inst_Main": "Cepat",
       "Inst_HQ_3": "Kualitas tinggi",
-      "Inst_HQ_4": "Terbaru",
-      "Kim_Vocal_2": "Sisa vokal paling sedikit"
+      "Inst_HQ_4": "Lebih cerah",
+      "Inst_HQ_5": "Terbaru",
+      "Kim_Inst": "Pilihan lain",
+      "Karaoke_2": "Vokal latar tetap ada",
+      "Kim_Vocal_2": "Sisa vokal paling sedikit",
+      "Voc_FT": "Vokal Panduan terjernih"
     },
     "pickIf": {
       "Inst_Main": "Pilih ini jika ingin hasil bagus dengan cepat; cocok untuk kebanyakan lagu.",
       "Inst_HQ_3": "Pilih ini jika ingin iringan paling bersih dan tidak keberatan menunggu.",
       "Inst_HQ_4": "Pilih ini jika yang direkomendasikan terdengar agak redup atau teredam.",
-      "Kim_Vocal_2": "Pilih ini jika suara penyanyinya masih terdengar dengan model lain."
+      "Inst_HQ_5": "Pilih ini jika model lain masih menyisakan jejak suara penyanyi.",
+      "Kim_Inst": "Pilih ini jika model lain meninggalkan suara aneh seperti berair pada iringan.",
+      "Karaoke_2": "Pilih ini agar penyanyi latar dan harmoninya tetap ada, seperti lagu karaoke sungguhan. Hanya penyanyi utama yang dihapus.",
+      "Kim_Vocal_2": "Pilih ini jika suara penyanyinya masih terdengar dengan model lain.",
+      "Voc_FT": "Pilih ini jika kamu bernyanyi mengikuti Vokal Panduan dan ingin mendengarnya lebih jelas."
     }
   },
   "settings": {
