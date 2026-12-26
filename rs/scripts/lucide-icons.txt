@@ -34,3 +34,7 @@ triangle-alert
 upload
 users
 x
+layers
+mic-vocal
+volume-2
+volume-x

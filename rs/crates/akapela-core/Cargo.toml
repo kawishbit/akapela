@@ -9,7 +9,7 @@ publish.workspace = true
 default = ["local"]
 # The Library on this device: SQLite, decoding and LocalBackend. Off for the
 # Web App, which keeps only the domain.
-local = ["dep:rusqlite", "dep:symphonia", "dep:tokio", "dep:uuid", "dep:sha2", "dep:flacenc", "dep:mp3lame-encoder"]
+local = ["dep:rusqlite", "dep:symphonia", "dep:tokio", "dep:uuid", "dep:sha2", "dep:flacenc", "dep:mp3lame-encoder", "dep:image", "dep:base64"]
 # The Remote backend: a Server over HTTP, for a Connected App and the Web App.
 remote = ["dep:reqwest"]
 
@@ -29,6 +29,10 @@ tokio = { version = "1", features = ["sync"], optional = true }
 uuid = { version = "1", features = ["v4"], optional = true }
 mp3lame-encoder = { version = "0.3.0", default-features = false, optional = true }
 flacenc = { version = "0.5.1", default-features = false, optional = true }
+# Sampling a cover for the poster's colour field. Already in the Desktop App
+# through dioxus-desktop.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"], optional = true }
+base64 = { version = "0.22", optional = true }
 
 [dev-dependencies]
 tempfile = "3"

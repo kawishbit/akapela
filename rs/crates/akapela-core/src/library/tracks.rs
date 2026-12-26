@@ -192,6 +192,19 @@ impl Library {
     }
 
     /// The Track's cover file, to serve.
+    /// What the Track page's poster paints below the cover; None when the
+    /// Track has no cover, or it cannot be read.
+    pub fn poster_field(&self, id: &TrackId) -> Result<Option<crate::cover::PosterField>> {
+        let path = match self.cover_file(id) {
+            Ok(path) => path,
+            Err(error) if error.failure.code == ErrorCode::fileNotFound => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        let bytes =
+            std::fs::read(&path).map_err(|error| Error::unexpected(format!("The cover could not be read: {error}")))?;
+        Ok(crate::cover::poster_field(&bytes))
+    }
+
     pub fn cover_file(&self, id: &TrackId) -> Result<PathBuf> {
         let track = self.track(id)?;
         let path = track.cover_path.map(|cover| self.track_dir(id).join(cover)).filter(|path| path.exists());

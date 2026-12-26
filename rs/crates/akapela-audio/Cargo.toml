@@ -21,7 +21,7 @@ web-sys = { version = "0.3", features = [
   "Window", "Navigator", "MediaDevices", "MediaStream", "MediaStreamConstraints",
   "AudioContext", "BaseAudioContext", "AudioWorklet", "AudioWorkletNode", "AudioNode",
   "AudioDestinationNode", "MediaStreamAudioSourceNode", "MessagePort", "MessageEvent",
-  "Blob", "BlobPropertyBag", "Url", "MediaStreamTrack",
+  "Blob", "BlobPropertyBag", "Url", "MediaStreamTrack", "OfflineAudioContext", "AudioBuffer",
 ] }
 
 [target.'cfg(target_os = "android")'.dependencies]

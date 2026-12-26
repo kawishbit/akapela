@@ -5,6 +5,7 @@
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
 
+use akapela_core::cover::PosterField;
 use akapela_core::{
     Adjustments, Backend, Job, JobListEntry, RemoteBackend, Result, Take, Track, TrackDetails, TrackId, TrackWithJob,
 };
@@ -72,6 +73,12 @@ impl Backend for AppBackend {
     }
     async fn track(&self, id: TrackId) -> Result<Track> {
         each!(self, backend => backend.track(id).await)
+    }
+    async fn track_with_job(&self, id: TrackId) -> Result<TrackWithJob> {
+        each!(self, backend => backend.track_with_job(id).await)
+    }
+    async fn poster_field(&self, id: TrackId) -> Result<Option<PosterField>> {
+        each!(self, backend => backend.poster_field(id).await)
     }
     async fn delete_track(&self, id: TrackId) -> Result<()> {
         each!(self, backend => backend.delete_track(id).await)

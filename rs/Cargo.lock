@@ -53,7 +53,9 @@ name = "akapela-core"
 version = "1.7.0"
 dependencies = [
  "akapela-dsp",
+ "base64 0.22.1",
  "flacenc",
+ "image",
  "mp3lame-encoder",
  "regex",
  "reqwest",

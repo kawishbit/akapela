@@ -36,6 +36,17 @@ impl RemoteBackend {
         self.json(self.request(Method::GET, paths::VERSION)).await
     }
 
+    /// One of a Track's audio files as the Server stores it, undecoded: the
+    /// Web App decodes with the browser's own decoder.
+    pub async fn audio_file(&self, id: &TrackId, file: crate::TrackAudioFile) -> Result<Vec<u8>> {
+        let response = self.send(self.request(Method::GET, &file.path(&id.0))).await?;
+        let bytes = response
+            .bytes()
+            .await
+            .map_err(|error| Error::unexpected(format!("The Backing Track did not arrive whole: {error}")))?;
+        Ok(bytes.to_vec())
+    }
+
     fn request(&self, method: Method, path: &str) -> RequestBuilder {
         self.client.request(method, format!("{}{path}", self.origin))
     }
@@ -108,6 +119,14 @@ impl Backend for RemoteBackend {
         self.json(self.request(Method::PUT, &paths::with_id(paths::TRACK_COVER, &id.0)).multipart(form)).await
     }
 
+    async fn track_with_job(&self, id: TrackId) -> Result<TrackWithJob> {
+        self.json(self.request(Method::GET, &paths::track(&id.0))).await
+    }
+
+    async fn poster_field(&self, id: TrackId) -> Result<Option<crate::cover::PosterField>> {
+        self.json(self.request(Method::GET, &paths::with_id(paths::TRACK_POSTER_FIELD, &id.0))).await
+    }
+
     async fn retry_import(&self, id: TrackId, url: Option<String>) -> Result<TrackWithJob> {
         let request = self.request(Method::POST, &paths::with_id(paths::TRACK_RETRY, &id.0));
         let request = match url {
@@ -158,12 +177,7 @@ impl Backend for RemoteBackend {
 
     #[cfg(feature = "local")]
     async fn backing(&self, id: TrackId) -> Result<Audio> {
-        let response = self.send(self.request(Method::GET, &paths::track_backing(&id.0))).await?;
-        let bytes = response
-            .bytes()
-            .await
-            .map_err(|error| Error::unexpected(format!("The Backing Track did not arrive whole: {error}")))?;
-        crate::decode::bytes(bytes.to_vec())
+        crate::decode::bytes(self.audio_file(&id, crate::TrackAudioFile::Original).await?)
     }
 
     #[cfg(feature = "local")]

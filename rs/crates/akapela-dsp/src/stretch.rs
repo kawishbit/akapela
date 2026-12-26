@@ -97,6 +97,15 @@ impl Stretcher {
         self.session.position() / self.source.sample_rate as f64
     }
 
+    /// Moves to `seconds` into the source, clamped to it. The next `pull`
+    /// starts there, at the Stretch already in force.
+    pub fn seek(&mut self, seconds: f64) -> Result<(), StretchError> {
+        let frames = self.source.frames() as u64;
+        let target = ((seconds.max(0.0) * self.source.sample_rate as f64).round() as u64).min(frames);
+        self.session.seek(target)?;
+        Ok(())
+    }
+
     pub fn finished(&self) -> bool {
         self.session.finished()
     }
@@ -170,6 +179,34 @@ mod tests {
         // 2 s at 0.8× tempo is 2.5 s of output.
         let seconds = total as f64 / 48_000.0;
         assert!((seconds - 2.5).abs() < 0.1, "got {seconds}s");
+    }
+
+    #[test]
+    fn seeking_plays_only_what_follows() {
+        let source = sine(440.0, 2.0, 48_000);
+        let mut stretcher = Stretcher::new(source, 48_000, Stretch::default()).unwrap();
+        stretcher.seek(1.5).unwrap();
+        let mut block = vec![0.0; 512 * 2];
+        let mut total = 0;
+        loop {
+            let n = stretcher.pull(&mut block).unwrap();
+            total += n;
+            if n < 512 {
+                break;
+            }
+        }
+        let seconds = total as f64 / 48_000.0;
+        assert!((seconds - 0.5).abs() < 0.05, "got {seconds}s");
+        assert!((stretcher.position_seconds() - 2.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn seeking_past_the_end_lands_on_it() {
+        let source = sine(440.0, 1.0, 48_000);
+        let mut stretcher = Stretcher::new(source, 48_000, Stretch::default()).unwrap();
+        stretcher.seek(5.0).unwrap();
+        let mut block = vec![0.0; 512 * 2];
+        assert!(stretcher.pull(&mut block).unwrap() < 512);
     }
 
     #[test]

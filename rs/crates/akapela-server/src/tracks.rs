@@ -24,6 +24,7 @@ pub fn routes() -> Router<LocalBackend> {
         .route(paths::TRACK_COVER, get(cover).put(replace_cover).layer(DefaultBodyLimit::max(MAX_COVER_BYTES * 2)))
         .route(paths::TRACK_DETAILS, put(details))
         .route(paths::TRACK_RETRY, post(retry))
+        .route(paths::TRACK_POSTER_FIELD, get(poster_field))
 }
 
 /// The `file` part of a multipart body, with the name it was sent under.
@@ -63,6 +64,12 @@ async fn cover(State(backend): State<LocalBackend>, Path(id): Path<String>, head
         .await
         .map_err(|e| ApiError(Error::unexpected(e.to_string())))??;
     files::send_file(&path, cover_content_type(&path.to_string_lossy()), &headers).await
+}
+
+/// What the Track page's poster paints below the cover, sampled here so the
+/// Web App needs no canvas: `null` without a cover.
+async fn poster_field(State(backend): State<LocalBackend>, Path(id): Path<String>) -> ApiResult<Response> {
+    Ok(Json(backend.poster_field(TrackId(id)).await?).into_response())
 }
 
 /// Replaces a Track's cover with a PNG, JPEG or WebP under the `file` field.

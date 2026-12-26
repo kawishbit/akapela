@@ -13,11 +13,10 @@ path = "src/main.rs"
 chrono = { version = "0.4", default-features = false, features = ["clock", "wasmbind"] }
 # The Web App talks only to its Server, so it leaves the Library out.
 akapela-core = { path = "../akapela-core", default-features = false, features = ["remote"] }
+akapela-audio = { path = "../akapela-audio" }
 sys-locale = "0.3"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-# The Web App's engine comes with its Sing screen.
-akapela-audio = { path = "../akapela-audio" }
 akapela-core = { path = "../akapela-core", features = ["local", "remote"] }
 tokio = { version = "1", features = ["rt", "time"] }
 

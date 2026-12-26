@@ -111,10 +111,98 @@ impl StemLevels {
     }
 }
 
+/// One of a Track's audio files, named by what it is, not by whatever the
+/// Track happens to be on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum TrackAudioFile {
+    Original,
+    Instrumental,
+    Vocals,
+}
+
+impl TrackAudioFile {
+    /// Where a Server serves it.
+    pub fn path(self, track_id: &str) -> String {
+        let query = match self {
+            TrackAudioFile::Original => "source=original",
+            TrackAudioFile::Instrumental => "stem=instrumental",
+            TrackAudioFile::Vocals => "stem=vocals",
+        };
+        format!("/api/tracks/{track_id}/backing?{query}")
+    }
+}
+
+/// What the engine plays: the Backing Source, and the Stem Levels it blends them at.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BackingSelection {
+    pub source: BackingSource,
+    pub stem_levels: StemLevels,
+}
+
+impl BackingSelection {
+    /// The file fetched first: the original audio, or the Instrumental Stem.
+    pub fn primary_file(self) -> TrackAudioFile {
+        match self.source {
+            BackingSource::Original => TrackAudioFile::Original,
+            BackingSource::Stems => TrackAudioFile::Instrumental,
+        }
+    }
+
+    /// Whether the Vocals Stem is needed: only once the Guide Vocal will be
+    /// heard. On Original the levels are only remembered.
+    pub fn needs_guide_vocal(self) -> bool {
+        self.source == BackingSource::Stems && self.stem_levels.guide_vocal > 0.0
+    }
+
+    /// The gain on each layer, in the engine's layer order: Original alone at
+    /// unity; Stems as the Instrumental, then the Guide Vocal.
+    pub fn layer_gains(self) -> Vec<f64> {
+        match self.source {
+            BackingSource::Original => vec![1.0],
+            BackingSource::Stems => vec![self.stem_levels.instrumental, self.stem_levels.guide_vocal],
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    fn selection(source: BackingSource, guide_vocal: f64, instrumental: f64) -> BackingSelection {
+        BackingSelection { source, stem_levels: StemLevels { guide_vocal, instrumental } }
+    }
+
+    #[test]
+    fn fetches_the_original_for_original_and_the_instrumental_first_for_stems() {
+        assert_eq!(selection(BackingSource::Original, 0.0, 1.0).primary_file(), TrackAudioFile::Original);
+        assert_eq!(selection(BackingSource::Stems, 0.0, 1.0).primary_file(), TrackAudioFile::Instrumental);
+    }
+
+    #[test]
+    fn names_each_file_by_what_it_is() {
+        assert_eq!(TrackAudioFile::Original.path("t1"), "/api/tracks/t1/backing?source=original");
+        assert_eq!(TrackAudioFile::Instrumental.path("t1"), "/api/tracks/t1/backing?stem=instrumental");
+        assert_eq!(TrackAudioFile::Vocals.path("t1"), "/api/tracks/t1/backing?stem=vocals");
+    }
+
+    #[test]
+    fn fetches_the_vocals_stem_only_once_the_guide_vocal_will_be_heard() {
+        assert!(!selection(BackingSource::Stems, 0.0, 1.0).needs_guide_vocal());
+        assert!(!selection(BackingSource::Stems, 0.0, 0.0).needs_guide_vocal());
+        assert!(selection(BackingSource::Stems, 0.01, 1.0).needs_guide_vocal());
+        assert!(!selection(BackingSource::Original, 1.0, 1.0).needs_guide_vocal());
+    }
+
+    #[test]
+    fn plays_original_as_the_one_layer_at_unity() {
+        assert_eq!(selection(BackingSource::Original, 0.5, 0.2).layer_gains(), vec![1.0]);
+    }
+
+    #[test]
+    fn gives_stems_the_instrumental_first_then_the_guide_vocal() {
+        assert_eq!(selection(BackingSource::Stems, 0.3, 0.8).layer_gains(), vec![0.8, 0.3]);
+    }
 
     #[test]
     fn instrumental_reads_as_stems() {

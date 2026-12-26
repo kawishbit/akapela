@@ -107,6 +107,7 @@ pub fn LibraryScreen(query: String) -> Element {
         }
     };
 
+    let player = crate::player::use_player();
     let confirm_delete = {
         let backend = backend.clone();
         let refresh = refresh.clone();
@@ -118,7 +119,13 @@ pub fn LibraryScreen(query: String) -> Element {
             let refresh = refresh.clone();
             spawn(async move {
                 match backend.delete_track(track.track.id.clone()).await {
-                    Ok(()) => pending_delete.set(None),
+                    Ok(()) => {
+                        // A deleted Track can no longer play.
+                        if player.state.peek().holds(&track.track.id) {
+                            player.close();
+                        }
+                        pending_delete.set(None)
+                    }
                     Err(error) => action_error.set(Some(t.describe_error(&error, None))),
                 }
                 deleting.set(false);
@@ -434,7 +441,7 @@ fn FailedImport(
 
 /// A link to import a Track from, for one whose own search found nothing.
 #[component]
-fn LinkRetry(id: TrackId, title: String, onretried: EventHandler<()>) -> Element {
+pub(crate) fn LinkRetry(id: TrackId, title: String, onretried: EventHandler<()>) -> Element {
     let backend = use_context::<AppBackend>();
     let t = use_t();
     let mut url = use_signal(String::new);

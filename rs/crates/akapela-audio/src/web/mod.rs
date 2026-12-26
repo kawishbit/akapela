@@ -6,11 +6,11 @@
 //! not wait on an atomic, so the worklet and the page share only atomics.
 
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     rc::Rc,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
     },
 };
 
@@ -25,7 +25,6 @@ const OUTPUT_RATE: u32 = 48_000;
 const CAPTURE_WORKLET: &str = include_str!("capture-worklet.js");
 
 /// Shared between the page and the playback worklet: atomics only.
-#[derive(Default)]
 struct Playback {
     semitones: AtomicU64,
     tempo: AtomicU64,
@@ -33,8 +32,24 @@ struct Playback {
     version: AtomicU64,
     position: AtomicU64,
     finished: AtomicBool,
+    /// f32 bits of the output gain: the listener's volume, 0..=1.
+    volume: AtomicU32,
     /// Errors from cpal's asynchronous worklet setup. Read with `try_lock`.
     error: Mutex<Option<String>>,
+}
+
+impl Default for Playback {
+    fn default() -> Self {
+        Playback {
+            semitones: AtomicU64::new(0),
+            tempo: AtomicU64::new(1f64.to_bits()),
+            version: AtomicU64::new(0),
+            position: AtomicU64::new(0),
+            finished: AtomicBool::new(false),
+            volume: AtomicU32::new(1f32.to_bits()),
+            error: Mutex::new(None),
+        }
+    }
 }
 
 impl Playback {
@@ -65,6 +80,8 @@ struct Inner {
     adjustments: RefCell<Stretch>,
     playback: Arc<Playback>,
     stream: RefCell<Option<cpal::Stream>>,
+    /// Where the next `play` starts, in source seconds, while nothing plays.
+    resume_at: Cell<f64>,
     capture: Rc<RefCell<Capture>>,
     /// Kept alive for as long as the microphone is open.
     mic: RefCell<Option<(web_sys::AudioContext, Closure<dyn FnMut(web_sys::MessageEvent)>)>>,
@@ -89,11 +106,40 @@ impl WebEngine {
             adjustments: RefCell::new(Stretch::default()),
             playback,
             stream: RefCell::new(None),
+            resume_at: Cell::new(0.0),
             capture: Rc::new(RefCell::new(Capture::default())),
             mic: RefCell::new(None),
         }))
     }
 
+    /// Decodes an audio file with the browser's own decoder, at the rate the
+    /// Backing Tracks are stored at.
+    pub async fn decode(bytes: Vec<u8>) -> Result<Audio, String> {
+        let js = |e: JsValue| format!("{e:?}");
+        let context = web_sys::OfflineAudioContext::new_with_number_of_channels_and_length_and_sample_rate(
+            2,
+            1,
+            akapela_dsp::BACKING_SAMPLE_RATE as f32,
+        )
+        .map_err(js)?;
+        let data = js_sys::Uint8Array::from(bytes.as_slice()).buffer();
+        let buffer: web_sys::AudioBuffer =
+            JsFuture::from(context.decode_audio_data(&data).map_err(js)?).await.map_err(js)?.unchecked_into();
+        let channels = buffer.number_of_channels() as usize;
+        let planes = (0..channels)
+            .map(|channel| buffer.get_channel_data(channel as u32).map_err(js))
+            .collect::<Result<Vec<_>, _>>()?;
+        let frames = buffer.length() as usize;
+        let mut samples = Vec::with_capacity(frames * channels);
+        for frame in 0..frames {
+            for plane in &planes {
+                samples.push(plane[frame]);
+            }
+        }
+        Ok(Audio { samples, sample_rate: buffer.sample_rate() as u32, channels })
+    }
+
+    /// Replaces the Backing Track, stopping whatever was playing, at the start.
     pub fn load(&self, backing: Audio) {
         self.stop();
         *self.0.backing.borrow_mut() = Some(Arc::new(backing.to_stereo_or_mono()));
@@ -104,18 +150,29 @@ impl WebEngine {
         self.0.playback.store(adjustments);
     }
 
-    /// Starts the Backing Track. Call from a click: browsers only start audio
-    /// after a user gesture.
+    /// Plays the Backing Track from where it was paused or sought to; from the
+    /// start once it has played to the end. Call from a click: browsers only
+    /// start audio after a user gesture.
     pub fn play(&self) -> Result<(), String> {
-        self.stop();
+        if self.playing() {
+            return Ok(());
+        }
+        self.pause();
         let backing = self.0.backing.borrow().clone().ok_or("no Backing Track loaded")?;
+        let mut from = self.0.resume_at.get();
+        if from >= backing.seconds() - 0.05 {
+            from = 0.0;
+        }
         let adjustments = *self.0.adjustments.borrow();
         let mut stretcher =
             Stretcher::new(backing.clone(), OUTPUT_RATE, adjustments).map_err(|e| format!("stretch: {e:?}"))?;
+        if from > 0.0 {
+            stretcher.seek(from).map_err(|e| format!("stretch: {e:?}"))?;
+        }
         let source_channels = stretcher.channels();
         let shared = self.0.playback.clone();
         shared.finished.store(false, Ordering::Relaxed);
-        shared.position.store(0f64.to_bits(), Ordering::Relaxed);
+        shared.position.store(from.to_bits(), Ordering::Relaxed);
         let mut seen = shared.version.load(Ordering::Acquire);
         // Mono backings are stretched mono and doubled on the way out. Sized
         // for the largest render quantum, so the callback never allocates.
@@ -149,6 +206,10 @@ impl WebEngine {
                         n
                     };
                     data[written * 2..].fill(0.0);
+                    let gain = f32::from_bits(callback_shared.volume.load(Ordering::Relaxed));
+                    if gain != 1.0 {
+                        data.iter_mut().for_each(|sample| *sample *= gain);
+                    }
                     callback_shared.position.store(stretcher.position_seconds().to_bits(), Ordering::Relaxed);
                     if written < frames {
                         callback_shared.finished.store(true, Ordering::Relaxed);
@@ -167,8 +228,35 @@ impl WebEngine {
         Ok(())
     }
 
+    fn playing(&self) -> bool {
+        self.0.stream.borrow().is_some() && !self.0.playback.finished.load(Ordering::Relaxed)
+    }
+
+    /// Stops, keeping the position for the next `play`.
+    pub fn pause(&self) {
+        if self.0.stream.borrow_mut().take().is_some() {
+            self.0.resume_at.set(f64::from_bits(self.0.playback.position.load(Ordering::Relaxed)));
+        }
+    }
+
+    /// Stops and goes back to the start.
     pub fn stop(&self) {
         self.0.stream.borrow_mut().take();
+        self.0.resume_at.set(0.0);
+    }
+
+    /// Moves to `seconds` into the Backing Track, playing on from there if it was playing.
+    pub fn seek(&self, seconds: f64) -> Result<(), String> {
+        let duration = self.0.backing.borrow().as_ref().map_or(0.0, |b| b.seconds());
+        let was_playing = self.playing();
+        self.0.stream.borrow_mut().take();
+        self.0.resume_at.set(seconds.clamp(0.0, duration));
+        if was_playing { self.play() } else { Ok(()) }
+    }
+
+    /// The listener's volume, 0..=1, heard at once: a gain on the output, not a restart.
+    pub fn set_volume(&self, volume: f32) {
+        self.0.playback.volume.store(volume.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
     }
 
     /// Opens the microphone with the browser's voice processing off (ADR 0006).
@@ -252,7 +340,12 @@ impl WebEngine {
     pub fn status(&self) -> Status {
         let playback = &self.0.playback;
         let mut capture = self.0.capture.borrow_mut();
-        let playing = self.0.stream.borrow().is_some() && !playback.finished.load(Ordering::Relaxed);
+        let playing = self.playing();
+        let position_seconds = if self.0.stream.borrow().is_some() {
+            f64::from_bits(playback.position.load(Ordering::Relaxed))
+        } else {
+            self.0.resume_at.get()
+        };
         Status {
             output_device: "Browser (AudioWorklet)".into(),
             input_device: capture.device.clone(),
@@ -260,7 +353,7 @@ impl WebEngine {
             input_rate: capture.rate,
             playing,
             recording: capture.take.is_some(),
-            position_seconds: f64::from_bits(playback.position.load(Ordering::Relaxed)),
+            position_seconds,
             duration_seconds: self.0.backing.borrow().as_ref().map_or(0.0, |b| b.seconds()),
             input_peak: std::mem::take(&mut capture.peak),
             underruns: 0,

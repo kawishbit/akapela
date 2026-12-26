@@ -22,7 +22,9 @@ const INPUT_RING_SAMPLES: usize = 96_000;
 enum Command {
     Load(Arc<Audio>, Stretch),
     Play,
+    Pause,
     Stop,
+    Seek(f64),
     Adjust(Stretch),
     Record,
     StopRecording(mpsc::Sender<Option<Take>>),
@@ -34,7 +36,6 @@ pub struct Engine {
     shared: Arc<Shared>,
 }
 
-#[derive(Default)]
 struct Shared {
     status: Mutex<Status>,
     /// f32 bits of the input peak since the last `status()` read.
@@ -43,6 +44,24 @@ struct Shared {
     /// True while a feeder is supplying audio; a short ring only counts as an
     /// underrun then, not while idle.
     feeding: AtomicBool,
+    /// f32 bits of the output gain: the listener's volume, 0..=1.
+    volume: AtomicU32,
+    /// Set when what is queued for the device is stale (a pause or a seek),
+    /// so the output callback drops it rather than playing it out.
+    flush: AtomicBool,
+}
+
+impl Default for Shared {
+    fn default() -> Self {
+        Shared {
+            status: Mutex::default(),
+            input_peak: AtomicU32::new(0),
+            underruns: AtomicU64::new(0),
+            feeding: AtomicBool::new(false),
+            volume: AtomicU32::new(1f32.to_bits()),
+            flush: AtomicBool::new(false),
+        }
+    }
 }
 
 impl Engine {
@@ -62,14 +81,30 @@ impl Engine {
         Engine { commands, shared }
     }
 
+    /// Replaces the Backing Track, stopping whatever was playing, at the start.
     pub fn load(&self, backing: Audio, adjustments: Stretch) {
         let _ = self.commands.send(Command::Load(Arc::new(backing.to_stereo_or_mono()), adjustments));
     }
+    /// Plays from where it was paused or sought to; from the start once it
+    /// has played to the end.
     pub fn play(&self) {
         let _ = self.commands.send(Command::Play);
     }
+    /// Stops, keeping the position for the next `play`.
+    pub fn pause(&self) {
+        let _ = self.commands.send(Command::Pause);
+    }
+    /// Stops and goes back to the start.
     pub fn stop(&self) {
         let _ = self.commands.send(Command::Stop);
+    }
+    /// Moves to `seconds` into the Backing Track, playing on from there if it was playing.
+    pub fn seek(&self, seconds: f64) {
+        let _ = self.commands.send(Command::Seek(seconds));
+    }
+    /// The listener's volume, 0..=1, heard at once: a gain on the output, not a restart.
+    pub fn set_volume(&self, volume: f32) {
+        self.shared.volume.store(volume.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
     }
     pub fn adjust(&self, adjustments: Stretch) {
         let _ = self.commands.send(Command::Adjust(adjustments));
@@ -128,6 +163,10 @@ fn run(commands: mpsc::Receiver<Command>, shared: &Arc<Shared>) -> Result<(), St
         .build_output_stream::<f32, _, _>(
             output_config.config(),
             move |data: &mut [f32], _| {
+                if out_shared.flush.swap(false, Ordering::Relaxed) {
+                    while out_consumer.pop().is_ok() {}
+                }
+                let gain = f32::from_bits(out_shared.volume.load(Ordering::Relaxed));
                 let mut short = false;
                 for frame in data.chunks_mut(output_channels) {
                     let (l, r) = match (out_consumer.pop(), out_consumer.pop()) {
@@ -138,7 +177,7 @@ fn run(commands: mpsc::Receiver<Command>, shared: &Arc<Shared>) -> Result<(), St
                         }
                     };
                     for (ch, sample) in frame.iter_mut().enumerate() {
-                        *sample = if ch % 2 == 0 { l } else { r };
+                        *sample = gain * if ch % 2 == 0 { l } else { r };
                     }
                 }
                 if short && out_shared.feeding.load(Ordering::Relaxed) {
@@ -182,6 +221,8 @@ fn run(commands: mpsc::Receiver<Command>, shared: &Arc<Shared>) -> Result<(), St
 
     let mut backing: Option<(Arc<Audio>, Stretch)> = None;
     let mut playback: Option<Playback> = None;
+    // Where the next `Play` starts, in source seconds.
+    let mut resume_at = 0.0f64;
     let mut take: Option<(Vec<f32>, f64)> = None;
 
     loop {
@@ -192,11 +233,13 @@ fn run(commands: mpsc::Receiver<Command>, shared: &Arc<Shared>) -> Result<(), St
             }
         }
 
-        let position = playback.as_ref().map(|p| f64::from_bits(p.position.load(Ordering::Relaxed))).unwrap_or(0.0);
+        let position =
+            playback.as_ref().map(|p| f64::from_bits(p.position.load(Ordering::Relaxed))).unwrap_or(resume_at);
         if let Some(p) = playback.as_ref().filter(|p| p.feeder.is_finished()) {
             p.stop.store(true, Ordering::Relaxed);
             playback = None;
             idle_producer = producer_home.recv().ok();
+            resume_at = position;
         }
         {
             let mut status = shared.status.lock().unwrap();
@@ -213,28 +256,57 @@ fn run(commands: mpsc::Receiver<Command>, shared: &Arc<Shared>) -> Result<(), St
         };
         match command {
             Command::Load(audio, adjustments) => {
+                if let Some(producer) = halt(&mut playback, &producer_home, shared) {
+                    idle_producer = Some(producer);
+                }
                 shared.status.lock().unwrap().duration_seconds = audio.seconds();
                 backing = Some((audio, adjustments));
+                resume_at = 0.0;
             }
             Command::Play => {
                 let (Some((audio, adjustments)), Some(producer)) = (backing.clone(), idle_producer.take()) else {
                     continue;
                 };
-                match Stretcher::new(audio, output_rate, adjustments) {
+                // Played to the end: Play is from the top again.
+                if resume_at >= audio.seconds() - 0.05 {
+                    resume_at = 0.0;
+                }
+                match start_playback(audio, output_rate, adjustments, resume_at) {
                     Ok(stretcher) => {
                         playback = Some(spawn_feeder(stretcher, producer, producer_back.clone(), shared.clone()))
                     }
                     Err(error) => {
                         shared.status.lock().unwrap().error = Some(format!("stretch: {error:?}"));
-                        idle_producer = producer_home.recv().ok();
+                        idle_producer = Some(producer);
                     }
                 }
             }
+            Command::Pause => {
+                let at = playback.as_ref().map(|p| f64::from_bits(p.position.load(Ordering::Relaxed)));
+                if let Some(producer) = halt(&mut playback, &producer_home, shared) {
+                    idle_producer = Some(producer);
+                    resume_at = at.unwrap_or(resume_at);
+                }
+            }
             Command::Stop => {
-                if let Some(p) = playback.take() {
-                    p.stop.store(true, Ordering::Relaxed);
-                    let _ = p.feeder.join();
-                    idle_producer = producer_home.recv().ok();
+                if let Some(producer) = halt(&mut playback, &producer_home, shared) {
+                    idle_producer = Some(producer);
+                }
+                resume_at = 0.0;
+            }
+            Command::Seek(seconds) => {
+                let duration = backing.as_ref().map_or(0.0, |(audio, _)| audio.seconds());
+                resume_at = seconds.clamp(0.0, duration);
+                let Some(producer) = halt(&mut playback, &producer_home, shared) else { continue };
+                let (audio, adjustments) = backing.clone().expect("playing means a Backing Track is loaded");
+                match start_playback(audio, output_rate, adjustments, resume_at) {
+                    Ok(stretcher) => {
+                        playback = Some(spawn_feeder(stretcher, producer, producer_back.clone(), shared.clone()))
+                    }
+                    Err(error) => {
+                        shared.status.lock().unwrap().error = Some(format!("stretch: {error:?}"));
+                        idle_producer = Some(producer);
+                    }
                 }
             }
             Command::Adjust(adjustments) => {
@@ -265,6 +337,35 @@ fn run(commands: mpsc::Receiver<Command>, shared: &Arc<Shared>) -> Result<(), St
             }
         }
     }
+}
+
+/// A stretcher over the Backing Track, at `from` seconds into it.
+fn start_playback(
+    audio: Arc<Audio>,
+    output_rate: u32,
+    adjustments: Stretch,
+    from: f64,
+) -> Result<Stretcher, akapela_dsp::StretchError> {
+    let mut stretcher = Stretcher::new(audio, output_rate, adjustments)?;
+    if from > 0.0 {
+        stretcher.seek(from)?;
+    }
+    Ok(stretcher)
+}
+
+/// Stops the feeder, if one is running, and drops what it had queued for the
+/// device. Hands back the ring's producer for the next one.
+fn halt(
+    playback: &mut Option<Playback>,
+    producer_home: &mpsc::Receiver<rtrb::Producer<f32>>,
+    shared: &Shared,
+) -> Option<rtrb::Producer<f32>> {
+    let p = playback.take()?;
+    p.stop.store(true, Ordering::Relaxed);
+    let _ = p.feeder.join();
+    let producer = producer_home.recv().ok();
+    shared.flush.store(true, Ordering::Relaxed);
+    producer
 }
 
 fn spawn_feeder(

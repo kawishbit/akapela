@@ -4,6 +4,7 @@
 
 use std::future::Future;
 
+use crate::cover::PosterField;
 use crate::{Adjustments, Job, JobListEntry, Result, Take, Track, TrackDetails, TrackId, TrackWithJob};
 #[cfg(feature = "local")]
 use crate::{Audio, NewTake};
@@ -14,6 +15,8 @@ pub trait Backend: Clone + 'static {
     /// Every Track, newest first, with its Jobs, narrowed to titles or artists containing `query`.
     fn tracks(&self, query: String) -> impl Future<Output = Result<Vec<TrackWithJob>>>;
     fn track(&self, id: TrackId) -> impl Future<Output = Result<Track>>;
+    /// One Track with its import Job, for the Track page.
+    fn track_with_job(&self, id: TrackId) -> impl Future<Output = Result<TrackWithJob>>;
     fn delete_track(&self, id: TrackId) -> impl Future<Output = Result<()>>;
     /// Remembers the Adjustments last used on a Track, and answers with the Track.
     fn set_adjustments(&self, id: TrackId, adjustments: Adjustments) -> impl Future<Output = Result<Track>>;
@@ -26,6 +29,8 @@ pub trait Backend: Clone + 'static {
     fn replace_cover(&self, id: TrackId, bytes: Vec<u8>) -> impl Future<Output = Result<TrackWithJob>>;
     /// Imports a failed Track again; one that found nothing on YouTube takes a link.
     fn retry_import(&self, id: TrackId, url: Option<String>) -> impl Future<Output = Result<TrackWithJob>>;
+    /// What the Track page's poster paints below the cover; None without one.
+    fn poster_field(&self, id: TrackId) -> impl Future<Output = Result<Option<PosterField>>>;
 
     /// Every Job worth a row on the Jobs page, oldest first.
     fn list_jobs(&self) -> impl Future<Output = Result<Vec<JobListEntry>>>;
@@ -143,6 +148,12 @@ mod local {
             let track = self.run(move |library| library.retry_import(&id, url.as_deref())).await?;
             self.jobs.wake();
             Ok(track)
+        }
+        async fn track_with_job(&self, id: TrackId) -> Result<TrackWithJob> {
+            self.run(move |library| library.track_with_job(&id)).await
+        }
+        async fn poster_field(&self, id: TrackId) -> Result<Option<PosterField>> {
+            self.run(move |library| library.poster_field(&id)).await
         }
         async fn list_jobs(&self) -> Result<Vec<JobListEntry>> {
             self.run(|library| library.list_jobs()).await

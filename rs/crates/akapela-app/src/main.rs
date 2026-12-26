@@ -11,10 +11,13 @@ mod icons;
 mod importer;
 mod jobs;
 mod library;
+mod player;
+mod player_bar;
 mod shell;
 #[cfg(not(target_arch = "wasm32"))]
 mod sing;
 mod timer;
+mod track;
 mod track_edit;
 mod ui;
 
@@ -29,7 +32,7 @@ use dioxus::prelude::*;
 pub use backend::AppBackend;
 use device::{use_device_provider, use_t};
 pub use shell::Screen;
-use shell::{AppHeader, ErrorPage, MobileTabs, PlaceholderPage, SettingsPage};
+use shell::{AppHeader, ErrorPage, MobileTabs, PlaceholderPage, SettingsPage, use_navigation_provider};
 
 /// Bumped whenever the Library changes, so the screens listing it read it again.
 #[derive(Clone, Copy)]
@@ -161,7 +164,9 @@ fn Shell(backend: AppBackend) -> Element {
     use_context_provider(Engine::start);
     #[cfg(not(target_arch = "wasm32"))]
     covers::use_cover_handler(&backend);
+    player::use_player_provider();
     let screen = use_context_provider(|| Signal::new(Screen::Library(String::new())));
+    use_navigation_provider(screen);
     use_context_provider(|| LibraryVersion(Signal::new(0)));
     library::use_library_place_provider();
     let importer = importer::use_importer_provider();
@@ -181,50 +186,20 @@ fn Shell(backend: AppBackend) -> Element {
                 Screen::Memos => rsx! { PlaceholderPage { title_key: "nav.memos" } },
                 Screen::Jobs => rsx! { jobs::JobsPage {} },
                 Screen::Settings => rsx! { SettingsPage {} },
-                Screen::Track(id) => rsx! { TrackPage { id } },
+                Screen::Track(id) => rsx! { track::TrackPage { key: "{id}", id } },
                 // Singing in the browser comes with the web Sing slice.
                 Screen::Sing(_) => rsx! { PlaceholderPage { title_key: "common.sing" } },
             }
+            player_bar::PlayerBar {}
             MobileTabs {}
             importer::ImportDialog {}
         }
     }
 }
 
-/// A Track's page, until the Track slice brings the real one: its name,
-/// and the way to Sing it.
-#[component]
-fn TrackPage(id: akapela_core::TrackId) -> Element {
-    let backend = use_context::<AppBackend>();
-    let mut screen = use_context::<Signal<Screen>>();
-    let t = use_t();
-    let track = use_resource({
-        let (backend, id) = (backend.clone(), id.clone());
-        move || {
-            let (backend, id) = (backend.clone(), id.clone());
-            async move { akapela_core::Backend::track(&backend, id).await }
-        }
-    });
-    rsx! {
-        main { class: "mx-auto max-w-7xl px-6 pb-44 pt-6 sm:pb-32",
-            match &*track.read() {
-                Some(Ok(track)) => rsx! {
-                    h1 { class: "text-4xl font-black leading-none tracking-tight sm:text-5xl", "{track.title}" }
-                    div { class: "mt-6",
-                        ui::PrimaryButton { onclick: move |_| screen.set(Screen::Sing(id.clone())), {t.t("common.sing")} }
-                    }
-                },
-                Some(Err(error)) => rsx! { ui::ErrorMessage { error: Some(t.describe_error(error, None)) } },
-                None => rsx! {},
-            }
-        }
-    }
-}
-
-/// `m:ss` for a duration or position in milliseconds.
+/// `m:ss`, or `h:mm:ss` from an hour up, for a duration or position in milliseconds.
 pub fn clock(ms: i64) -> String {
-    let seconds = ms.max(0) / 1000;
-    format!("{}:{:02}", seconds / 60, seconds % 60)
+    akapela_core::format::format_duration(Some(ms.max(0)))
 }
 
 const CSS: &str = include_str!("../assets/app.gen.css");

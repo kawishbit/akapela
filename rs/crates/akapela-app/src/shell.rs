@@ -4,6 +4,7 @@
 
 use akapela_core::TrackId;
 use akapela_core::i18n::Language;
+use akapela_core::navigation::NavigationHistory;
 use akapela_core::prefs::Appearance;
 use dioxus::prelude::*;
 
@@ -111,6 +112,58 @@ fn tab_look(current: bool) -> &'static str {
     if current { "text-text" } else { "text-text-muted" }
 }
 
+/// The App's own Back and Forward, over the screens visited. Every change of
+/// screen is a visit; the buttons move first, so their own change is not one.
+pub fn use_navigation_provider(screen: Signal<Screen>) -> Signal<NavigationHistory<Screen>> {
+    let mut history = use_context_provider(|| Signal::new(NavigationHistory::new(screen.peek().clone())));
+    use_effect(move || {
+        let place = screen();
+        if *history.peek().current() != place {
+            history.write().visit(place);
+        }
+    });
+    history
+}
+
+/// Back and Forward, beside the logo.
+#[component]
+fn HistoryButtons() -> Element {
+    let t = use_t();
+    let mut screen = use_screen();
+    let mut history = use_context::<Signal<NavigationHistory<Screen>>>();
+    let look = "flex size-8 shrink-0 items-center justify-center rounded-full bg-surface-mid text-text transition hover:bg-card disabled:opacity-40 disabled:hover:bg-surface-mid";
+    rsx! {
+        div { class: "flex shrink-0 items-center gap-2",
+            button {
+                r#type: "button",
+                class: look,
+                disabled: !history.read().can_go_back(),
+                "aria-label": t.t("titleBar.back"),
+                onclick: move |_| {
+                    let place = history.write().back().cloned();
+                    if let Some(place) = place {
+                        screen.set(place);
+                    }
+                },
+                Icon { name: IconName::ChevronLeft, class: "size-4" }
+            }
+            button {
+                r#type: "button",
+                class: look,
+                disabled: !history.read().can_go_forward(),
+                "aria-label": t.t("titleBar.forward"),
+                onclick: move |_| {
+                    let place = history.write().forward().cloned();
+                    if let Some(place) = place {
+                        screen.set(place);
+                    }
+                },
+                Icon { name: IconName::ChevronRight, class: "size-4" }
+            }
+        }
+    }
+}
+
 pub fn use_screen() -> Signal<Screen> {
     use_context::<Signal<Screen>>()
 }
@@ -130,6 +183,7 @@ pub fn AppHeader(onimport: EventHandler<()>) -> Element {
                 Logo {}
                 span { class: "hidden text-lg lg:inline", "Akapela" }
             }
+            HistoryButtons {}
             AppNav { onimport }
         }
     }

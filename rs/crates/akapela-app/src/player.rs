@@ -1,0 +1,320 @@
+//! The persistent player: one Track loaded at a time, played through the
+//! engine, so a Backing Track started on the Track page can be paused from
+//! the Library. The floating player bar shows it while a Track is loaded.
+
+use std::time::Duration;
+
+use akapela_core::i18n::ErrorText;
+use akapela_core::prefs::clamp_volume;
+use akapela_core::{Adjustments, Audio, Track, TrackId};
+use dioxus::prelude::*;
+
+use crate::AppBackend;
+use crate::device::{use_prefs, use_t};
+
+/// What the player bar needs to know about the Track it holds.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlayerTrack {
+    pub id: TrackId,
+    pub title: String,
+    pub artist: Option<String>,
+    pub cover_url: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PlayerState {
+    pub track: Option<PlayerTrack>,
+    /// Fetching and decoding the Backing Track.
+    pub loading: bool,
+    pub error: Option<ErrorText>,
+    pub playing: bool,
+    /// Song time: the position within the Backing Track as recorded, whatever the tempo.
+    pub position_ms: i64,
+    pub duration_ms: i64,
+    pub adjustments: Adjustments,
+}
+
+impl PlayerState {
+    /// Whether the player holds this Track.
+    pub fn holds(&self, id: &TrackId) -> bool {
+        self.track.as_ref().is_some_and(|track| &track.id == id)
+    }
+
+    /// Whether play, pause and the seek bar do anything.
+    pub fn seekable(&self) -> bool {
+        self.track.is_some() && !self.loading && self.error.is_none()
+    }
+}
+
+/// The engine the player drives: cpal on this device, the AudioWorklet in a browser.
+#[derive(Clone)]
+struct Sound {
+    #[cfg(not(target_arch = "wasm32"))]
+    engine: akapela_audio::Engine,
+    #[cfg(target_arch = "wasm32")]
+    engine: akapela_audio::WebEngine,
+}
+
+impl Sound {
+    fn load(&self, audio: Audio, adjustments: Adjustments) {
+        #[cfg(not(target_arch = "wasm32"))]
+        self.engine.load(audio, adjustments.stretch());
+        #[cfg(target_arch = "wasm32")]
+        {
+            self.engine.load(audio);
+            self.engine.adjust(adjustments.stretch());
+        }
+    }
+
+    fn play(&self) -> Result<(), String> {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.engine.play();
+            Ok(())
+        }
+        #[cfg(target_arch = "wasm32")]
+        self.engine.play()
+    }
+
+    fn pause(&self) {
+        self.engine.pause();
+    }
+
+    fn stop(&self) {
+        self.engine.stop();
+    }
+
+    fn seek(&self, seconds: f64) -> Result<(), String> {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.engine.seek(seconds);
+            Ok(())
+        }
+        #[cfg(target_arch = "wasm32")]
+        self.engine.seek(seconds)
+    }
+
+    fn set_volume(&self, volume: f64) {
+        self.engine.set_volume(volume as f32);
+    }
+
+    fn status(&self) -> akapela_audio::Status {
+        self.engine.status()
+    }
+}
+
+/// The Backing Track's master, decoded: on this device by the Library, in a
+/// browser by the browser's own decoder.
+async fn load_backing(backend: &AppBackend, id: TrackId) -> akapela_core::Result<Audio> {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        akapela_core::Backend::backing(backend, id).await
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let AppBackend::Remote(remote) = backend;
+        let bytes = remote.audio_file(&id, akapela_core::TrackAudioFile::Original).await?;
+        akapela_audio::WebEngine::decode(bytes).await.map_err(akapela_core::Error::unexpected)
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct Player {
+    pub state: Signal<PlayerState>,
+    sound: CopyValue<Sound>,
+    /// Bumped by every `open` and `close`, so a load that finishes after the
+    /// singer moved on to another Track is dropped.
+    generation: CopyValue<u64>,
+}
+
+/// Creates the player for the whole window. Needs the backend in context
+/// and, on this device, the engine.
+pub fn use_player_provider() -> Player {
+    #[cfg(not(target_arch = "wasm32"))]
+    let engine = use_context::<akapela_audio::Engine>();
+    #[cfg(target_arch = "wasm32")]
+    let engine = use_hook(akapela_audio::WebEngine::new);
+    let prefs = use_prefs();
+    let player = use_context_provider(|| Player {
+        state: Signal::new(PlayerState::default()),
+        sound: CopyValue::new(Sound { engine }),
+        generation: CopyValue::new(0),
+    });
+    use_hook(move || player.sound.read().set_volume(prefs.peek().volume));
+
+    // Follow the engine: the playhead while playing, and the end of the song.
+    let t = use_t();
+    use_future(move || async move {
+        loop {
+            player.follow(&t);
+            let every = if player.state.peek().playing { 50 } else { 200 };
+            crate::timer::sleep(Duration::from_millis(every)).await;
+        }
+    });
+    player
+}
+
+pub fn use_player() -> Player {
+    use_context::<Player>()
+}
+
+impl Player {
+    fn follow(mut self, t: &akapela_core::i18n::Translator) {
+        let current = self.state.peek().clone();
+        if current.track.is_none() || current.loading || current.error.is_some() {
+            return;
+        }
+        let status = self.sound.read().status();
+        if let Some(details) = status.error {
+            self.sound.read().stop();
+            let mut state = self.state.write();
+            state.error = Some(ErrorText { message: t.t("player.engineFailed"), details: Some(details) });
+            state.playing = false;
+            return;
+        }
+        let position_ms = (status.position_seconds * 1000.0).round() as i64;
+        let position_ms = position_ms.min(current.duration_ms);
+        if status.playing != current.playing || position_ms != current.position_ms {
+            let mut state = self.state.write();
+            state.playing = status.playing;
+            state.position_ms = position_ms;
+        }
+    }
+
+    /// Makes a ready Track the player's current one and loads its Backing
+    /// Track, without starting playback. Opening the Track it already holds
+    /// only refreshes what the bar shows.
+    pub fn open(mut self, backend: &AppBackend, track: &Track, t: akapela_core::i18n::Translator) {
+        let display = PlayerTrack {
+            id: track.id.clone(),
+            title: track.title.clone(),
+            artist: track.artist.clone(),
+            cover_url: backend.cover_url(track),
+        };
+        if self.state.peek().holds(&track.id) && self.state.peek().error.is_none() {
+            if self.state.peek().track.as_ref() != Some(&display) {
+                self.state.write().track = Some(display);
+            }
+            return;
+        }
+        self.sound.read().stop();
+        *self.generation.write() += 1;
+        let generation = *self.generation.peek();
+        self.state.set(PlayerState {
+            track: Some(display),
+            loading: true,
+            duration_ms: track.duration_ms.unwrap_or(0),
+            adjustments: track.adjustments,
+            ..PlayerState::default()
+        });
+        let (backend, id, adjustments) = (backend.clone(), track.id.clone(), track.adjustments);
+        spawn(async move {
+            let loaded = load_backing(&backend, id).await;
+            if *self.generation.peek() != generation {
+                return;
+            }
+            match loaded {
+                Ok(audio) => {
+                    let duration_ms = (audio.seconds() * 1000.0).round() as i64;
+                    self.sound.read().load(audio, adjustments);
+                    let mut state = self.state.write();
+                    state.duration_ms = duration_ms;
+                    state.loading = false;
+                }
+                Err(error) => {
+                    let mut state = self.state.write();
+                    state.error = Some(t.describe_error(&error, Some(&t.t("player.loadFailed"))));
+                    state.loading = false;
+                }
+            }
+        });
+    }
+
+    /// Plays from where it was paused. Call from a click: a browser only
+    /// starts audio after one.
+    pub fn play(mut self, t: akapela_core::i18n::Translator) {
+        if !self.state.peek().seekable() {
+            return;
+        }
+        match self.sound.read().play() {
+            Ok(()) => self.state.write().playing = true,
+            Err(details) => {
+                self.state.write().error =
+                    Some(ErrorText { message: t.t("player.engineFailed"), details: Some(details) })
+            }
+        }
+    }
+
+    pub fn pause(mut self) {
+        self.sound.read().pause();
+        self.state.write().playing = false;
+    }
+
+    pub fn toggle(self, t: akapela_core::i18n::Translator) {
+        if self.state.peek().playing { self.pause() } else { self.play(t) }
+    }
+
+    /// Moves the playhead, in song time.
+    pub fn seek(mut self, position_ms: i64, t: akapela_core::i18n::Translator) {
+        if !self.state.peek().seekable() {
+            return;
+        }
+        let clamped = position_ms.clamp(0, self.state.peek().duration_ms);
+        self.state.write().position_ms = clamped;
+        if let Err(details) = self.sound.read().seek(clamped as f64 / 1000.0) {
+            self.state.write().error = Some(ErrorText { message: t.t("player.engineFailed"), details: Some(details) });
+        }
+    }
+
+    /// How loud the Backing Track plays, at once and with no reload. A
+    /// listening preference remembered on this device, never on the Track.
+    pub fn set_volume(self, mut prefs: Signal<akapela_core::prefs::DevicePrefs>, volume: f64) {
+        let volume = clamp_volume(volume);
+        self.sound.read().set_volume(volume);
+        prefs.write().volume = volume;
+    }
+
+    /// Drops the current Track: it was deleted, or the Sing screen takes the engine over.
+    pub fn close(mut self) {
+        if self.state.peek().track.is_none() {
+            return;
+        }
+        self.sound.read().stop();
+        *self.generation.write() += 1;
+        self.state.set(PlayerState::default());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn holding(id: &str) -> PlayerState {
+        PlayerState {
+            track: Some(PlayerTrack {
+                id: TrackId(id.into()),
+                title: "Yesterday".into(),
+                artist: None,
+                cover_url: String::new(),
+            }),
+            ..PlayerState::default()
+        }
+    }
+
+    #[test]
+    fn the_player_holds_only_its_own_track() {
+        assert!(holding("a").holds(&TrackId("a".into())));
+        assert!(!holding("a").holds(&TrackId("b".into())));
+        assert!(!PlayerState::default().holds(&TrackId("a".into())));
+    }
+
+    #[test]
+    fn nothing_plays_while_loading_after_a_failure_or_with_nothing_loaded() {
+        assert!(holding("a").seekable());
+        assert!(!PlayerState { loading: true, ..holding("a") }.seekable());
+        assert!(
+            !PlayerState { error: Some(ErrorText { message: "x".into(), details: None }), ..holding("a") }.seekable()
+        );
+        assert!(!PlayerState::default().seekable());
+    }
+}

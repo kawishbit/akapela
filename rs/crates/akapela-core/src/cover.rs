@@ -141,9 +141,94 @@ pub fn cover_field_from_pixels(pixels: &[u8]) -> Option<CoverField> {
     })
 }
 
+/// What the Track page's poster paints below the cover: its colour field,
+/// and the cover's bottom row as an image to smear under the fade.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct PosterField {
+    /// The field colour, as `rgb(r g b)`.
+    pub color: String,
+    /// True when the field is pale enough that text on it should be dark.
+    pub pale: bool,
+    /// The cover's bottom row, as a PNG data URL. None for a placeholder, whose bottom is all one shade.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edge: Option<String>,
+}
+
+impl PosterField {
+    fn new(field: CoverField, edge: Option<String>) -> PosterField {
+        PosterField { color: field.color, pale: field.pale, edge }
+    }
+}
+
+/// A placeholder cover's field: the shade of its tile.
+pub fn placeholder_field(svg: &str) -> Option<PosterField> {
+    let fill = svg.split("<rect").nth(1)?.split("fill=\"#").nth(1)?.get(..6)?;
+    let channel = |at: usize| u8::from_str_radix(fill.get(at..at + 2)?, 16).ok();
+    let pixel = [channel(0)?, channel(2)?, channel(4)?, 255];
+    Some(PosterField::new(cover_field_from_pixels(&pixel)?, None))
+}
+
+/// The size a cover is drawn at to be sampled: plenty for a colour and a soft edge.
+#[cfg(feature = "local")]
+const SAMPLE_SIZE: u32 = 96;
+
+/// Samples a cover for the poster: the commonest colour along the bottom
+/// fifth of its centre square, as the poster shows it (YouTube thumbnails are
+/// wide), and its bottom row. None when the cover cannot be read.
+#[cfg(feature = "local")]
+pub fn poster_field(bytes: &[u8]) -> Option<PosterField> {
+    use base64::Engine as _;
+    if let Ok(text) = std::str::from_utf8(bytes)
+        && text.contains("<svg")
+    {
+        return placeholder_field(text);
+    }
+    let image = image::load_from_memory(bytes).ok()?;
+    let side = image.width().min(image.height());
+    let square = image.crop_imm((image.width() - side) / 2, (image.height() - side) / 2, side, side);
+    let sample = square.resize_exact(SAMPLE_SIZE, SAMPLE_SIZE, image::imageops::FilterType::Triangle).to_rgba8();
+    let fifth = (SAMPLE_SIZE as f64 / 5.0).round() as u32;
+    let rows = image::imageops::crop_imm(&sample, 0, SAMPLE_SIZE - fifth, SAMPLE_SIZE, fifth).to_image();
+    let field = cover_field_from_pixels(rows.as_raw())?;
+    let strip = image::imageops::crop_imm(&sample, 0, SAMPLE_SIZE - 2, SAMPLE_SIZE, 1).to_image();
+    let mut png = std::io::Cursor::new(Vec::new());
+    strip.write_to(&mut png, image::ImageFormat::Png).ok()?;
+    let edge = format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png.into_inner()));
+    Some(PosterField::new(field, Some(edge)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_placeholder_is_painted_its_tiles_shade() {
+        let field = placeholder_field(&placeholder_cover_svg("yesterday")).unwrap();
+        assert_eq!(field.color, "rgb(38 29 57)");
+        assert!(!field.pale);
+        assert_eq!(field.edge, None);
+        assert_eq!(placeholder_field("<svg/>"), None);
+    }
+
+    #[cfg(feature = "local")]
+    #[test]
+    fn a_cover_is_painted_the_colour_along_its_bottom() {
+        // Black on top, cream along the bottom quarter.
+        let mut cover = image::RgbaImage::from_pixel(200, 200, image::Rgba([0, 0, 0, 255]));
+        for y in 150..200 {
+            for x in 0..200 {
+                cover.put_pixel(x, y, image::Rgba([240, 230, 200, 255]));
+            }
+        }
+        let mut png = std::io::Cursor::new(Vec::new());
+        cover.write_to(&mut png, image::ImageFormat::Png).unwrap();
+        let field = poster_field(png.get_ref()).unwrap();
+        assert_eq!(field.color, "rgb(240 230 200)");
+        assert!(field.pale);
+        assert!(field.edge.unwrap().starts_with("data:image/png;base64,"));
+        assert_eq!(poster_field(b"not an image"), None);
+        assert_eq!(poster_field(placeholder_cover_svg("yesterday").as_bytes()).unwrap().color, "rgb(38 29 57)");
+    }
 
     #[test]
     fn each_cover_is_served_as_its_type() {

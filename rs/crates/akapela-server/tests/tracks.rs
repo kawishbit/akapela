@@ -69,6 +69,8 @@ async fn a_track_is_renamed_and_given_cover_art_which_is_then_served() {
         .await
         .unwrap();
     assert_eq!((renamed.track.title.as_str(), renamed.track.artist.as_deref()), ("Hey Jude", Some("The Beatles")));
+    let field = remote.poster_field(id.clone()).await.unwrap().expect("a placeholder has a field");
+    assert!(field.color.starts_with("rgb(") && field.edge.is_none());
     let placeholder = api.get(&format!("/api/tracks/{id}/cover")).await;
     assert_eq!(placeholder.header("content-type"), Some("image/svg+xml"));
     assert!(String::from_utf8_lossy(&placeholder.body).contains(">H</text>"));
@@ -83,6 +85,8 @@ async fn a_track_is_renamed_and_given_cover_art_which_is_then_served() {
     let served = api.get(&format!("/api/tracks/{id}/cover")).await;
     assert_eq!(served.header("content-type"), Some("image/png"));
     assert_eq!(served.body, png());
+    // Not a PNG anything can decode, so there is no field to paint.
+    assert_eq!(remote.poster_field(id).await.unwrap(), None);
 }
 
 #[tokio::test]
