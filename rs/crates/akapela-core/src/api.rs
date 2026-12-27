@@ -123,6 +123,24 @@ pub mod paths {
         format!("/api/tracks/{id}/takes/{take_id}/mixes/{mix_id}/audio{format}")
     }
 
+    pub fn track_lyrics(id: &str) -> String {
+        format!("/api/tracks/{id}/lyrics")
+    }
+
+    pub fn track_lyrics_offset(id: &str) -> String {
+        format!("/api/tracks/{id}/lyrics-offset")
+    }
+
+    pub fn track_songs(id: &str) -> String {
+        format!("/api/tracks/{id}/songs")
+    }
+
+    pub fn track_song(id: &str) -> String {
+        format!("/api/tracks/{id}/song")
+    }
+
+    pub const SETTINGS: &str = "/api/settings";
+
     pub fn track_backing(id: &str) -> String {
         format!("/api/tracks/{id}/backing")
     }

@@ -194,6 +194,64 @@ pub fn plain_scroll_fraction(position_ms: f64, offset_ms: i64, duration_ms: f64)
     ((position_ms - offset_ms as f64) / duration_ms).clamp(0.0, 1.0)
 }
 
+/// A Track and its Lyrics, as answered after anything that changes them. When
+/// a provider was asked and could not answer, `lyrics_error` says why, and
+/// the Track's Song and provider are saved all the same.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrackLyrics {
+    pub track: crate::TrackWithJob,
+    pub lyrics: Option<crate::Lyrics>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lyrics_error: Option<LyricsTrouble>,
+}
+
+/// Why a fetch brought no Lyrics: the code the UI words, and the English for Details.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LyricsTrouble {
+    #[serde(flatten)]
+    pub failure: crate::CodedFailure,
+    pub message: String,
+}
+
+impl From<Error> for LyricsTrouble {
+    fn from(error: Error) -> LyricsTrouble {
+        LyricsTrouble { failure: error.failure, message: error.message }
+    }
+}
+
+/// Fetching a Track's Lyrics: from `provider` from now on, or with none from
+/// the Track's own again. Lyrics the singer typed are only replaced once
+/// `overwrite_manual` says they were asked.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LyricsFetch {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<LyricsProviderName>,
+    #[serde(default)]
+    pub overwrite_manual: bool,
+}
+
+/// What the Song panel shows: the guess it searched for, where it looked, and
+/// what came back.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SongSearch {
+    pub artist: String,
+    pub title: String,
+    pub provider: LyricsProviderName,
+    pub matches: Vec<crate::SongMatch>,
+}
+
+/// The Lyrics side of the settings: the provider new Tracks start on, and
+/// the providers this Akapela can offer.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LyricsSettings {
+    pub default_lyrics_provider: LyricsProviderName,
+    pub lyrics_providers: Vec<LyricsProviderName>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

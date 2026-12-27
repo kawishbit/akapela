@@ -8,12 +8,14 @@ pub enum IconName {
     ArrowLeft,
     AudioLines,
     Ban,
+    Check,
     ChevronDown,
     ChevronLeft,
     ChevronRight,
     CircleAlert,
     CircleCheck,
     CircleX,
+    ClipboardPaste,
     Disc3,
     Download,
     Headphones,
@@ -38,6 +40,7 @@ pub enum IconName {
     Pencil,
     Play,
     Plus,
+    RefreshCw,
     RotateCcw,
     Search,
     Settings,
@@ -65,6 +68,7 @@ impl IconName {
                 r#"<path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/>"#
             }
             IconName::Ban => r#"<circle cx="12" cy="12" r="10"/><path d="M4.929 4.929 19.07 19.071"/>"#,
+            IconName::Check => r#"<path d="M20 6 9 17l-5-5"/>"#,
             IconName::ChevronDown => r#"<path d="m6 9 6 6 6-6"/>"#,
             IconName::ChevronLeft => r#"<path d="m15 18-6-6 6-6"/>"#,
             IconName::ChevronRight => r#"<path d="m9 18 6-6-6-6"/>"#,
@@ -73,6 +77,9 @@ impl IconName {
             }
             IconName::CircleCheck => r#"<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>"#,
             IconName::CircleX => r#"<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>"#,
+            IconName::ClipboardPaste => {
+                r#"<path d="M11 14h10"/><path d="M16 4h2a2 2 0 0 1 2 2v1.344"/><path d="m17 18 4-4-4-4"/><path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 1.793-1.113"/><rect x="8" y="2" width="8" height="4" rx="1"/>"#
+            }
             IconName::Disc3 => {
                 r#"<circle cx="12" cy="12" r="10"/><path d="M6 12c0-1.7.7-3.2 1.8-4.2"/><circle cx="12" cy="12" r="2"/><path d="M18 12c0 1.7-.7 3.2-1.8 4.2"/>"#
             }
@@ -135,6 +142,9 @@ impl IconName {
                 r#"<path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/>"#
             }
             IconName::Plus => r#"<path d="M5 12h14"/><path d="M12 5v14"/>"#,
+            IconName::RefreshCw => {
+                r#"<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>"#
+            }
             IconName::RotateCcw => {
                 r#"<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>"#
             }

@@ -46,3 +46,6 @@ settings-2
 square
 disc-3
 download
+check
+clipboard-paste
+refresh-cw

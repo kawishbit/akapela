@@ -44,7 +44,7 @@ async fn main() {
             std::process::exit(1);
         }
     };
-    let backend = LocalBackend::new(library, Services::offline());
+    let backend = LocalBackend::new(library, Services::from_env());
     if let Err(error) = backend.runner().start() {
         eprintln!("Could not start the Jobs: {error}");
         std::process::exit(1);

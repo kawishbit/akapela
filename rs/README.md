@@ -60,6 +60,9 @@ The Server reads `AKAPELA_DATA_DIR` (or the Nuxt-era `NUXT_DATA_DIR`) for its li
 `./data` by default, and listens on `HOST`:`PORT`, `0.0.0.0:3000` by default. Before it
 upgrades an older library it copies the database into `backups/` there, and says where.
 
+Lyrics come from LRCLIB, which needs no account. Set `AKAPELA_GENIUS_TOKEN` to a Genius API
+token to offer Genius as well; the App reads it too, for its own library.
+
 Open `http://localhost:3000`. Singing needs `localhost` or `https://`: a browser only grants
 the microphone to a secure context. The page must be cross-origin isolated
 (`crossOriginIsolated` is `true`), which the Server's COOP/COEP headers do.

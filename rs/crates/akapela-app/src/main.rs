@@ -13,6 +13,8 @@ mod icons;
 mod importer;
 mod jobs;
 mod library;
+mod lyrics_panel;
+mod lyrics_view;
 mod mix_list;
 mod player;
 mod player_bar;

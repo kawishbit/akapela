@@ -147,6 +147,16 @@ fn SingLoaded(track: Track) -> Element {
     // The position shown while the thumb is dragged, before the seek is committed.
     let mut scrubbing = use_signal(|| None::<i64>);
 
+    let words = use_resource({
+        let (backend, id) = (backend.clone(), track.id.clone());
+        move || {
+            let (backend, id) = (backend.clone(), id.clone());
+            async move { backend.lyrics(id).await }
+        }
+    });
+    let lyrics = words.read().as_ref().and_then(|answer| answer.as_ref().ok()).cloned().flatten();
+    let offset = use_lyrics_offset(&track);
+
     let state = player.state.read().clone();
     let current = state.holds(&track.id);
     let position = if current { state.position_ms } else { 0 };
@@ -190,8 +200,16 @@ fn SingLoaded(track: Track) -> Element {
             }
         }
 
-        // The Lyrics come with the Lyrics slice; until then, what to do about them.
         div { class: "relative z-10 min-h-0 flex-1",
+            if let Some(lyrics) = lyrics.clone() {
+                crate::lyrics_view::LyricsView {
+                    lyrics,
+                    position_ms: position,
+                    duration_ms: duration,
+                    offset_ms: (offset.shown)(),
+                    onseek: move |at: i64| player.seek(at, t),
+                }
+            } else {
             div { class: "flex h-full flex-col items-center justify-center px-6 text-center",
                 h1 { class: "text-3xl font-black tracking-tight", {t.t("sing.noLyrics")} }
                 p { class: "mt-2 max-w-sm text-sm text-text-muted", "{no_words}" }
@@ -201,6 +219,7 @@ fn SingLoaded(track: Track) -> Element {
                     onclick: move |_| screen.set(Screen::Track(open_id.clone())),
                     {t.t("sing.openTrack")}
                 }
+            }
             }
         }
 
@@ -234,15 +253,92 @@ fn SingLoaded(track: Track) -> Element {
             if current {
                 ErrorMessage { error: state.error.clone() }
             }
+            if let Some(reason) = (offset.save_error)() {
+                ErrorMessage { error: Some(ErrorText { message: t.with("sing.offsetNotSaved", &[("reason", reason.message.as_str().into())]), details: reason.details }) }
+            }
+            // On a phone the offset gets its own row; beside the record button there is no room.
+            if lyrics.is_some() && transport {
+                div { class: "sm:hidden",
+                    crate::lyrics_view::LyricsOffsetControl { offset_ms: (offset.shown)(), onchange: { let offset = offset.clone(); move |next| offset.set(next) } }
+                }
+            }
             if ready {
                 RecordControl { recorder, track: track.clone(),
                     if transport {
                         Transport { player, current }
                     }
+                    if lyrics.is_some() && transport {
+                        div { class: "hidden sm:block",
+                            crate::lyrics_view::LyricsOffsetControl { offset_ms: (offset.shown)(), onchange: { let offset = offset.clone(); move |next| offset.set(next) } }
+                        }
+                    }
                 }
             }
         }
     }
+}
+
+/// How long the Lyrics Offset waits for the nudging to stop before it is saved.
+const OFFSET_SAVE_DEBOUNCE: std::time::Duration = std::time::Duration::from_millis(300);
+
+/// The Lyrics Offset on the Sing screen: it moves under the singer's thumb
+/// and is saved once the nudging stops, so a run of taps is one request. A
+/// nudge made just before leaving the screen is saved on the way out.
+#[derive(Clone)]
+struct LyricsOffset {
+    shown: Signal<i64>,
+    /// The nudge waiting to be saved, with its generation; not a signal, so
+    /// leaving the screen can still read it.
+    pending: std::rc::Rc<std::cell::Cell<Option<(u32, i64)>>>,
+    save_error: Signal<Option<ErrorText>>,
+    track: TrackId,
+    backend: AppBackend,
+    t: Translator,
+}
+
+impl LyricsOffset {
+    fn set(&self, next: i64) {
+        let mut shown = self.shown;
+        shown.set(next);
+        let generation = self.pending.get().map_or(0, |(generation, _)| generation) + 1;
+        self.pending.set(Some((generation, next)));
+        let this = self.clone();
+        spawn(async move {
+            crate::timer::sleep(OFFSET_SAVE_DEBOUNCE).await;
+            if this.pending.get().is_some_and(|(pending, _)| pending == generation) {
+                this.flush();
+            }
+        });
+    }
+
+    /// Saves the waiting nudge now, on a task that outlives the screen.
+    fn flush(&self) {
+        let Some((_, offset_ms)) = self.pending.take() else { return };
+        let (backend, id, t, mut save_error) = (self.backend.clone(), self.track.clone(), self.t, self.save_error);
+        dioxus::core::spawn_forever(async move {
+            let shown = match backend.save_lyrics_offset(id, offset_ms).await {
+                Ok(_) => None,
+                Err(error) => Some(t.describe_error(&error, None)),
+            };
+            if let Ok(mut error) = save_error.try_write() {
+                *error = shown;
+            }
+        });
+    }
+}
+
+fn use_lyrics_offset(track: &Track) -> LyricsOffset {
+    let t = use_t();
+    let backend = use_context::<AppBackend>();
+    let shown = use_signal(|| track.lyrics_offset_ms);
+    let save_error = use_signal(|| None);
+    let track = track.id.clone();
+    let offset = use_hook(move || LyricsOffset { shown, pending: Default::default(), save_error, track, backend, t });
+    use_drop({
+        let offset = offset.clone();
+        move || offset.flush()
+    });
+    offset
 }
 
 /// Volume and play, beside the record button.

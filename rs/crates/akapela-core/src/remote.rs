@@ -242,6 +242,52 @@ impl Backend for RemoteBackend {
         Ok(bytes.to_vec())
     }
 
+    async fn lyrics(&self, id: TrackId) -> Result<Option<crate::Lyrics>> {
+        self.json(self.request(Method::GET, &paths::track_lyrics(&id.0))).await
+    }
+
+    async fn fetch_lyrics(&self, id: TrackId, fetch: crate::LyricsFetch) -> Result<crate::TrackLyrics> {
+        self.json(self.request(Method::POST, &paths::track_lyrics(&id.0)).json(&fetch)).await
+    }
+
+    async fn save_manual_lyrics(&self, id: TrackId, text: String) -> Result<crate::TrackLyrics> {
+        let body = serde_json::json!({ "text": text });
+        self.json(self.request(Method::PUT, &paths::track_lyrics(&id.0)).json(&body)).await
+    }
+
+    async fn save_lyrics_offset(&self, id: TrackId, offset_ms: i64) -> Result<Track> {
+        let body = serde_json::json!({ "offsetMs": offset_ms });
+        self.json(self.request(Method::PUT, &paths::track_lyrics_offset(&id.0)).json(&body)).await
+    }
+
+    async fn search_songs(&self, id: TrackId, requested: crate::SongGuess) -> Result<crate::SongSearch> {
+        let mut request = self.request(Method::GET, &paths::track_songs(&id.0));
+        if !requested.title.trim().is_empty() {
+            request = request.query(&[("artist", requested.artist), ("title", requested.title)]);
+        }
+        self.json(request).await
+    }
+
+    async fn confirm_song(
+        &self,
+        id: TrackId,
+        song: crate::TrackSong,
+        overwrite_manual: bool,
+    ) -> Result<crate::TrackLyrics> {
+        let mut body = serde_json::to_value(&song)?;
+        body["overwriteManual"] = overwrite_manual.into();
+        self.json(self.request(Method::PUT, &paths::track_song(&id.0)).json(&body)).await
+    }
+
+    async fn lyrics_settings(&self) -> Result<crate::LyricsSettings> {
+        self.json(self.request(Method::GET, paths::SETTINGS)).await
+    }
+
+    async fn set_default_lyrics_provider(&self, name: crate::LyricsProviderName) -> Result<crate::LyricsSettings> {
+        let body = serde_json::json!({ "defaultLyricsProvider": name });
+        self.json(self.request(Method::PUT, paths::SETTINGS).json(&body)).await
+    }
+
     async fn save_take(&self, id: TrackId, take: NewTake) -> Result<Take> {
         let (meta, bytes) = take.encode()?;
         let form = reqwest::multipart::Form::new()

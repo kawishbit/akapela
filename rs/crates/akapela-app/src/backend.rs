@@ -29,7 +29,7 @@ impl AppBackend {
         }
         let library = Library::open(&data_dir)
             .map_err(|error| format!("Could not open the Library in {}: {error}", data_dir.display()))?;
-        let backend = LocalBackend::new(library, Services::offline());
+        let backend = LocalBackend::new(library, Services::from_env());
         // A Standalone App runs its own Jobs.
         backend.runner().start().map_err(|error| format!("Could not start the Jobs: {error}"))?;
         Ok(AppBackend::Local(backend))
@@ -174,5 +174,37 @@ impl Backend for AppBackend {
     }
     async fn mix_audio(&self, id: TrackId, take_id: TakeId, mix_id: String, wav: bool) -> Result<Vec<u8>> {
         each!(self, backend => backend.mix_audio(id, take_id, mix_id, wav).await)
+    }
+    async fn lyrics(&self, id: TrackId) -> Result<Option<akapela_core::Lyrics>> {
+        each!(self, backend => backend.lyrics(id).await)
+    }
+    async fn fetch_lyrics(&self, id: TrackId, fetch: akapela_core::LyricsFetch) -> Result<akapela_core::TrackLyrics> {
+        each!(self, backend => backend.fetch_lyrics(id, fetch).await)
+    }
+    async fn save_manual_lyrics(&self, id: TrackId, text: String) -> Result<akapela_core::TrackLyrics> {
+        each!(self, backend => backend.save_manual_lyrics(id, text).await)
+    }
+    async fn save_lyrics_offset(&self, id: TrackId, offset_ms: i64) -> Result<akapela_core::Track> {
+        each!(self, backend => backend.save_lyrics_offset(id, offset_ms).await)
+    }
+    async fn search_songs(&self, id: TrackId, requested: akapela_core::SongGuess) -> Result<akapela_core::SongSearch> {
+        each!(self, backend => backend.search_songs(id, requested).await)
+    }
+    async fn confirm_song(
+        &self,
+        id: TrackId,
+        song: akapela_core::TrackSong,
+        overwrite_manual: bool,
+    ) -> Result<akapela_core::TrackLyrics> {
+        each!(self, backend => backend.confirm_song(id, song, overwrite_manual).await)
+    }
+    async fn lyrics_settings(&self) -> Result<akapela_core::LyricsSettings> {
+        each!(self, backend => backend.lyrics_settings().await)
+    }
+    async fn set_default_lyrics_provider(
+        &self,
+        name: akapela_core::LyricsProviderName,
+    ) -> Result<akapela_core::LyricsSettings> {
+        each!(self, backend => backend.set_default_lyrics_provider(name).await)
     }
 }

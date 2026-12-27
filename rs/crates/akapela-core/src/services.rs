@@ -154,3 +154,26 @@ impl Images for Offline {
         offline(ErrorCode::unexpected, "Fetching images")
     }
 }
+
+impl Services {
+    /// The Lyrics Provider of that name, when this Akapela can reach it: it was
+    /// built, and has any credential it needs. Manual is never one.
+    pub fn lyrics_provider(&self, name: LyricsProviderName) -> Option<Arc<dyn LyricsProvider>> {
+        self.lyrics_providers.iter().find(|provider| provider.name() == name && provider.available()).cloned()
+    }
+
+    /// Whether a Track can be put on this provider. Manual always can.
+    pub fn offers(&self, name: LyricsProviderName) -> bool {
+        name == LyricsProviderName::Manual || self.lyrics_provider(name).is_some()
+    }
+
+    /// The providers this Akapela offers, and the default new Tracks start on,
+    /// which falls back to LRCLIB when the one saved is no longer configured.
+    pub fn lyrics_settings(&self, saved_default: LyricsProviderName) -> crate::LyricsSettings {
+        let lyrics_providers: Vec<_> =
+            LyricsProviderName::ALL.iter().copied().filter(|name| self.offers(*name)).collect();
+        let default_lyrics_provider =
+            if lyrics_providers.contains(&saved_default) { saved_default } else { LyricsProviderName::default() };
+        crate::LyricsSettings { default_lyrics_provider, lyrics_providers }
+    }
+}

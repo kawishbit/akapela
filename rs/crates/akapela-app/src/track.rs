@@ -104,7 +104,7 @@ fn TrackLoaded(track: TrackWithJob, onchanged: EventHandler<()>) -> Element {
             if ready {
                 // The Mixing desk: the Adjustments, then the words, the Takes
                 // and the Stems, each filled in by its own slice.
-                Desk { track: track.clone() }
+                Desk { track: track.clone(), onchanged }
             } else {
                 section { class: "flex flex-col justify-center rounded-[24px] bg-surface p-8 text-text-muted lg:min-h-96",
                     p { class: "text-lg font-bold text-text",
@@ -314,7 +314,7 @@ fn Poster(track: TrackWithJob, onedit: EventHandler<()>, onchanged: EventHandler
 
 /// Everything that changes the sound, then the words, the Takes, and where they came from.
 #[component]
-fn Desk(track: TrackWithJob) -> Element {
+fn Desk(track: TrackWithJob, onchanged: EventHandler<()>) -> Element {
     let backend = use_context::<AppBackend>();
     let t = use_t();
     let player = use_player();
@@ -330,6 +330,7 @@ fn Desk(track: TrackWithJob) -> Element {
                 onchange: move |next| player.set_adjustments(&backend, next, t),
             }
             ErrorMessage { error: save_error }
+            crate::lyrics_panel::WordsPanels { key: "{track.track.id}", track: track.track.clone(), onchanged }
             crate::takes_panel::TakesPanel { track: track.track.clone() }
         }
     }

@@ -19,30 +19,98 @@ use http_body_util::BodyExt;
 use serde_json::Value;
 use tower::ServiceExt;
 
-/// A Lyrics Provider whose answers a test sets before the call that reads them.
-#[derive(Default)]
+/// A Lyrics Provider standing in for a remote one. A search returns the
+/// Songs whose title it was asked for, so a wrong reading of a video title
+/// ("Yesterday - The Beatles" read artist first) comes back empty, as it would.
 pub struct FakeLyricsProvider {
-    pub name: Option<LyricsProviderName>,
-    pub matches: Mutex<Vec<SongMatch>>,
-    pub lyrics: Mutex<Option<FetchedLyrics>>,
+    pub name: LyricsProviderName,
+    /// Every Song the fake knows.
+    pub songs: Mutex<Vec<SongMatch>>,
+    /// Lyrics per Song title, lower case. A Song not here has none.
+    pub lyrics: Mutex<std::collections::HashMap<String, FetchedLyrics>>,
+    /// When set, the matching call fails with it instead of answering.
+    pub search_error: Mutex<Option<akapela_core::Error>>,
+    pub fetch_error: Mutex<Option<akapela_core::Error>>,
+    /// Whether it is configured here, as a token would decide.
+    pub available: std::sync::atomic::AtomicBool,
     pub searched: Mutex<Vec<SongSearchQuery>>,
+}
+
+impl FakeLyricsProvider {
+    pub fn new(name: LyricsProviderName) -> FakeLyricsProvider {
+        FakeLyricsProvider {
+            name,
+            songs: Mutex::default(),
+            lyrics: Mutex::default(),
+            search_error: Mutex::default(),
+            fetch_error: Mutex::default(),
+            available: true.into(),
+            searched: Mutex::default(),
+        }
+    }
+
+    pub fn set_available(&self, available: bool) {
+        self.available.store(available, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    pub fn knows(&self, songs: Vec<SongMatch>) {
+        *self.songs.lock().unwrap() = songs;
+    }
+
+    pub fn has_lyrics(&self, title: &str, lyrics: FetchedLyrics) {
+        self.lyrics.lock().unwrap().insert(title.to_lowercase(), lyrics);
+    }
+
+    /// A provider that cannot be reached, as `provider_unreachable` words it.
+    pub fn unreachable(&self) -> akapela_core::Error {
+        akapela_core::providers::provider_unreachable(self.name, "HTTP 503")
+    }
 }
 
 impl LyricsProvider for FakeLyricsProvider {
     fn name(&self) -> LyricsProviderName {
-        self.name.unwrap_or_default()
+        self.name
     }
     fn available(&self) -> bool {
-        true
+        self.available.load(std::sync::atomic::Ordering::SeqCst)
     }
     fn search_songs(&self, query: SongSearchQuery) -> BoxFuture<'_, Result<Vec<SongMatch>>> {
+        let wanted = query.guess.title.trim().to_lowercase();
         self.searched.lock().unwrap().push(query);
-        let matches = self.matches.lock().unwrap().clone();
-        Box::pin(async move { Ok(matches) })
+        let answer = match self.search_error.lock().unwrap().clone() {
+            Some(error) => Err(error),
+            None => Ok(self
+                .songs
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|s| s.song.title.to_lowercase() == wanted)
+                .cloned()
+                .collect()),
+        };
+        Box::pin(async move { answer })
     }
-    fn fetch_lyrics(&self, _song: TrackSong) -> BoxFuture<'_, Result<Option<FetchedLyrics>>> {
-        let lyrics = self.lyrics.lock().unwrap().clone();
-        Box::pin(async move { Ok(lyrics) })
+    fn fetch_lyrics(&self, song: TrackSong) -> BoxFuture<'_, Result<Option<FetchedLyrics>>> {
+        let answer = match self.fetch_error.lock().unwrap().clone() {
+            Some(error) => Err(error),
+            None => Ok(self.lyrics.lock().unwrap().get(&song.title.to_lowercase()).cloned()),
+        };
+        Box::pin(async move { answer })
+    }
+}
+
+/// A Song the fake knows, with the detail a real provider fills in.
+pub fn song_match(artist: &str, title: &str, provider: LyricsProviderName) -> SongMatch {
+    SongMatch {
+        song: TrackSong {
+            artist: artist.into(),
+            title: title.into(),
+            provider_ids: akapela_core::SongProviderIds::from([(provider, format!("{artist}:{title}"))]),
+            album_art_url: None,
+        },
+        album: None,
+        duration_ms: None,
+        instrumental: false,
     }
 }
 
@@ -87,12 +155,15 @@ impl SourceFetcher for FakeSources {
 pub struct FakeImages {
     pub requested: Mutex<Vec<String>>,
     pub image: Mutex<FetchedImage>,
+    /// When set, every fetch fails, as art that will not load does.
+    pub fail: std::sync::atomic::AtomicBool,
 }
 
 impl Default for FakeImages {
     fn default() -> Self {
         FakeImages {
             requested: Mutex::default(),
+            fail: false.into(),
             image: Mutex::new(FetchedImage {
                 content_type: "image/jpeg".into(),
                 bytes: vec![0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46],
@@ -105,7 +176,10 @@ impl Images for FakeImages {
     fn fetch(&self, url: String) -> BoxFuture<'_, Result<FetchedImage>> {
         self.requested.lock().unwrap().push(url);
         let image = self.image.lock().unwrap().clone();
-        Box::pin(async move { Ok(image) })
+        let fail = self.fail.load(std::sync::atomic::Ordering::SeqCst);
+        Box::pin(async move {
+            if fail { Err(akapela_core::Error::unexpected("The album art answered HTTP 503")) } else { Ok(image) }
+        })
     }
 }
 
@@ -140,8 +214,8 @@ impl TestResponse {
 impl TestApi {
     pub fn new() -> TestApi {
         let dir = tempfile::tempdir().unwrap();
-        let lrclib = Arc::new(FakeLyricsProvider { name: Some(LyricsProviderName::Lrclib), ..Default::default() });
-        let genius = Arc::new(FakeLyricsProvider { name: Some(LyricsProviderName::Genius), ..Default::default() });
+        let lrclib = Arc::new(FakeLyricsProvider::new(LyricsProviderName::Lrclib));
+        let genius = Arc::new(FakeLyricsProvider::new(LyricsProviderName::Genius));
         let playlists = Arc::new(FakePlaylistReader::default());
         let sources = Arc::new(FakeSources::default());
         let images = Arc::new(FakeImages::default());

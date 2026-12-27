@@ -44,6 +44,8 @@ pub mod jobs;
 pub(crate) mod library;
 #[cfg(feature = "local")]
 pub mod migrate;
+#[cfg(feature = "local")]
+pub mod providers;
 
 pub use adjustments::*;
 pub use akapela_dsp::Audio;

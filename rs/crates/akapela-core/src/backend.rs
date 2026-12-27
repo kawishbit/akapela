@@ -8,8 +8,9 @@ use std::future::Future;
 use crate::Audio;
 use crate::cover::PosterField;
 use crate::{
-    Adjustments, Job, JobListEntry, MixRequest, MixWithJob, NewTake, Result, Take, TakeId, TakeReviewUpdate, Track,
-    TrackDetails, TrackId, TrackWithJob,
+    Adjustments, Job, JobListEntry, Lyrics, LyricsFetch, LyricsProviderName, LyricsSettings, MixRequest, MixWithJob,
+    NewTake, Result, SongGuess, SongSearch, Take, TakeId, TakeReviewUpdate, Track, TrackDetails, TrackId, TrackLyrics,
+    TrackSong, TrackWithJob,
 };
 use crate::{Preset, PresetCreate};
 
@@ -95,6 +96,28 @@ pub trait Backend: Clone + 'static {
         mix_id: String,
         wav: bool,
     ) -> impl Future<Output = Result<Vec<u8>>>;
+
+    /// A Track's Lyrics, when it has any.
+    fn lyrics(&self, id: TrackId) -> impl Future<Output = Result<Option<Lyrics>>>;
+    /// Fetches a Track's Lyrics again, or from another provider from now on.
+    fn fetch_lyrics(&self, id: TrackId, fetch: LyricsFetch) -> impl Future<Output = Result<TrackLyrics>>;
+    /// Puts Lyrics the singer typed on a Track, as Manual Plain Lyrics.
+    fn save_manual_lyrics(&self, id: TrackId, text: String) -> impl Future<Output = Result<TrackLyrics>>;
+    /// Saves the Lyrics Offset, in whole tenths of a second.
+    fn save_lyrics_offset(&self, id: TrackId, offset_ms: i64) -> impl Future<Output = Result<Track>>;
+    /// The Songs a Track might be: from its title, or from `requested` when it has a title.
+    fn search_songs(&self, id: TrackId, requested: SongGuess) -> impl Future<Output = Result<SongSearch>>;
+    /// Confirms the Song a Track represents and fetches its Lyrics.
+    fn confirm_song(
+        &self,
+        id: TrackId,
+        song: TrackSong,
+        overwrite_manual: bool,
+    ) -> impl Future<Output = Result<TrackLyrics>>;
+    /// The provider new Tracks start on, and the ones on offer.
+    fn lyrics_settings(&self) -> impl Future<Output = Result<LyricsSettings>>;
+    /// Saves the provider new Tracks start on.
+    fn set_default_lyrics_provider(&self, name: LyricsProviderName) -> impl Future<Output = Result<LyricsSettings>>;
 }
 
 #[cfg(feature = "local")]
@@ -106,6 +129,7 @@ mod local {
 
     use super::*;
     use crate::jobs::{Jobs, NewJob};
+    use crate::library::lyrics;
     use crate::{Error, JobType, Library, Services};
 
     /// The Library on this device. Decoding, file writes and SQLite all block,
@@ -149,6 +173,26 @@ mod local {
             let (reply, answer) = tokio::sync::oneshot::channel();
             std::thread::Builder::new().name("akapela-library".into()).spawn(move || {
                 let _ = reply.send(work(&library));
+            })?;
+            answer.await.map_err(|_| Error::unexpected("The library worker stopped."))?
+        }
+
+        /// Like `run`, for work that also waits on the network: it runs on its
+        /// own thread, under a runtime of its own, so it needs nothing of the caller's.
+        async fn run_async<T, F>(&self, work: impl FnOnce(Arc<Library>, Services) -> F + Send + 'static) -> Result<T>
+        where
+            T: Send + 'static,
+            F: Future<Output = Result<T>>,
+        {
+            let (library, services) = (self.library.clone(), self.services.clone());
+            let (reply, answer) = tokio::sync::oneshot::channel();
+            std::thread::Builder::new().name("akapela-lyrics".into()).spawn(move || {
+                let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build();
+                let result = match runtime {
+                    Ok(runtime) => runtime.block_on(work(library, services)),
+                    Err(error) => Err(Error::unexpected(format!("No runtime for the network: {error}"))),
+                };
+                let _ = reply.send(result);
             })?;
             answer.await.map_err(|_| Error::unexpected("The library worker stopped."))?
         }
@@ -269,6 +313,43 @@ mod local {
         }
         async fn mix_audio(&self, id: TrackId, take_id: TakeId, mix_id: String, wav: bool) -> Result<Vec<u8>> {
             self.run(move |library| Ok(std::fs::read(library.mix_file(&id, &take_id, &mix_id, wav)?)?)).await
+        }
+
+        async fn lyrics(&self, id: TrackId) -> Result<Option<Lyrics>> {
+            self.run(move |library| library.track_lyrics_only(&id)).await
+        }
+        async fn fetch_lyrics(&self, id: TrackId, fetch: LyricsFetch) -> Result<TrackLyrics> {
+            self.run_async(move |library, services| async move {
+                lyrics::fetch_lyrics(&library, &services, &id, fetch).await
+            })
+            .await
+        }
+        async fn save_manual_lyrics(&self, id: TrackId, text: String) -> Result<TrackLyrics> {
+            self.run(move |library| library.save_manual_lyrics(&id, &serde_json::Value::String(text))).await
+        }
+        async fn save_lyrics_offset(&self, id: TrackId, offset_ms: i64) -> Result<Track> {
+            crate::parse_lyrics_offset(&offset_ms.into())?;
+            self.run(move |library| library.save_lyrics_offset(&id, offset_ms)).await
+        }
+        async fn search_songs(&self, id: TrackId, requested: SongGuess) -> Result<SongSearch> {
+            self.run_async(move |library, services| async move {
+                lyrics::search_songs(&library, &services, &id, requested).await
+            })
+            .await
+        }
+        async fn confirm_song(&self, id: TrackId, song: TrackSong, overwrite_manual: bool) -> Result<TrackLyrics> {
+            self.run_async(move |library, services| async move {
+                lyrics::confirm_song(&library, &services, &id, song, overwrite_manual).await
+            })
+            .await
+        }
+        async fn lyrics_settings(&self) -> Result<LyricsSettings> {
+            let services = self.services.clone();
+            self.run(move |library| lyrics::lyrics_settings(library, &services)).await
+        }
+        async fn set_default_lyrics_provider(&self, name: LyricsProviderName) -> Result<LyricsSettings> {
+            let services = self.services.clone();
+            self.run(move |library| lyrics::set_default_lyrics_provider(library, &services, name)).await
         }
     }
 }

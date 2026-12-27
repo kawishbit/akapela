@@ -9,7 +9,7 @@ publish.workspace = true
 default = ["local"]
 # The Library on this device: SQLite, decoding and LocalBackend. Off for the
 # Web App, which keeps only the domain.
-local = ["dep:rusqlite", "dep:symphonia", "dep:tokio", "dep:uuid", "dep:sha2", "dep:flacenc", "dep:mp3lame-encoder", "dep:image", "dep:base64", "dep:icu_normalizer"]
+local = ["dep:reqwest", "dep:rusqlite", "dep:symphonia", "dep:tokio", "dep:uuid", "dep:sha2", "dep:flacenc", "dep:mp3lame-encoder", "dep:image", "dep:base64", "dep:icu_normalizer"]
 # The Remote backend: a Server over HTTP, for a Connected App and the Web App.
 remote = ["dep:reqwest"]
 
@@ -25,7 +25,7 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "mul
 rusqlite = { version = "0.44", features = ["bundled", "fallible_uint"], optional = true }
 sha2 = { version = "0.10", optional = true }
 symphonia = { version = "0.5", features = ["mp3", "aac", "isomp4"], optional = true }
-tokio = { version = "1", features = ["sync"], optional = true }
+tokio = { version = "1", features = ["sync", "rt"], optional = true }
 uuid = { version = "1", features = ["v4"], optional = true }
 mp3lame-encoder = { version = "0.3.0", default-features = false, optional = true }
 flacenc = { version = "0.5.1", default-features = false, optional = true }
