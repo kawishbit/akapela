@@ -48,6 +48,20 @@ impl PlayerState {
     }
 }
 
+/// The microphone as the engine last reported it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct InputStatus {
+    /// What the open microphone is called; empty while none is open.
+    pub device: String,
+    /// Why no microphone is open, natively.
+    pub error: Option<String>,
+    pub can_monitor: bool,
+    pub recording: bool,
+    /// The level since the last poll, 0..=1.
+    pub peak: f32,
+    pub rms: f32,
+}
+
 /// The engine the player drives: cpal on this device, the AudioWorklet in a browser.
 #[derive(Clone)]
 struct Sound {
@@ -112,6 +126,9 @@ impl Sound {
     }
 }
 
+/// A recorded Take as the engine hands it over.
+pub type CapturedTake = akapela_audio::Take;
+
 /// The Backing Track's master, decoded: on this device by the Library, in a
 /// browser by the browser's own decoder.
 async fn load_backing(backend: &AppBackend, id: TrackId) -> akapela_core::Result<Audio> {
@@ -127,7 +144,7 @@ async fn load_backing(backend: &AppBackend, id: TrackId) -> akapela_core::Result
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub struct Player {
     pub state: Signal<PlayerState>,
     sound: CopyValue<Sound>,
@@ -138,6 +155,8 @@ pub struct Player {
     pending: CopyValue<Option<PendingSave>>,
     /// Bumped by every change, so only the last one in a burst is saved.
     changes: CopyValue<u64>,
+    /// The microphone, for the Sing screen's level ring and choices.
+    pub input: Signal<InputStatus>,
 }
 
 /// Adjustments to remember on a Track, once the singer stops moving them.
@@ -166,6 +185,7 @@ pub fn use_player_provider() -> Player {
         generation: CopyValue::new(0),
         pending: CopyValue::new(None),
         changes: CopyValue::new(0),
+        input: Signal::new(InputStatus::default()),
     });
     use_hook(move || player.sound.read().set_volume(prefs.peek().volume));
 
@@ -174,7 +194,8 @@ pub fn use_player_provider() -> Player {
     use_future(move || async move {
         loop {
             player.follow(&t);
-            let every = if player.state.peek().playing { 50 } else { 200 };
+            let busy = player.state.peek().playing || player.input.peek().recording;
+            let every = if busy { 50 } else { 200 };
             crate::timer::sleep(Duration::from_millis(every)).await;
         }
     });
@@ -187,11 +208,22 @@ pub fn use_player() -> Player {
 
 impl Player {
     fn follow(mut self, t: &akapela_core::i18n::Translator) {
+        let status = self.sound.read().status();
+        let input = InputStatus {
+            device: status.input_device.clone(),
+            error: status.input_error.clone(),
+            can_monitor: status.can_monitor,
+            recording: status.recording,
+            peak: status.input_peak,
+            rms: status.input_rms,
+        };
+        if *self.input.peek() != input {
+            self.input.set(input);
+        }
         let current = self.state.peek().clone();
         if current.track.is_none() || current.loading || current.error.is_some() {
             return;
         }
-        let status = self.sound.read().status();
         if let Some(details) = status.error {
             self.sound.read().stop();
             let mut state = self.state.write();
@@ -347,7 +379,61 @@ impl Player {
         });
     }
 
-    /// Drops the current Track: it was deleted, or the Sing screen takes the engine over.
+    /// Starts capturing a Take, from where the Backing Track stands.
+    pub fn start_capture(self) {
+        self.sound.read().engine.record();
+    }
+
+    /// Ends the Take being captured and hands it over; `None` when nothing was.
+    pub async fn stop_capture(self) -> Option<CapturedTake> {
+        let engine = self.sound.read().engine.clone();
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            tokio::task::spawn_blocking(move || engine.stop_recording()).await.ok().flatten()
+        }
+        #[cfg(target_arch = "wasm32")]
+        engine.stop_recording()
+    }
+
+    /// Ends a Take nobody will save, without waiting for it.
+    pub fn discard_capture(self) {
+        let engine = self.sound.read().engine.clone();
+        #[cfg(not(target_arch = "wasm32"))]
+        std::thread::spawn(move || engine.stop_recording());
+        #[cfg(target_arch = "wasm32")]
+        engine.stop_recording();
+    }
+
+    /// Hears the microphone through the output while a Take is sung.
+    pub fn set_monitoring(self, on: bool) {
+        self.sound.read().engine.set_monitoring(on);
+    }
+
+    /// Switches to the microphone named `id`; `None` is the system's default.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn select_input(self, id: Option<String>) {
+        self.sound.read().engine.select_input(id);
+    }
+
+    /// Opens the microphone `id`, or the browser's choice, with or without
+    /// the browser's voice processing. Answers with the id it opened.
+    #[cfg(target_arch = "wasm32")]
+    pub async fn open_microphone(
+        self,
+        id: Option<String>,
+        processing: bool,
+    ) -> Result<Option<String>, akapela_audio::MicrophoneError> {
+        let engine = self.sound.read().engine.clone();
+        engine.open_microphone(id.as_deref(), processing).await
+    }
+
+    /// Lets the microphone go, so the browser stops showing it in use.
+    #[cfg(target_arch = "wasm32")]
+    pub fn close_microphone(self) {
+        self.sound.read().engine.close_microphone();
+    }
+
+    /// Drops the current Track: it was deleted.
     pub fn close(mut self) {
         if self.state.peek().track.is_none() {
             return;

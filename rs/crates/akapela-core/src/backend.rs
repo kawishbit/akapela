@@ -4,10 +4,10 @@
 
 use std::future::Future;
 
-use crate::cover::PosterField;
-use crate::{Adjustments, Job, JobListEntry, Result, Take, Track, TrackDetails, TrackId, TrackWithJob};
 #[cfg(feature = "local")]
-use crate::{Audio, NewTake};
+use crate::Audio;
+use crate::cover::PosterField;
+use crate::{Adjustments, Job, JobListEntry, NewTake, Result, Take, Track, TrackDetails, TrackId, TrackWithJob};
 use crate::{Preset, PresetCreate};
 
 /// What every backend offers. The futures are not `Send`, since the Web App's
@@ -56,7 +56,7 @@ pub trait Backend: Clone + 'static {
     /// The Backing Track's master, decoded.
     #[cfg(feature = "local")]
     fn backing(&self, id: TrackId) -> impl Future<Output = Result<Audio>>;
-    #[cfg(feature = "local")]
+    /// Stores a Take just sung, at 44.1 kHz, and answers with it.
     fn save_take(&self, id: TrackId, take: NewTake) -> impl Future<Output = Result<Take>>;
 }
 

@@ -6,6 +6,7 @@
 pub mod files;
 mod jobs;
 mod presets;
+mod takes;
 mod tracks;
 
 use akapela_core::api::{ErrorBody, VersionInfo, paths};
@@ -47,10 +48,10 @@ pub fn router(backend: LocalBackend) -> Router {
         .route(paths::TRACKS, get(tracks))
         .route("/api/tracks/{id}", get(track).delete(delete_track))
         .route("/api/tracks/{id}/adjustments", axum::routing::put(set_adjustments))
-        .route("/api/tracks/{id}/takes", get(takes))
         .route("/api/tracks/{id}/backing", get(backing))
         .merge(jobs::routes())
         .merge(presets::routes())
+        .merge(takes::routes())
         .merge(tracks::routes())
         .with_state(backend)
 }
@@ -124,10 +125,6 @@ async fn set_adjustments(
     backend.track(id.clone()).await?;
     let adjustments = Adjustments::parse(&json_body(&body, akapela_core::INVALID_ADJUSTMENTS_MESSAGE)?)?;
     Ok(Json(backend.set_adjustments(id, adjustments).await?).into_response())
-}
-
-async fn takes(State(backend): State<LocalBackend>, Path(id): Path<String>) -> ApiResult<Response> {
-    Ok(Json(backend.takes(TrackId(id)).await?).into_response())
 }
 
 /// The Backing Track's master, in whichever Audio Format it was stored.

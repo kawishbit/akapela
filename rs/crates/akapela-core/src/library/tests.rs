@@ -1,5 +1,6 @@
 use super::*;
 use crate::{JobDetail, LyricsLine, SongProviderIds};
+use akapela_dsp::wav;
 
 const NUXT_DB: &[u8] = include_bytes!("../../fixtures/nuxt-akapela.db");
 
@@ -295,13 +296,57 @@ fn saves_takes_newest_first_and_deletes_them_with_the_track() {
 
     assert_eq!((first.start_position_ms, first.duration_ms, first.adjustments), (250, 1000, adjustments));
     assert_eq!(library.takes(&track.id).unwrap(), vec![second.clone(), first.clone()]);
-    assert_eq!(wav::read(library.take_path(&first)).unwrap().frames(), 48_000);
+    // Stored at the masters' rate, whatever the microphone's.
+    assert_eq!(wav::read(library.take_path(&first)).unwrap().frames(), 44_100);
 
     library.delete_track(&track.id).unwrap();
 
     assert!(library.tracks().unwrap().is_empty());
     assert!(library.takes(&track.id).unwrap().is_empty());
     assert!(!library.take_path(&first).exists());
+}
+
+#[test]
+fn an_uploaded_take_is_stored_as_delivered_and_a_phase_one_row_still_loads() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = Library::open(dir.path()).unwrap();
+    let track = library.import_audio("Song", "song.wav", tone(1.0, 48_000, 2)).unwrap();
+    let meta = crate::TakeUploadMeta {
+        start_position_ms: 12_000,
+        duration_ms: 8_000,
+        adjustments: Adjustments { pitch_semitones: 2, tempo_percent: 90, ..Adjustments::default() },
+        backing_source: BackingSource::Original,
+        stem_levels: StemLevels::default(),
+    };
+    let take = library.create_take(&track.id, meta, b"RIFF....").unwrap();
+    assert_eq!(std::fs::read(library.take_path(&take)).unwrap(), b"RIFF....");
+
+    // A row written before the Effects existed, never re-saved since.
+    library
+        .db
+        .lock()
+        .unwrap()
+        .execute(
+            "UPDATE takes SET adjustments = ?1 WHERE id = ?2",
+            [r#"{"pitchSemitones":2,"tempoPercent":90,"linked":false}"#, &take.id.0],
+        )
+        .unwrap();
+    let loaded = &library.takes(&track.id).unwrap()[0];
+    assert_eq!(loaded.adjustments, take.adjustments);
+    assert_eq!(
+        library.create_take(&TrackId("nope".into()), loaded_meta(loaded), b"x").unwrap_err().code(),
+        ErrorCode::trackNotFound
+    );
+}
+
+fn loaded_meta(take: &crate::Take) -> crate::TakeUploadMeta {
+    crate::TakeUploadMeta {
+        start_position_ms: take.start_position_ms,
+        duration_ms: take.duration_ms,
+        adjustments: take.adjustments,
+        backing_source: take.backing_source,
+        stem_levels: take.stem_levels,
+    }
 }
 
 #[test]

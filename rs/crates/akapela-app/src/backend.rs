@@ -10,8 +10,8 @@ use akapela_core::{
     Adjustments, Backend, Job, JobListEntry, RemoteBackend, Result, Take, Track, TrackDetails, TrackId, TrackWithJob,
 };
 #[cfg(not(target_arch = "wasm32"))]
-use akapela_core::{Audio, Library, LocalBackend, NewTake, Services};
-use akapela_core::{Preset, PresetCreate};
+use akapela_core::{Audio, Library, LocalBackend, Services};
+use akapela_core::{NewTake, Preset, PresetCreate};
 
 #[derive(Clone, PartialEq)]
 pub enum AppBackend {
@@ -136,7 +136,6 @@ impl Backend for AppBackend {
     async fn backing(&self, id: TrackId) -> Result<Audio> {
         each!(self, backend => backend.backing(id).await)
     }
-    #[cfg(not(target_arch = "wasm32"))]
     async fn save_take(&self, id: TrackId, take: NewTake) -> Result<Take> {
         each!(self, backend => backend.save_take(id, take).await)
     }

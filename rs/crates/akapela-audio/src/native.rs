@@ -12,12 +12,16 @@ use std::{
 
 use akapela_dsp::{Audio, Effects, EffectsChain, Impulse, Stretch, Stretcher};
 
-use crate::{Status, Take};
+use crate::{InputDevice, Status, Take};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 
 /// About 170 ms at 48 kHz stereo: enough slack for the feeder's FFT bursts.
 const OUTPUT_RING_SAMPLES: usize = 16_384;
 const INPUT_RING_SAMPLES: usize = 96_000;
+/// Monitoring's ring: room for bursts, never played more than slack late.
+const MONITOR_RING_SAMPLES: usize = 8_192;
+/// About 40 ms at 48 kHz.
+const MONITOR_SLACK_SAMPLES: usize = 2_048;
 
 enum Command {
     Load(Arc<Audio>, Stretch),
@@ -29,6 +33,8 @@ enum Command {
     Effects(Effects),
     Record,
     StopRecording(mpsc::Sender<Option<Take>>),
+    /// Opens another microphone, by its name; `None` is the system's default.
+    SelectInput(Option<String>),
 }
 
 #[derive(Clone)]
@@ -50,6 +56,10 @@ struct Shared {
     /// Set when what is queued for the device is stale (a pause or a seek),
     /// so the output callback drops it rather than playing it out.
     flush: AtomicBool,
+    /// Whether the singer hears their own microphone through the output.
+    monitoring: AtomicBool,
+    /// f32 bits of the RMS of the input since the last `status()` read.
+    input_rms: AtomicU32,
 }
 
 impl Default for Shared {
@@ -61,6 +71,8 @@ impl Default for Shared {
             feeding: AtomicBool::new(false),
             volume: AtomicU32::new(1f32.to_bits()),
             flush: AtomicBool::new(false),
+            monitoring: AtomicBool::new(false),
+            input_rms: AtomicU32::new(0),
         }
     }
 }
@@ -117,6 +129,25 @@ impl Engine {
     pub fn record(&self) {
         let _ = self.commands.send(Command::Record);
     }
+    /// Hears the microphone through the output, dry and at once. Only while
+    /// the microphone and the output run at one rate; see `Status::can_monitor`.
+    pub fn set_monitoring(&self, on: bool) {
+        self.shared.monitoring.store(on, Ordering::Relaxed);
+    }
+    /// Switches to another microphone, by the name `input_devices` gave it;
+    /// `None` is the system's default.
+    pub fn select_input(&self, name: Option<String>) {
+        let _ = self.commands.send(Command::SelectInput(name));
+    }
+    /// Every microphone the system offers, by name. Blocks while the system lists them.
+    pub fn input_devices() -> Vec<InputDevice> {
+        let host = cpal::default_host();
+        let Ok(devices) = host.input_devices() else { return Vec::new() };
+        devices
+            .filter_map(|device| device.description().ok().map(|d| d.to_string()))
+            .map(|name| InputDevice { id: name.clone(), label: name })
+            .collect()
+    }
     /// Ends the Take. Blocks briefly while the last buffered samples arrive.
     pub fn stop_recording(&self) -> Option<Take> {
         let (reply, response) = mpsc::channel();
@@ -127,6 +158,8 @@ impl Engine {
     pub fn status(&self) -> Status {
         let mut status = self.shared.status.lock().unwrap().clone();
         status.input_peak = f32::from_bits(self.shared.input_peak.swap(0, Ordering::Relaxed));
+        status.input_rms = f32::from_bits(self.shared.input_rms.swap(0, Ordering::Relaxed));
+        status.can_monitor = status.input_rate != 0 && status.input_rate == status.output_rate;
         status.underruns = self.shared.underruns.load(Ordering::Relaxed);
         status
     }
@@ -142,24 +175,84 @@ struct Playback {
     feeder: thread::JoinHandle<()>,
 }
 
+/// The microphone while it is open: its stream, the samples it captures, and its rate.
+struct Input {
+    _stream: cpal::Stream,
+    samples: rtrb::Consumer<f32>,
+    rate: u32,
+}
+
+/// Opens the microphone called `name`, or the system's default. Its callback
+/// keeps channel 0 only, tracks the level, and feeds Monitoring.
+fn open_input(
+    host: &cpal::Host,
+    name: Option<&str>,
+    shared: &Arc<Shared>,
+    monitor: &Arc<Mutex<rtrb::Producer<f32>>>,
+) -> Result<Input, String> {
+    let device = match name {
+        Some(name) => host
+            .input_devices()
+            .map_err(|e| e.to_string())?
+            .find(|device| device.description().is_ok_and(|d| d.to_string() == name))
+            .or_else(|| host.default_input_device()),
+        None => host.default_input_device(),
+    }
+    .ok_or("no input device (microphone)")?;
+    let config = device.default_input_config().map_err(|e| e.to_string())?;
+    let rate = config.sample_rate();
+    let channels = config.channels() as usize;
+    let (mut producer, samples) = rtrb::RingBuffer::<f32>::new(INPUT_RING_SAMPLES);
+    let (in_shared, monitor) = (shared.clone(), monitor.clone());
+    let stream = device
+        .build_input_stream::<f32, _, _>(
+            config.config(),
+            move |data: &[f32], _| {
+                let monitoring = in_shared.monitoring.load(Ordering::Relaxed);
+                let mut monitor = if monitoring { monitor.try_lock().ok() } else { None };
+                let (mut peak, mut squares, mut n) = (0.0f32, 0.0f32, 0usize);
+                for frame in data.chunks(channels) {
+                    let sample = frame[0];
+                    peak = peak.max(sample.abs());
+                    squares += sample * sample;
+                    n += 1;
+                    let _ = producer.push(sample);
+                    if let Some(monitor) = monitor.as_mut() {
+                        let _ = monitor.push(sample);
+                    }
+                }
+                in_shared.input_peak.fetch_max(peak.to_bits(), Ordering::Relaxed);
+                let rms = if n > 0 { (squares / n as f32).sqrt() } else { 0.0 };
+                in_shared.input_rms.fetch_max(rms.to_bits(), Ordering::Relaxed);
+            },
+            |e| eprintln!("input stream: {e}"),
+            None,
+        )
+        .map_err(|e| format!("input stream: {e}"))?;
+    stream.play().map_err(|e| e.to_string())?;
+    let mut status = shared.status.lock().unwrap();
+    status.input_device = device.description().map(|d| d.to_string()).unwrap_or_default();
+    status.input_rate = rate;
+    status.input_error = None;
+    Ok(Input { _stream: stream, samples, rate })
+}
+
 fn run(commands: mpsc::Receiver<Command>, shared: &Arc<Shared>) -> Result<(), String> {
     let host = cpal::default_host();
     let output = host.default_output_device().ok_or("no output device")?;
-    let input = host.default_input_device().ok_or("no input device (microphone)")?;
     let output_config = output.default_output_config().map_err(|e| e.to_string())?;
-    let input_config = input.default_input_config().map_err(|e| e.to_string())?;
     let output_rate = output_config.sample_rate();
     let output_channels = output_config.channels() as usize;
-    let input_rate = input_config.sample_rate();
-    let input_channels = input_config.channels() as usize;
 
     {
         let mut status = shared.status.lock().unwrap();
         status.output_device = output.description().map(|d| d.to_string()).unwrap_or_default();
-        status.input_device = input.description().map(|d| d.to_string()).unwrap_or_default();
         status.output_rate = output_rate;
-        status.input_rate = input_rate;
     }
+
+    // Monitoring: the microphone, dry, straight into the output callback.
+    let (monitor_producer, mut monitor_consumer) = rtrb::RingBuffer::<f32>::new(MONITOR_RING_SAMPLES);
+    let monitor_producer = Arc::new(Mutex::new(monitor_producer));
 
     // Output: the callback copies stereo frames out of the ring, mapped to
     // however many channels the device has. Silence when the ring is short.
@@ -173,6 +266,10 @@ fn run(commands: mpsc::Receiver<Command>, shared: &Arc<Shared>) -> Result<(), St
                     while out_consumer.pop().is_ok() {}
                 }
                 let gain = f32::from_bits(out_shared.volume.load(Ordering::Relaxed));
+                let monitoring = out_shared.monitoring.load(Ordering::Relaxed);
+                if !monitoring {
+                    while monitor_consumer.pop().is_ok() {}
+                }
                 let mut short = false;
                 for frame in data.chunks_mut(output_channels) {
                     let (l, r) = match (out_consumer.pop(), out_consumer.pop()) {
@@ -182,8 +279,15 @@ fn run(commands: mpsc::Receiver<Command>, shared: &Arc<Shared>) -> Result<(), St
                             (0.0, 0.0)
                         }
                     };
+                    let voice = if monitoring { monitor_consumer.pop().unwrap_or(0.0) } else { 0.0 };
                     for (ch, sample) in frame.iter_mut().enumerate() {
-                        *sample = gain * if ch % 2 == 0 { l } else { r };
+                        *sample = gain * if ch % 2 == 0 { l } else { r } + voice;
+                    }
+                }
+                // Never let Monitoring fall behind the voice: what is left over is late.
+                if monitor_consumer.slots() > MONITOR_SLACK_SAMPLES {
+                    while monitor_consumer.slots() > MONITOR_SLACK_SAMPLES / 2 {
+                        let _ = monitor_consumer.pop();
                     }
                 }
                 if short && out_shared.feeding.load(Ordering::Relaxed) {
@@ -196,25 +300,14 @@ fn run(commands: mpsc::Receiver<Command>, shared: &Arc<Shared>) -> Result<(), St
         .map_err(|e| format!("output stream: {e}"))?;
     output_stream.play().map_err(|e| e.to_string())?;
 
-    // Input: the callback keeps channel 0 only and tracks the peak.
-    let (mut in_producer, mut in_consumer) = rtrb::RingBuffer::<f32>::new(INPUT_RING_SAMPLES);
-    let in_shared = shared.clone();
-    let input_stream = input
-        .build_input_stream::<f32, _, _>(
-            input_config.config(),
-            move |data: &[f32], _| {
-                let mut peak = 0.0f32;
-                for frame in data.chunks(input_channels) {
-                    peak = peak.max(frame[0].abs());
-                    let _ = in_producer.push(frame[0]);
-                }
-                in_shared.input_peak.fetch_max(peak.to_bits(), Ordering::Relaxed);
-            },
-            |e| eprintln!("input stream: {e}"),
-            None,
-        )
-        .map_err(|e| format!("input stream: {e}"))?;
-    input_stream.play().map_err(|e| e.to_string())?;
+    // The microphone is optional: without one the Backing Track still plays.
+    let mut input = match open_input(&host, None, shared, &monitor_producer) {
+        Ok(input) => Some(input),
+        Err(error) => {
+            shared.status.lock().unwrap().input_error = Some(error);
+            None
+        }
+    };
 
     // The output ring producer moves into whichever feeder is running; it
     // comes back through this channel when that feeder stops.
@@ -236,11 +329,14 @@ fn run(commands: mpsc::Receiver<Command>, shared: &Arc<Shared>) -> Result<(), St
 
     loop {
         // Drain the microphone every tick, keeping samples only while recording.
-        while let Ok(sample) = in_consumer.pop() {
-            if let Some((samples, _)) = take.as_mut() {
-                samples.push(sample);
+        if let Some(input) = input.as_mut() {
+            while let Ok(sample) = input.samples.pop() {
+                if let Some((samples, _)) = take.as_mut() {
+                    samples.push(sample);
+                }
             }
         }
+        let input_rate = input.as_ref().map_or(0, |input| input.rate);
 
         let position =
             playback.as_ref().map(|p| f64::from_bits(p.position.load(Ordering::Relaxed))).unwrap_or(resume_at);
@@ -255,7 +351,7 @@ fn run(commands: mpsc::Receiver<Command>, shared: &Arc<Shared>) -> Result<(), St
             status.playing = playback.is_some();
             status.position_seconds = position;
             status.recording = take.is_some();
-            status.recorded_seconds = take.as_ref().map_or(0.0, |(s, _)| s.len() as f64 / input_rate as f64);
+            status.recorded_seconds = take.as_ref().map_or(0.0, |(s, _)| s.len() as f64 / input_rate.max(1) as f64);
         }
 
         let command = match commands.recv_timeout(Duration::from_millis(10)) {
@@ -345,15 +441,16 @@ fn run(commands: mpsc::Receiver<Command>, shared: &Arc<Shared>) -> Result<(), St
                 }
             }
             Command::Record => {
+                let Some(input) = input.as_mut() else { continue };
                 // Anything captured before this moment is not part of the Take.
-                while in_consumer.pop().is_ok() {}
+                while input.samples.pop().is_ok() {}
                 take = Some((Vec::with_capacity(input_rate as usize * 300), position));
             }
             Command::StopRecording(reply) => {
                 thread::sleep(Duration::from_millis(30));
                 let mut finished = take.take();
-                if let Some((samples, _)) = finished.as_mut() {
-                    while let Ok(sample) = in_consumer.pop() {
+                if let (Some((samples, _)), Some(input)) = (finished.as_mut(), input.as_mut()) {
+                    while let Ok(sample) = input.samples.pop() {
                         samples.push(sample);
                     }
                 }
@@ -361,6 +458,22 @@ fn run(commands: mpsc::Receiver<Command>, shared: &Arc<Shared>) -> Result<(), St
                     audio: Audio { samples, sample_rate: input_rate, channels: 1 },
                     backing_offset_seconds,
                 }));
+            }
+            Command::SelectInput(name) => {
+                if take.is_some() {
+                    continue;
+                }
+                // The old stream closes first: some systems open a device only once.
+                input = None;
+                match open_input(&host, name.as_deref(), shared, &monitor_producer) {
+                    Ok(opened) => input = Some(opened),
+                    Err(error) => {
+                        let mut status = shared.status.lock().unwrap();
+                        status.input_device.clear();
+                        status.input_rate = 0;
+                        status.input_error = Some(error);
+                    }
+                }
             }
         }
     }

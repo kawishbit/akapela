@@ -39,6 +39,25 @@ pub struct Take {
     pub backing_offset_seconds: f64,
 }
 
+/// A microphone the singer can choose: `id` is what the platform opens it
+/// by, `label` what it is called (empty when a browser keeps it private).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InputDevice {
+    pub id: String,
+    pub label: String,
+}
+
+/// Why the microphone could not be opened.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MicrophoneError {
+    /// The singer or the browser said no.
+    Refused,
+    /// There is no microphone, or not the one asked for.
+    NotFound,
+    /// Anything else, in the platform's words.
+    Failed(String),
+}
+
 /// What the UI polls to draw itself.
 #[derive(Clone, Debug, Default)]
 pub struct Status {
@@ -52,6 +71,13 @@ pub struct Status {
     pub duration_seconds: f64,
     /// Peak of the microphone over the last poll, 0..=1.
     pub input_peak: f32,
+    /// The loudest RMS of the microphone over the last poll, 0..=1.
+    pub input_rms: f32,
+    /// Why no microphone is open, when none is.
+    pub input_error: Option<String>,
+    /// Whether Monitoring can be heard. Natively only while the microphone
+    /// and the output run at one rate, since it is not resampled.
+    pub can_monitor: bool,
     /// Output callbacks that found the ring buffer short (audible dropouts).
     pub underruns: u64,
     pub recorded_seconds: f64,

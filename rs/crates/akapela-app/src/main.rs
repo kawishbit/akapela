@@ -14,8 +14,8 @@ mod jobs;
 mod library;
 mod player;
 mod player_bar;
+mod recorder;
 mod shell;
-#[cfg(not(target_arch = "wasm32"))]
 mod sing;
 mod timer;
 mod track;
@@ -174,7 +174,7 @@ fn Shell(backend: AppBackend) -> Element {
     jobs::use_jobs_provider(backend.clone());
 
     let current = screen();
-    #[cfg(not(target_arch = "wasm32"))]
+    // Immersive: no header, tabs or floating player.
     if let Screen::Sing(id) = &current {
         return rsx! { sing::SingScreen { key: "{id}", id: id.clone() } };
     }
@@ -188,8 +188,7 @@ fn Shell(backend: AppBackend) -> Element {
                 Screen::Jobs => rsx! { jobs::JobsPage {} },
                 Screen::Settings => rsx! { SettingsPage {} },
                 Screen::Track(id) => rsx! { track::TrackPage { key: "{id}", id } },
-                // Singing in the browser comes with the web Sing slice.
-                Screen::Sing(_) => rsx! { PlaceholderPage { title_key: "common.sing" } },
+                Screen::Sing(_) => rsx! {},
             }
             player_bar::PlayerBar {}
             MobileTabs {}

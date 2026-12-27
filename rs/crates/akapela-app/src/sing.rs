@@ -1,227 +1,569 @@
-//! The Sing screen: play the Backing Track, change pitch and tempo live,
-//! record a Take, and see the Takes already sung.
+//! The Sing screen: the Lyrics fill it, the cover art blurred behind them,
+//! with the song's own transport and the record button at the foot. The
+//! floating player would only take room from the Lyrics, so it is not drawn
+//! here, and nothing interrupts a Take.
 
-use std::time::Duration;
-
-use akapela_audio::{Engine, Status};
-use akapela_core::{Adjustments, Backend, NewTake, TEMPO_PERCENT_MAX, TEMPO_PERCENT_MIN, TrackId};
+use akapela_core::format::{format_duration, format_gain, format_pitch, format_stem_level, format_tempo};
+use akapela_core::i18n::{ErrorText, Translator};
+use akapela_core::prefs::{VOLUME_MAX, VOLUME_MIN};
+use akapela_core::{Backend, BackingSource, ImportState, Settings, Track, TrackId};
 use dioxus::prelude::*;
 
+use crate::device::{use_prefs, use_t};
 use crate::icons::IconName;
-use crate::ui::{NeonRange, RecordButton, RoundButton};
-use crate::{AppBackend, Screen, clock};
+use crate::player::{Player, use_player};
+use crate::recorder::{MicPermission, RecordPhase, Recorder, device_label, meter_fraction, use_recorder};
+use crate::ui::{ErrorMessage, Icon, range_fill_percent};
+use crate::{AppBackend, Screen};
+
+/// The confirmed Song reads better than a file name, but a name the singer
+/// typed is the one they chose to see.
+pub fn song_label(track: &Track) -> String {
+    let typed = || match &track.artist {
+        Some(artist) => format!("{artist} · {}", track.title),
+        None => track.title.clone(),
+    };
+    if track.title_edited || track.artist_edited {
+        return typed();
+    }
+    match &track.song {
+        Some(song) => format!("{} · {}", song.artist, song.title),
+        None => typed(),
+    }
+}
+
+/// What is being sung over: "Stems" alone with no Guide Vocal in them.
+pub fn backing_source_label(track: &Track, t: Translator) -> String {
+    match track.backing_source {
+        BackingSource::Stems if track.stem_levels.guide_vocal > 0.0 => {
+            t.with("stemLevels.summary", &[("level", format_stem_level(track.stem_levels.guide_vocal).as_str().into())])
+        }
+        source => t.t(&format!("backingSources.{}", source.as_str())),
+    }
+}
 
 #[component]
 pub fn SingScreen(id: TrackId) -> Element {
     let backend = use_context::<AppBackend>();
-    let engine = use_context::<Engine>();
-    let mut screen = use_context::<Signal<Screen>>();
-    let mut status = use_signal(Status::default);
-    let mut adjustments = use_signal(Adjustments::default);
-    let mut message = use_signal(String::new);
-    let mut saving = use_signal(|| false);
-    let mut takes_refresh = use_signal(|| 0u32);
-
-    // Load the Track, hand its Backing Track to the engine, and restore the
-    // Adjustments last used on it.
+    let t = use_t();
+    let player = use_player();
     let track = use_resource({
-        let (backend, engine, id) = (backend.clone(), engine.clone(), id.clone());
-        move || {
-            let (backend, engine, id) = (backend.clone(), engine.clone(), id.clone());
-            async move {
-                let track = backend.track(id.clone()).await?;
-                let backing = backend.backing(id).await?;
-                adjustments.set(track.adjustments);
-                engine.load(backing, track.adjustments.stretch());
-                engine.set_effects(track.adjustments.backing_effects());
-                Ok::<_, akapela_core::Error>(track)
-            }
-        }
-    });
-
-    let takes = use_resource({
         let (backend, id) = (backend.clone(), id.clone());
         move || {
-            takes_refresh();
             let (backend, id) = (backend.clone(), id.clone());
-            async move { backend.takes(id).await }
+            async move { backend.track_with_job(id).await }
         }
     });
 
-    // Poll the engine for the playhead and the meter.
-    use_future({
-        let engine = engine.clone();
+    // Ready: the player takes it, keeping it if it already had it playing.
+    use_effect({
+        let backend = backend.clone();
         move || {
-            let engine = engine.clone();
-            async move {
-                loop {
-                    status.set(engine.status());
-                    tokio::time::sleep(Duration::from_millis(50)).await;
-                }
+            if let Some(Ok(loaded)) = &*track.read()
+                && loaded.track.import_state == ImportState::Ready
+            {
+                player.open(&backend, &loaded.track, t);
             }
         }
     });
 
-    // Leaving the screen stops the music; a Take still recording is dropped.
-    use_drop({
-        let engine = engine.clone();
-        move || {
-            std::thread::spawn(move || {
-                if engine.status().recording {
-                    let _ = engine.stop_recording();
-                }
-                engine.stop();
-            });
-        }
-    });
-
-    let adjust = {
-        let (backend, engine, id) = (backend.clone(), engine.clone(), id.clone());
-        move || {
-            let chosen = adjustments();
-            engine.adjust(chosen.stretch());
-            engine.set_effects(chosen.backing_effects());
-            let (backend, id) = (backend.clone(), id.clone());
-            spawn(async move {
-                if let Err(e) = backend.set_adjustments(id, chosen).await {
-                    message.set(format!("Could not remember the Adjustments: {e}"));
-                }
-            });
-        }
+    let loaded = match &*track.read() {
+        None => None,
+        Some(Ok(loaded)) => Some(Ok(loaded.track.clone())),
+        Some(Err(error)) => Some(Err(error.clone())),
     };
-
-    let mut record = {
-        let engine = engine.clone();
-        move |_| {
-            message.set(String::new());
-            if !status.peek().playing {
-                engine.play();
+    rsx! {
+        main { class: "fixed inset-0 z-30 flex flex-col overflow-hidden bg-ground",
+            match loaded {
+                None => rsx! {},
+                Some(Ok(track)) => rsx! { SingLoaded { track } },
+                Some(Err(error)) => rsx! { SingMissing { id: id.clone(), error: t.describe_error(&error, None) } },
             }
-            engine.record();
         }
-    };
+    }
+}
 
-    let mut stop_recording = {
-        let (backend, engine, id) = (backend.clone(), engine.clone(), id.clone());
-        move |_| {
-            let (backend, engine, id) = (backend.clone(), engine.clone(), id.clone());
-            let (sung, backing_source, stem_levels) = match &*track.peek() {
-                Some(Ok(track)) => (adjustments(), track.backing_source, track.stem_levels),
-                _ => (adjustments(), Default::default(), Default::default()),
-            };
-            saving.set(true);
-            spawn(async move {
-                // Collecting the last buffered samples blocks for a moment.
-                let take = tokio::task::spawn_blocking(move || {
-                    let take = engine.stop_recording();
-                    engine.stop();
-                    take
-                })
-                .await
-                .ok()
-                .flatten();
-                match take {
-                    Some(take) => {
-                        let new = NewTake {
-                            audio: take.audio,
-                            start_position_seconds: take.backing_offset_seconds,
-                            adjustments: sung,
-                            backing_source,
-                            stem_levels,
-                        };
-                        match backend.save_take(id, new).await {
-                            Ok(saved) => message.set(format!("Saved a {} Take", clock(saved.duration_ms))),
-                            Err(e) => message.set(format!("Could not save the Take: {e}")),
-                        }
-                    }
-                    None => message.set("No Take was captured".into()),
-                }
-                saving.set(false);
-                takes_refresh += 1;
-            });
+#[component]
+fn BackButton(id: TrackId) -> Element {
+    let t = use_t();
+    let mut screen = use_context::<Signal<Screen>>();
+    rsx! {
+        button {
+            r#type: "button",
+            class: "flex size-11 shrink-0 items-center justify-center rounded-full bg-card/70 text-text backdrop-blur transition hover:bg-card",
+            "aria-label": t.t("sing.back"),
+            title: t.t("sing.back"),
+            onclick: move |_| screen.set(Screen::Track(id.clone())),
+            Icon { name: IconName::ChevronDown, class: "size-6" }
         }
-    };
+    }
+}
 
-    let s = status.read().clone();
-    let progress = if s.duration_seconds > 0.0 { s.position_seconds / s.duration_seconds * 100.0 } else { 0.0 };
-    let level = (s.input_peak.sqrt() * 100.0).min(100.0);
-    let ready = matches!(&*track.read(), Some(Ok(_))) && s.duration_seconds > 0.0;
-    let pitch = adjustments().pitch_semitones;
-    let tempo = adjustments().tempo_percent;
+/// The Track is gone, or never was.
+#[component]
+fn SingMissing(id: TrackId, error: ErrorText) -> Element {
+    let t = use_t();
+    let mut screen = use_context::<Signal<Screen>>();
+    rsx! {
+        header { class: "relative z-10 flex items-center gap-3 px-4 pt-4 sm:gap-4 sm:px-6 sm:pt-6",
+            BackButton { id: id.clone() }
+        }
+        div { class: "flex flex-1 flex-col items-center justify-center px-6 text-center",
+            h1 { class: "text-3xl font-black tracking-tight", {t.t("track.notFound")} }
+            p { class: "mt-2 max-w-sm text-sm text-text-muted", {t.t("track.notFoundBody")} }
+            div { class: "mt-3 max-w-sm", ErrorMessage { error: Some(error) } }
+            button {
+                r#type: "button",
+                class: "mt-6 inline-flex h-12 items-center rounded-pill bg-card px-6 text-sm font-bold text-text transition hover:bg-card-alt",
+                onclick: move |_| screen.set(Screen::Library(String::new())),
+                {t.t("nav.library")}
+            }
+        }
+    }
+}
+
+#[component]
+fn SingLoaded(track: Track) -> Element {
+    let t = use_t();
+    let backend = use_context::<AppBackend>();
+    let player = use_player();
+    #[cfg(not(target_arch = "wasm32"))]
+    let prefs = use_prefs();
+    let mut screen = use_context::<Signal<Screen>>();
+    // The Settings' defaults for the microphone come with the Settings page.
+    let defaults = Settings::default();
+    let recorder = use_recorder(defaults.mic_processing_default, defaults.monitoring_default);
+    #[cfg(not(target_arch = "wasm32"))]
+    use_hook(move || recorder.prepare(prefs));
+    // The position shown while the thumb is dragged, before the seek is committed.
+    let mut scrubbing = use_signal(|| None::<i64>);
+
+    let state = player.state.read().clone();
+    let current = state.holds(&track.id);
+    let position = if current { state.position_ms } else { 0 };
+    let duration = track.duration_ms.unwrap_or(0).max(if current { state.duration_ms } else { 0 });
+    let adjustments = if current { state.adjustments } else { track.adjustments };
+    let shown = scrubbing().unwrap_or(position);
+    let max = duration.max(1);
+    let ready = track.import_state == ImportState::Ready;
+    let transport = recorder.state.read().transport_available();
+    let details = format!(
+        "{} · {} · {}",
+        format_pitch(adjustments.effective_pitch_semitones(), t.language),
+        format_tempo(adjustments.tempo_percent as i64),
+        backing_source_label(&track, t)
+    );
+    let cover = backend.cover_url(&track);
+    let open_id = track.id.clone();
+    let no_words = match &track.song {
+        Some(song) => t.with(
+            "sing.noWords",
+            &[
+                ("provider", t.t(&format!("lyricsProviders.{}", track.lyrics_provider.as_str())).as_str().into()),
+                ("song", format!("{} · {}", song.artist, song.title).as_str().into()),
+            ],
+        ),
+        None => t.t("sing.noSong"),
+    };
 
     rsx! {
-        main { class: "page sing",
-            header { class: "bar",
-                button { class: "secondary", onclick: move |_| screen.set(Screen::Library(String::new())), "← Library" }
-            }
-            match &*track.read() {
-                None => rsx! { p { class: "muted", "Loading…" } },
-                Some(Err(e)) => rsx! { p { class: "error", "Could not open this Track: {e}" } },
-                Some(Ok(track)) => rsx! {
-                    p { class: "eyebrow", "Sing" }
-                    h1 { class: "title", "{track.title}" }
-                },
-            }
-            if let Some(error) = &s.error { p { class: "error", "Audio: {error}" } }
+        // The cover art is the only colour on the page.
+        div { class: "pointer-events-none absolute inset-0", "aria-hidden": "true",
+            img { src: "{cover}", alt: "", class: "size-full scale-125 object-cover opacity-45 blur-3xl" }
+            div { class: "absolute inset-0 bg-gradient-to-b from-ground/55 via-ground/75 to-ground" }
+        }
 
-            section { class: "panel",
-                div { class: "progress", div { style: "width: {progress}%" } }
-                div { class: "row spread",
-                    span { class: "muted", "{clock((s.position_seconds * 1000.0) as i64)}" }
-                    span { class: "muted", "{clock((s.duration_seconds * 1000.0) as i64)}" }
-                }
-                div { class: "transport",
-                    if s.playing {
-                        RoundButton { label: "Stop", icon: IconName::Pause, disabled: s.recording, onclick: { let e = engine.clone(); move |_| e.stop() } }
-                    } else {
-                        RoundButton { label: "Play", icon: IconName::Play, disabled: !ready, onclick: { let e = engine.clone(); move |_| e.play() } }
-                    }
-                    RecordButton {
-                        recording: s.recording,
-                        level: (level / 100.0) as f64,
-                        label: if s.recording { format!("Stop {:.0}s", s.recorded_seconds) } else if saving() { "Saving…".to_string() } else { "Record".to_string() },
-                        disabled: if s.recording { saving() } else { !ready || saving() },
-                        onclick: move |event| if s.recording { stop_recording(event) } else { record(event) },
-                    }
+        header { class: "relative z-10 flex items-center gap-3 px-4 pt-4 sm:gap-4 sm:px-6 sm:pt-6",
+            BackButton { id: track.id.clone() }
+            div { class: "min-w-0 flex-1",
+                p { class: "truncate text-lg font-black tracking-tight text-text sm:text-2xl", {song_label(&track)} }
+                p { class: "truncate text-xs text-text-muted sm:text-sm", "{details}" }
+            }
+        }
+
+        // The Lyrics come with the Lyrics slice; until then, what to do about them.
+        div { class: "relative z-10 min-h-0 flex-1",
+            div { class: "flex h-full flex-col items-center justify-center px-6 text-center",
+                h1 { class: "text-3xl font-black tracking-tight", {t.t("sing.noLyrics")} }
+                p { class: "mt-2 max-w-sm text-sm text-text-muted", "{no_words}" }
+                button {
+                    r#type: "button",
+                    class: "mt-6 inline-flex h-12 items-center rounded-pill bg-card px-6 text-sm font-bold text-text transition hover:bg-card-alt",
+                    onclick: move |_| screen.set(Screen::Track(open_id.clone())),
+                    {t.t("sing.openTrack")}
                 }
             }
+        }
 
-            section { class: "panel",
-                h2 { "Adjustments" }
-                label { r#for: "pitch", "Pitch {pitch:+} st" }
-                NeonRange { id: "pitch", label: "Pitch", value: pitch as f64, min: -12.0, max: 12.0,
-                    oninput: { let adjust = adjust.clone(); move |v: f64| { adjustments.write().pitch_semitones = v as i32; adjust(); } }
-                }
-                label { r#for: "tempo", "Tempo {tempo}%" }
-                NeonRange { id: "tempo", label: "Tempo", value: tempo as f64, min: TEMPO_PERCENT_MIN as f64, max: TEMPO_PERCENT_MAX as f64,
-                    oninput: { let adjust = adjust.clone(); move |v: f64| { adjustments.write().tempo_percent = v as i32; adjust(); } }
-                }
-            }
-
-            if !message().is_empty() { p { class: "muted", "{message}" } }
-
-            section { class: "panel",
-                h2 { "Takes" }
-                match &*takes.read() {
-                    None => rsx! { p { class: "muted", "Loading…" } },
-                    Some(Err(e)) => rsx! { p { class: "error", "Could not read the Takes: {e}" } },
-                    Some(Ok(list)) if list.is_empty() => rsx! { p { class: "muted", "No Takes yet. Press Record and sing." } },
-                    Some(Ok(list)) => rsx! {
-                        ol { class: "takes",
-                            for (n, take) in list.iter().enumerate() {
-                                li { key: "{take.id}",
-                                    span { class: "take-name", "Take {list.len() - n}" }
-                                    span { class: "muted",
-                                        "{clock(take.duration_ms)} from {clock(take.start_position_ms)} · "
-                                        "{take.adjustments.pitch_semitones:+} st · {take.adjustments.tempo_percent}%"
-                                    }
-                                }
+        footer {
+            class: "relative z-10 flex flex-col items-center gap-3 px-4 pt-3 sm:px-6",
+            style: "padding-bottom: calc(max(0.5rem, env(safe-area-inset-bottom)) + 1.25rem)",
+            if ready && transport {
+                div { class: "flex w-full max-w-3xl items-center gap-3",
+                    span { class: "w-12 text-right text-xs tabular-nums text-text-muted", {format_duration(Some(shown))} }
+                    input {
+                        r#type: "range",
+                        class: "range-neon h-10 min-w-0 flex-1 cursor-pointer disabled:cursor-default",
+                        style: "--range-fill: {range_fill_percent(shown as f64, 0.0, max as f64)}",
+                        min: "0",
+                        max: "{max}",
+                        step: "100",
+                        value: "{shown}",
+                        disabled: !current || !state.seekable(),
+                        "aria-label": t.t("audioPlayer.seek"),
+                        oninput: move |event| scrubbing.set(event.value().parse::<f64>().ok().map(|v| v as i64)),
+                        onchange: move |event| {
+                            scrubbing.set(None);
+                            if let Ok(value) = event.value().parse::<f64>() {
+                                player.seek(value as i64, t);
                             }
+                        },
+                    }
+                    span { class: "w-12 text-xs tabular-nums text-text-muted", "-{format_duration(Some((duration - shown).max(0)))}" }
+                }
+            }
+            if current {
+                ErrorMessage { error: state.error.clone() }
+            }
+            if ready {
+                RecordControl { recorder, track: track.clone(),
+                    if transport {
+                        Transport { player, current }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Volume and play, beside the record button.
+#[component]
+fn Transport(player: Player, current: bool) -> Element {
+    let t = use_t();
+    let prefs = use_prefs();
+    let state = player.state.read().clone();
+    let volume = prefs.read().volume;
+    rsx! {
+        div { class: "flex items-center gap-3 sm:gap-5",
+            div { class: "hidden items-center gap-2 sm:flex",
+                Icon {
+                    name: if volume <= VOLUME_MIN { IconName::VolumeX } else { IconName::Volume2 },
+                    class: "size-4 shrink-0 text-text-muted",
+                }
+                input {
+                    r#type: "range",
+                    class: "range-neon h-10 w-24 cursor-pointer",
+                    style: "--range-fill: {range_fill_percent(volume, VOLUME_MIN, VOLUME_MAX)}",
+                    min: "{VOLUME_MIN}",
+                    max: "{VOLUME_MAX}",
+                    step: "0.01",
+                    value: "{volume}",
+                    "aria-label": t.t("playerBar.volume"),
+                    "aria-valuetext": format_gain(volume),
+                    oninput: move |event| {
+                        if let Ok(value) = event.value().parse::<f64>() {
+                            player.set_volume(prefs, value);
                         }
                     },
                 }
             }
-            p { class: "muted small", "{s.output_device} · {s.output_rate} Hz → {s.input_device} · {s.input_rate} Hz · underruns {s.underruns}" }
+            button {
+                r#type: "button",
+                class: "flex size-14 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink shadow-glow transition hover:brightness-110 disabled:bg-card disabled:text-text-muted disabled:shadow-none sm:size-16",
+                disabled: !current || state.error.is_some(),
+                "aria-label": if state.playing { t.t("common.pause") } else { t.t("common.play") },
+                onclick: move |_| player.toggle(t),
+                if state.loading {
+                    Icon { name: IconName::LoaderCircle, class: "size-6 animate-spin" }
+                } else if state.playing {
+                    Icon { name: IconName::Pause, class: "size-6 fill-current" }
+                } else {
+                    Icon { name: IconName::Play, class: "size-6 translate-x-px fill-current" }
+                }
+            }
         }
+    }
+}
+
+/// A pill toggle for the microphone's choices.
+#[component]
+fn ChoiceToggle(on: bool, icon: IconName, label: String, onclick: EventHandler<MouseEvent>) -> Element {
+    let look =
+        if on { "bg-accent text-accent-ink hover:brightness-110" } else { "bg-card text-text-muted hover:text-text" };
+    rsx! {
+        button {
+            r#type: "button",
+            class: "inline-flex h-9 items-center gap-1.5 rounded-pill px-4 text-xs font-bold transition {look}",
+            "aria-pressed": "{on}",
+            onclick: move |event| onclick.call(event),
+            Icon { name: icon, class: "size-3.5" }
+            "{label}"
+        }
+    }
+}
+
+/// The record button, the centrepiece of the controls: ringed by the
+/// microphone's level while a Take records. `children` (the transport)
+/// sits beside it.
+#[component]
+fn RecordControl(recorder: Recorder, track: Track, children: Element) -> Element {
+    let t = use_t();
+    let backend = use_context::<AppBackend>();
+    let player = use_player();
+    let prefs = use_prefs();
+    let state = recorder.state.read().clone();
+    let input = player.input.read().clone();
+    let small_button =
+        "inline-flex h-10 items-center rounded-pill px-5 text-xs font-bold text-text-muted transition hover:text-text";
+
+    // Natively the engine opened the microphone; it says when there is none.
+    if let Some(details) = input.error.clone().filter(|_| !cfg!(target_arch = "wasm32")) {
+        return rsx! {
+            div { class: "flex w-full max-w-3xl flex-col items-center gap-3",
+                div { class: "flex items-center justify-center gap-5 sm:gap-8", {children} }
+                ErrorMessage { error: Some(ErrorText { message: t.t("record.noMic"), details: Some(details) }) }
+            }
+        };
+    }
+
+    if state.permission != MicPermission::Granted {
+        let requesting = state.permission == MicPermission::Requesting;
+        return rsx! {
+            div { class: "flex w-full max-w-3xl flex-col items-center gap-3",
+                div { class: "flex items-center justify-center gap-5 sm:gap-8",
+                    {children}
+                    button {
+                        r#type: "button",
+                        class: "inline-flex h-14 items-center gap-2 rounded-pill bg-card px-6 text-sm font-bold text-text transition hover:bg-card-alt disabled:opacity-60",
+                        disabled: requesting,
+                        onclick: move |_| {
+                            #[cfg(target_arch = "wasm32")]
+                            recorder.enable_microphone(prefs, t);
+                        },
+                        if requesting {
+                            Icon { name: IconName::LoaderCircle, class: "size-4 animate-spin" }
+                        } else {
+                            Icon { name: IconName::Mic, class: "size-4" }
+                        }
+                        {t.t("record.enable")}
+                    }
+                }
+                if state.permission == MicPermission::Denied {
+                    div { class: "flex flex-col items-center gap-1 text-center",
+                        div { class: "max-w-xs",
+                            ErrorMessage { error: state.error.clone().or(Some(ErrorText { message: t.t("record.micRefused"), details: None })) }
+                        }
+                        p { class: "max-w-xs text-xs text-text-muted", {t.t("record.allowHint")} }
+                    }
+                }
+            }
+        };
+    }
+
+    let fraction = meter_fraction(input.peak, input.rms);
+    let degrees = (fraction * 360.0).round();
+    let ring = format!(
+        "background: conic-gradient(var(--color-rec) {degrees}deg, color-mix(in srgb, var(--color-rec) 22%, transparent) {degrees}deg)"
+    );
+    let selected = state.selected.clone().unwrap_or_else(|| input.device.clone());
+
+    rsx! {
+        div { class: "flex w-full max-w-3xl flex-col items-center gap-3",
+            match state.phase {
+                RecordPhase::Idle => rsx! {
+                    div { class: "flex w-full flex-wrap items-center justify-center gap-2",
+                        if state.devices.len() > 1 {
+                            select {
+                                class: "h-9 max-w-52 truncate rounded-pill bg-card px-4 text-xs font-bold text-text focus:outline-none",
+                                "aria-label": t.t("record.microphone"),
+                                onchange: move |event| recorder.select_device(event.value(), prefs, t),
+                                for (index, device) in state.devices.iter().enumerate() {
+                                    option {
+                                        key: "{device.id}",
+                                        value: "{device.id}",
+                                        selected: device.id == selected,
+                                        {device_label(device, index, t)}
+                                    }
+                                }
+                            }
+                        }
+                        // The browser's voice processing; a native microphone has none to turn on.
+                        if cfg!(target_arch = "wasm32") {
+                            ChoiceToggle {
+                                on: state.processing,
+                                icon: IconName::Settings2,
+                                label: if state.processing { t.t("record.processingOn") } else { t.t("record.processingOff") },
+                                onclick: move |_| {
+                                    #[cfg(target_arch = "wasm32")]
+                                    recorder.set_processing(!recorder.state.peek().processing, t);
+                                },
+                            }
+                        }
+                        if input.can_monitor || cfg!(target_arch = "wasm32") {
+                            ChoiceToggle {
+                                on: state.monitoring,
+                                icon: IconName::Headphones,
+                                label: if state.monitoring { t.t("record.monitoringOn") } else { t.t("record.monitoringOff") },
+                                onclick: move |_| recorder.set_monitoring(!recorder.state.peek().monitoring),
+                            }
+                        }
+                    }
+                    div { class: "flex items-center justify-center gap-5 sm:gap-8",
+                        {children}
+                        button {
+                            r#type: "button",
+                            class: "flex size-20 shrink-0 items-center justify-center rounded-full bg-rec text-white shadow-[0_0_36px_color-mix(in_srgb,var(--color-rec)_55%,transparent)] ring-4 ring-rec/25 transition hover:brightness-110 sm:size-24",
+                            "aria-label": t.t("record.record"),
+                            title: t.t("record.record"),
+                            onclick: move |_| recorder.start(&track, t),
+                            span { class: "size-7 rounded-full bg-white sm:size-8" }
+                        }
+                    }
+                    ErrorMessage { error: state.error.clone() }
+                },
+                RecordPhase::CountingDown => rsx! {
+                    div { class: "flex flex-col items-center gap-2",
+                        p { class: "flex size-20 items-center justify-center rounded-full border-4 border-rec text-5xl font-black tabular-nums text-text sm:size-24",
+                            "{state.countdown}"
+                        }
+                        button { r#type: "button", class: small_button, onclick: move |_| recorder.cancel_countdown(),
+                            {t.t("common.cancel")}
+                        }
+                    }
+                },
+                RecordPhase::Recording => rsx! {
+                    div { class: "flex flex-col items-center gap-2",
+                        p { class: "flex items-center gap-2 text-xs font-extrabold text-rec",
+                            span { class: "size-2 animate-pulse rounded-full bg-rec", "aria-hidden": "true" }
+                            {t.t("record.recording")}
+                        }
+                        div {
+                            class: "flex size-24 items-center justify-center rounded-full p-1.5 transition-[background] duration-75 sm:size-28",
+                            style: "{ring}",
+                            role: "meter",
+                            "aria-label": t.t("record.level"),
+                            "aria-valuenow": "{(fraction * 100.0).round()}",
+                            "aria-valuemin": "0",
+                            "aria-valuemax": "100",
+                            button {
+                                r#type: "button",
+                                class: "flex size-full items-center justify-center rounded-full bg-rec text-white shadow-[0_0_36px_color-mix(in_srgb,var(--color-rec)_55%,transparent)] transition hover:brightness-110",
+                                "aria-label": t.t("record.stop"),
+                                title: t.t("record.stop"),
+                                onclick: {
+                                    let backend = backend.clone();
+                                    move |_| recorder.stop(backend.clone(), t)
+                                },
+                                Icon { name: IconName::Square, class: "size-7 fill-current" }
+                            }
+                        }
+                        // Throws the Take away on the spot. Small and below Stop, so it is not hit instead.
+                        button { r#type: "button", class: small_button, title: t.t("record.cancelHint"),
+                            onclick: move |_| recorder.cancel(t),
+                            {t.t("record.cancel")}
+                        }
+                    }
+                },
+                RecordPhase::Encoding | RecordPhase::Uploading => rsx! {
+                    div { class: "flex w-full max-w-xs flex-col items-center gap-2",
+                        p { class: "flex items-center gap-2 text-sm font-bold text-text",
+                            Icon { name: IconName::LoaderCircle, class: "size-4 animate-spin" }
+                            if state.phase == RecordPhase::Encoding { {t.t("record.preparing")} } else { {t.t("record.saving")} }
+                        }
+                        if state.phase == RecordPhase::Uploading {
+                            // How far the save has got is not reported; this says it is under way.
+                            div { class: "h-1.5 w-full overflow-hidden rounded-pill bg-card", role: "progressbar",
+                                div { class: "h-full w-1/3 animate-pulse rounded-pill bg-neon" }
+                            }
+                        }
+                    }
+                },
+                RecordPhase::Done => rsx! {
+                    div { class: "flex items-center gap-3 rounded-pill bg-card py-2 pl-4 pr-2",
+                        Icon { name: IconName::CircleCheck, class: "size-4 shrink-0 text-accent-text" }
+                        p { class: "text-sm font-bold text-text", {t.t("record.saved")} }
+                        button {
+                            r#type: "button",
+                            class: "flex size-8 shrink-0 items-center justify-center rounded-full text-text-muted transition hover:text-text",
+                            "aria-label": t.t("record.another"),
+                            onclick: move |_| recorder.dismiss(),
+                            Icon { name: IconName::X, class: "size-4" }
+                        }
+                    }
+                },
+                RecordPhase::Error => rsx! {
+                    div { class: "flex flex-col items-center gap-2 text-center",
+                        div { class: "flex items-start gap-2 text-left",
+                            Icon { name: IconName::CircleAlert, class: "mt-0.5 size-4 shrink-0 text-negative" }
+                            ErrorMessage { error: state.error.clone() }
+                        }
+                        div { class: "flex items-center gap-2",
+                            button {
+                                r#type: "button",
+                                class: "inline-flex h-10 items-center gap-1.5 rounded-pill bg-card px-5 text-xs font-bold text-text transition hover:bg-card-alt",
+                                onclick: {
+                                    let backend = backend.clone();
+                                    move |_| recorder.retry(backend.clone(), t)
+                                },
+                                Icon { name: IconName::RotateCcw, class: "size-3.5" }
+                                {t.t("common.retry")}
+                            }
+                            button {
+                                r#type: "button",
+                                class: "inline-flex h-10 items-center rounded-pill px-4 text-xs font-bold text-text-muted transition hover:text-text",
+                                onclick: move |_| recorder.dismiss(),
+                                {t.t("record.discard")}
+                            }
+                        }
+                    }
+                },
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use akapela_core::i18n::Language;
+    use akapela_core::{SongProviderIds, StemLevels, TrackSong};
+
+    fn track() -> Track {
+        serde_json::from_value(serde_json::json!({
+            "id": "t", "title": "yesterday (remastered)", "artist": null, "durationMs": 1000, "coverPath": null,
+            "sourceKind": "upload", "sourceRef": "yesterday.mp3", "importState": "ready",
+            "separationState": "none", "backingSource": "original", "stemLevels": { "guideVocal": 0, "instrumental": 1 },
+            "stemsModel": null, "adjustments": { "pitchSemitones": 0, "tempoPercent": 100, "linked": false, "reverbAmount": 0, "lowpassHz": 20000, "effectsTarget": "backing" },
+            "song": null, "lyricsProvider": "lrclib", "lyricsOffsetMs": 0, "titleEdited": false, "artistEdited": false,
+            "coverEdited": false, "createdAt": 0, "updatedAt": 0
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn the_confirmed_song_names_the_screen_unless_the_singer_typed_a_name() {
+        let mut track = track();
+        assert_eq!(song_label(&track), "yesterday (remastered)");
+        track.song = Some(TrackSong {
+            artist: "The Beatles".into(),
+            title: "Yesterday".into(),
+            provider_ids: SongProviderIds::default(),
+            album_art_url: None,
+        });
+        assert_eq!(song_label(&track), "The Beatles · Yesterday");
+        track.title_edited = true;
+        track.artist = Some("Me".into());
+        assert_eq!(song_label(&track), "Me · yesterday (remastered)");
+    }
+
+    #[test]
+    fn stems_say_how_much_guide_vocal_is_in_them() {
+        let t = Translator::new(Language::En);
+        let mut track = track();
+        assert_eq!(backing_source_label(&track, t), "Original");
+        track.backing_source = BackingSource::Stems;
+        assert_eq!(backing_source_label(&track, t), "Stems");
+        track.stem_levels = StemLevels { guide_vocal: 0.3, instrumental: 1.0 };
+        assert_eq!(backing_source_label(&track, t), format!("Stems · Guide Vocal {}", format_stem_level(0.3)));
     }
 }

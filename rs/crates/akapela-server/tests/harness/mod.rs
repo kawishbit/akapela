@@ -205,6 +205,45 @@ impl TestApi {
         self.request(Method::POST, path, &[], Some(body)).await
     }
 
+    /// A multipart body with these `(name, file name, bytes)` parts, as a
+    /// browser's FormData sends it.
+    pub async fn multipart(&self, method: Method, path: &str, parts: &[(&str, Option<&str>, &[u8])]) -> TestResponse {
+        const BOUNDARY: &str = "akapela-test-boundary";
+        let mut body = Vec::new();
+        for (name, file_name, bytes) in parts {
+            body.extend_from_slice(format!("--{BOUNDARY}\r\n").as_bytes());
+            let file = file_name.map(|f| format!("; filename=\"{f}\"")).unwrap_or_default();
+            body.extend_from_slice(format!("Content-Disposition: form-data; name=\"{name}\"{file}\r\n\r\n").as_bytes());
+            body.extend_from_slice(bytes);
+            body.extend_from_slice(b"\r\n");
+        }
+        body.extend_from_slice(format!("--{BOUNDARY}--\r\n").as_bytes());
+        let request = Request::builder()
+            .method(method)
+            .uri(path)
+            .header("content-type", format!("multipart/form-data; boundary={BOUNDARY}"))
+            .body(Body::from(body))
+            .unwrap();
+        let response = self.router.clone().oneshot(request).await.unwrap();
+        let (parts, body) = response.into_parts();
+        TestResponse {
+            status: parts.status,
+            headers: parts.headers,
+            body: body.collect().await.unwrap().to_bytes().to_vec(),
+        }
+    }
+
+    /// Uploads a Take the way the Nuxt app's Sing page did.
+    pub async fn upload_take(&self, track_id: &str, wav: &[u8], meta: &Value) -> TestResponse {
+        let meta = meta.to_string();
+        self.multipart(
+            Method::POST,
+            &format!("/api/tracks/{track_id}/takes"),
+            &[("file", Some("take.wav"), wav), ("meta", None, meta.as_bytes())],
+        )
+        .await
+    }
+
     pub async fn del(&self, path: &str) -> TestResponse {
         self.request(Method::DELETE, path, &[], None).await
     }

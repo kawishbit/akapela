@@ -19,7 +19,7 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use wasm_bindgen::{JsCast, JsValue, prelude::Closure};
 use wasm_bindgen_futures::JsFuture;
 
-use crate::{Status, Take};
+use crate::{InputDevice, MicrophoneError, Status, Take};
 
 const OUTPUT_RATE: u32 = 48_000;
 const CAPTURE_WORKLET: &str = include_str!("capture-worklet.js");
@@ -87,6 +87,27 @@ struct Capture {
     /// `Some` while recording: the Take so far and where in the backing it began.
     take: Option<(Vec<f32>, f64)>,
     peak: f32,
+    rms: f32,
+}
+
+/// The open microphone: its own AudioContext, where capture and Monitoring run.
+struct Mic {
+    context: web_sys::AudioContext,
+    stream: web_sys::MediaStream,
+    monitor: web_sys::GainNode,
+    _on_samples: Closure<dyn FnMut(web_sys::MessageEvent)>,
+}
+
+impl Drop for Mic {
+    fn drop(&mut self) {
+        let tracks = self.stream.get_tracks();
+        for track in tracks.iter() {
+            if let Ok(track) = track.dyn_into::<web_sys::MediaStreamTrack>() {
+                track.stop();
+            }
+        }
+        let _ = self.context.close();
+    }
 }
 
 struct Inner {
@@ -100,7 +121,8 @@ struct Inner {
     resume_at: Cell<f64>,
     capture: Rc<RefCell<Capture>>,
     /// Kept alive for as long as the microphone is open.
-    mic: RefCell<Option<(web_sys::AudioContext, Closure<dyn FnMut(web_sys::MessageEvent)>)>>,
+    mic: RefCell<Option<Mic>>,
+    monitoring: Cell<bool>,
 }
 
 /// The browser engine. Cheap to clone; not `Send`, since it lives on the page.
@@ -126,6 +148,7 @@ impl WebEngine {
             resume_at: Cell::new(0.0),
             capture: Rc::new(RefCell::new(Capture::default())),
             mic: RefCell::new(None),
+            monitoring: Cell::new(false),
         }))
     }
 
@@ -296,42 +319,63 @@ impl WebEngine {
         self.0.playback.volume.store(volume.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
     }
 
-    /// Opens the microphone with the browser's voice processing off (ADR 0006).
-    /// Needs a secure context: `https://` or `localhost`.
-    pub async fn open_microphone(&self) -> Result<(), String> {
-        if self.0.mic.borrow().is_some() {
-            return Ok(());
-        }
-        let js = |e: JsValue| format!("{e:?}");
-        let window = web_sys::window().ok_or("no window")?;
-        let devices = window.navigator().media_devices().map_err(|_| "microphone needs https or localhost")?;
+    /// Opens the microphone `device_id`, or the browser's choice, closing
+    /// any other first. The browser's echo cancellation, noise suppression
+    /// and auto gain go on or off together with `processing` (ADR 0006).
+    /// Answers with the id of the device opened. Needs a secure context:
+    /// `https://` or `localhost`.
+    pub async fn open_microphone(
+        &self,
+        device_id: Option<&str>,
+        processing: bool,
+    ) -> Result<Option<String>, MicrophoneError> {
+        let failed = |e: JsValue| MicrophoneError::Failed(format!("{e:?}"));
+        let window = web_sys::window().ok_or(MicrophoneError::Failed("no window".into()))?;
+        let devices = window
+            .navigator()
+            .media_devices()
+            .map_err(|_| MicrophoneError::Failed("The microphone needs https or localhost.".into()))?;
 
         let audio = js_sys::Object::new();
         for key in ["echoCancellation", "noiseSuppression", "autoGainControl"] {
-            js_sys::Reflect::set(&audio, &key.into(), &JsValue::FALSE).map_err(js)?;
+            js_sys::Reflect::set(&audio, &key.into(), &JsValue::from_bool(processing)).map_err(failed)?;
+        }
+        if let Some(id) = device_id {
+            let exact = js_sys::Object::new();
+            js_sys::Reflect::set(&exact, &"exact".into(), &id.into()).map_err(failed)?;
+            js_sys::Reflect::set(&audio, &"deviceId".into(), &exact).map_err(failed)?;
         }
         let constraints = web_sys::MediaStreamConstraints::new();
         constraints.set_audio(&audio);
         let stream: web_sys::MediaStream =
-            JsFuture::from(devices.get_user_media_with_constraints(&constraints).map_err(js)?)
+            JsFuture::from(devices.get_user_media_with_constraints(&constraints).map_err(failed)?)
                 .await
-                .map_err(js)?
+                .map_err(microphone_error)?
                 .unchecked_into();
+        // Only now: a refusal leaves the microphone that was open, open.
+        self.0.mic.borrow_mut().take();
 
-        let context = web_sys::AudioContext::new().map_err(js)?;
+        let context = web_sys::AudioContext::new().map_err(failed)?;
         let options = web_sys::BlobPropertyBag::new();
         options.set_type("text/javascript");
         let blob =
             web_sys::Blob::new_with_str_sequence_and_options(&js_sys::Array::of1(&CAPTURE_WORKLET.into()), &options)
-                .map_err(js)?;
-        let url = web_sys::Url::create_object_url_with_blob(&blob).map_err(js)?;
-        JsFuture::from(context.audio_worklet().map_err(js)?.add_module(&url).map_err(js)?).await.map_err(js)?;
+                .map_err(failed)?;
+        let url = web_sys::Url::create_object_url_with_blob(&blob).map_err(failed)?;
+        JsFuture::from(context.audio_worklet().map_err(failed)?.add_module(&url).map_err(failed)?)
+            .await
+            .map_err(failed)?;
 
-        let source = context.create_media_stream_source(&stream).map_err(js)?;
-        let node = web_sys::AudioWorkletNode::new(&context, "akapela-capture").map_err(js)?;
-        source.connect_with_audio_node(&node).map_err(js)?;
+        let source = context.create_media_stream_source(&stream).map_err(failed)?;
+        let node = web_sys::AudioWorkletNode::new(&context, "akapela-capture").map_err(failed)?;
+        source.connect_with_audio_node(&node).map_err(failed)?;
         // Connected so the browser keeps pulling it; it outputs silence.
-        node.connect_with_audio_node(&context.destination()).map_err(js)?;
+        node.connect_with_audio_node(&context.destination()).map_err(failed)?;
+        // Monitoring: the microphone, dry, to the speakers, at no gain until asked.
+        let monitor = context.create_gain().map_err(failed)?;
+        monitor.gain().set_value(if self.0.monitoring.get() { 1.0 } else { 0.0 });
+        source.connect_with_audio_node(&monitor).map_err(failed)?;
+        monitor.connect_with_audio_node(&context.destination()).map_err(failed)?;
 
         let capture = self.0.capture.clone();
         let on_samples = Closure::<dyn FnMut(web_sys::MessageEvent)>::new(move |event: web_sys::MessageEvent| {
@@ -340,24 +384,59 @@ impl WebEngine {
             let mut chunk = vec![0.0f32; samples.length() as usize];
             samples.copy_to(&mut chunk);
             capture.peak = chunk.iter().fold(capture.peak, |peak, s| peak.max(s.abs()));
+            if !chunk.is_empty() {
+                let rms = (chunk.iter().map(|s| s * s).sum::<f32>() / chunk.len() as f32).sqrt();
+                capture.rms = capture.rms.max(rms);
+            }
             if let Some((take, _)) = capture.take.as_mut() {
                 take.extend_from_slice(&chunk);
             }
         });
-        node.port().map_err(js)?.set_onmessage(Some(on_samples.as_ref().unchecked_ref()));
+        node.port().map_err(failed)?.set_onmessage(Some(on_samples.as_ref().unchecked_ref()));
 
+        let track = stream.get_audio_tracks().get(0).dyn_into::<web_sys::MediaStreamTrack>().ok();
+        let opened = track.as_ref().and_then(|track| {
+            js_sys::Reflect::get(&track.get_settings(), &"deviceId".into()).ok().and_then(|id| id.as_string())
+        });
         {
             let mut capture = self.0.capture.borrow_mut();
             capture.rate = context.sample_rate() as u32;
-            capture.device = stream
-                .get_audio_tracks()
-                .get(0)
-                .dyn_into::<web_sys::MediaStreamTrack>()
-                .map(|track| track.label())
-                .unwrap_or_default();
+            capture.device = track.map(|track| track.label()).unwrap_or_default();
         }
-        *self.0.mic.borrow_mut() = Some((context, on_samples));
-        Ok(())
+        *self.0.mic.borrow_mut() = Some(Mic { context, stream, monitor, _on_samples: on_samples });
+        Ok(opened.or(device_id.map(str::to_owned)))
+    }
+
+    /// Lets the microphone go: the browser stops showing it in use.
+    pub fn close_microphone(&self) {
+        self.0.capture.borrow_mut().take = None;
+        self.0.mic.borrow_mut().take();
+    }
+
+    /// Hears the microphone through the speakers, dry, as it is sung.
+    pub fn set_monitoring(&self, on: bool) {
+        self.0.monitoring.set(on);
+        if let Some(mic) = self.0.mic.borrow().as_ref() {
+            mic.monitor.gain().set_value(if on { 1.0 } else { 0.0 });
+        }
+    }
+
+    /// The microphones the browser offers. Their names show only once the
+    /// microphone has been allowed.
+    pub async fn input_devices() -> Vec<InputDevice> {
+        let Some(devices) = web_sys::window().and_then(|window| window.navigator().media_devices().ok()) else {
+            return Vec::new();
+        };
+        let Ok(promise) = devices.enumerate_devices() else { return Vec::new() };
+        let Ok(list) = JsFuture::from(promise).await else { return Vec::new() };
+        let text = |device: &JsValue, key: &str| {
+            js_sys::Reflect::get(device, &key.into()).ok().and_then(|v| v.as_string()).unwrap_or_default()
+        };
+        js_sys::Array::from(&list)
+            .iter()
+            .filter(|device| text(device, "kind") == "audioinput")
+            .map(|device| InputDevice { id: text(&device, "deviceId"), label: text(&device, "label") })
+            .collect()
     }
 
     pub fn record(&self) {
@@ -393,9 +472,22 @@ impl WebEngine {
             position_seconds,
             duration_seconds: self.0.backing.borrow().as_ref().map_or(0.0, |b| b.seconds()),
             input_peak: std::mem::take(&mut capture.peak),
+            input_rms: std::mem::take(&mut capture.rms),
+            input_error: None,
+            can_monitor: self.0.mic.borrow().is_some(),
             underruns: 0,
             recorded_seconds: capture.take.as_ref().map_or(0.0, |(s, _)| s.len() as f64 / capture.rate.max(1) as f64),
             error: playback.error.try_lock().ok().and_then(|e| e.clone()),
         }
+    }
+}
+
+/// A `getUserMedia` refusal, by the DOMException's name.
+fn microphone_error(error: JsValue) -> MicrophoneError {
+    let name = js_sys::Reflect::get(&error, &"name".into()).ok().and_then(|n| n.as_string()).unwrap_or_default();
+    match name.as_str() {
+        "NotAllowedError" | "SecurityError" => MicrophoneError::Refused,
+        "NotFoundError" | "OverconstrainedError" => MicrophoneError::NotFound,
+        _ => MicrophoneError::Failed(format!("{error:?}")),
     }
 }

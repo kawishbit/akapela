@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::parse::{boolean, int_between, number_between, object};
-use crate::{Adjustments, BackingSource, Error, Result, StemLevels};
+use crate::{Adjustments, BackingSource, Error, NewTake, Result, StemLevels};
 
 pub const LATENCY_NUDGE_MS_MIN: i64 = -5000;
 pub const LATENCY_NUDGE_MS_MAX: i64 = 5000;
@@ -42,6 +42,28 @@ impl TakeUploadMeta {
                 .map_err(|_| invalid())?,
             stem_levels: StemLevels::parse_optional(map.get("stemLevels")).map_err(|_| invalid())?,
         })
+    }
+}
+
+impl NewTake {
+    /// The Take as it is stored and uploaded: the dry vocal as 32-bit float
+    /// WAV in the layout of every stored master, 44.1 kHz stereo (ADR 0005,
+    /// 0006), and what travels with it. A Take with no audio is refused.
+    pub fn encode(self) -> Result<(TakeUploadMeta, Vec<u8>)> {
+        let audio = self.audio.to_backing_layout().map_err(Error::unexpected)?;
+        let duration_ms = (audio.seconds() * 1000.0).round() as i64;
+        if duration_ms < 1 {
+            return Err(Error::invalid(INVALID_TAKE_META_MESSAGE));
+        }
+        let bytes = akapela_dsp::wav::to_bytes(&audio).map_err(|e| Error::unexpected(format!("WAV: {e}")))?;
+        let meta = TakeUploadMeta {
+            start_position_ms: (self.start_position_seconds.max(0.0) * 1000.0).round() as i64,
+            duration_ms,
+            adjustments: self.adjustments,
+            backing_source: self.backing_source,
+            stem_levels: self.stem_levels,
+        };
+        Ok((meta, bytes))
     }
 }
 
@@ -145,6 +167,38 @@ mod tests {
         ] {
             assert_eq!(TakeUploadMeta::parse(&bad).unwrap_err().message, INVALID_TAKE_META_MESSAGE, "{bad}");
         }
+    }
+
+    #[test]
+    fn a_take_is_stored_as_float_stereo_at_the_masters_rate() {
+        let frames = 48_000;
+        let samples = (0..frames).map(|i| (i as f32 / 48_000.0 * 440.0 * std::f32::consts::TAU).sin() * 0.5).collect();
+        let take = NewTake {
+            audio: crate::Audio { samples, sample_rate: 48_000, channels: 1 },
+            start_position_seconds: 12.3456,
+            adjustments: Adjustments::default(),
+            backing_source: BackingSource::Original,
+            stem_levels: StemLevels::default(),
+        };
+        let (meta, bytes) = take.encode().unwrap();
+        assert_eq!((meta.start_position_ms, meta.duration_ms), (12_346, 1000));
+        let stored = akapela_dsp::wav::read_bytes(&bytes).unwrap();
+        assert_eq!((stored.sample_rate, stored.channels), (44_100, 2));
+        assert!((stored.frames() as i64 - 44_100).abs() <= 1);
+        // Four bytes a sample, two channels: float, not 16-bit PCM.
+        assert!(bytes.len() >= stored.frames() * 2 * 4);
+    }
+
+    #[test]
+    fn a_take_with_nothing_recorded_is_refused() {
+        let take = NewTake {
+            audio: crate::Audio { samples: Vec::new(), sample_rate: 48_000, channels: 1 },
+            start_position_seconds: 0.0,
+            adjustments: Adjustments::default(),
+            backing_source: BackingSource::Original,
+            stem_levels: StemLevels::default(),
+        };
+        assert!(take.encode().is_err());
     }
 
     #[test]

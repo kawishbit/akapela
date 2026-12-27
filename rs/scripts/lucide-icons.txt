@@ -41,3 +41,6 @@ volume-x
 link-2
 link-2-off
 minus
+headphones
+settings-2
+square

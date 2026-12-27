@@ -15,7 +15,7 @@ fn tone(seconds: f32, rate: u32, channels: usize) -> Audio {
 }
 
 fn wav_bytes(audio: &Audio) -> Vec<u8> {
-    wav::pcm16_bytes(audio).unwrap()
+    akapela_dsp::wav::pcm16_bytes(audio).unwrap()
 }
 
 struct Fixture {

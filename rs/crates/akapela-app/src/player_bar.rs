@@ -121,10 +121,7 @@ pub fn PlayerBar() -> Element {
                     class: "flex size-11 shrink-0 items-center justify-center rounded-full text-text-muted transition hover:bg-surface-mid hover:text-text",
                     "aria-label": t.t("common.sing"),
                     title: t.t("common.sing"),
-                    onclick: move |_| {
-                        player.close();
-                        screen.set(Screen::Sing(sing_id.clone()));
-                    },
+                    onclick: move |_| screen.set(Screen::Sing(sing_id.clone())),
                     Icon { name: IconName::MicVocal, class: "size-5" }
                 }
 

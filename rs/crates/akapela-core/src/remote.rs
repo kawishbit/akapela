@@ -3,10 +3,12 @@
 use reqwest::{Client, Method, RequestBuilder, Response};
 use serde::de::DeserializeOwned;
 
-use crate::api::{ErrorBody, VersionInfo, paths};
-use crate::{Adjustments, Backend, Error, Job, JobListEntry, Result, Take, Track, TrackDetails, TrackId, TrackWithJob};
 #[cfg(feature = "local")]
-use crate::{Audio, ErrorCode, NewTake};
+use crate::Audio;
+use crate::api::{ErrorBody, VersionInfo, paths};
+use crate::{
+    Adjustments, Backend, Error, Job, JobListEntry, NewTake, Result, Take, Track, TrackDetails, TrackId, TrackWithJob,
+};
 
 #[derive(Clone)]
 pub struct RemoteBackend {
@@ -71,11 +73,6 @@ impl RemoteBackend {
     async fn json<T: DeserializeOwned>(&self, request: RequestBuilder) -> Result<T> {
         let response = self.send(request).await?;
         response.json().await.map_err(|error| Error::unexpected(format!("The Server's answer was unreadable: {error}")))
-    }
-
-    #[cfg(feature = "local")]
-    fn not_yet(what: &str) -> Error {
-        Error::new(ErrorCode::unexpected, format!("{what} through a Server is not available in this build yet."))
     }
 }
 
@@ -193,8 +190,11 @@ impl Backend for RemoteBackend {
         crate::decode::bytes(self.audio_file(&id, crate::TrackAudioFile::Original).await?)
     }
 
-    #[cfg(feature = "local")]
-    async fn save_take(&self, _id: TrackId, _take: NewTake) -> Result<Take> {
-        Err(Self::not_yet("Saving a Take"))
+    async fn save_take(&self, id: TrackId, take: NewTake) -> Result<Take> {
+        let (meta, bytes) = take.encode()?;
+        let form = reqwest::multipart::Form::new()
+            .part("file", reqwest::multipart::Part::bytes(bytes).file_name("take.wav").mime_str("audio/wav").unwrap())
+            .text("meta", serde_json::to_string(&meta)?);
+        self.json(self.request(Method::POST, &paths::track_takes(&id.0)).multipart(form)).await
     }
 }

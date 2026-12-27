@@ -16,7 +16,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use akapela_dsp::wav;
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde_json::Value;
@@ -24,7 +23,8 @@ use serde_json::Value;
 use crate::{
     Adjustments, Audio, AudioFormat, BackingSource, EffectsTarget, Error, ErrorCode, ImportState, Job, JobState,
     JobType, Lyrics, LyricsKind, LyricsProviderName, Mix, NewTake, Preset, QueueEntry, Result, SeparationModel,
-    SeparationState, Settings, SourceKind, StemLevels, Take, TakeId, Track, TrackId, TrackSong, decode, migrate,
+    SeparationState, Settings, SourceKind, StemLevels, Take, TakeId, TakeUploadMeta, Track, TrackId, TrackSong, decode,
+    migrate,
 };
 
 /// The database file, named as the Nuxt app named it.
@@ -225,24 +225,33 @@ impl Library {
         }
     }
 
-    /// Stores a Take of a Track: the dry vocal as 32-bit float WAV (ADR 0006).
+    /// Stores a Take of a Track as the engine handed it over: the dry vocal
+    /// as 32-bit float WAV at 44.1 kHz (ADR 0006).
     pub fn save_take(&self, track_id: &TrackId, take: NewTake) -> Result<Take> {
+        self.track(track_id)?;
+        let (meta, bytes) = take.encode()?;
+        self.create_take(track_id, meta, &bytes)
+    }
+
+    /// Stores an uploaded Take: its WAV exactly as delivered, and its row.
+    /// Latency nudge and gains start at no correction; Review changes them.
+    pub fn create_take(&self, track_id: &TrackId, meta: TakeUploadMeta, bytes: &[u8]) -> Result<Take> {
         self.track(track_id)?;
         let id = TakeId(new_id());
         let file_path = format!("takes/{id}.wav");
         let path = self.track_dir(track_id).join(&file_path);
         std::fs::create_dir_all(path.parent().expect("takes dir"))?;
-        wav::write(&path, &take.audio).map_err(|e| Error::unexpected(format!("WAV: {e}")))?;
+        std::fs::write(&path, bytes)?;
         let now = now_ms();
         let saved = Take {
             id,
             track_id: track_id.clone(),
-            start_position_ms: (take.start_position_seconds.max(0.0) * 1000.0).round() as i64,
-            duration_ms: (take.audio.seconds() * 1000.0).round() as i64,
+            start_position_ms: meta.start_position_ms,
+            duration_ms: meta.duration_ms,
             file_path,
-            adjustments: take.adjustments,
-            backing_source: take.backing_source,
-            stem_levels: take.stem_levels,
+            adjustments: meta.adjustments,
+            backing_source: meta.backing_source,
+            stem_levels: meta.stem_levels,
             latency_nudge_ms: 0,
             vocal_gain: 1.0,
             backing_gain: 1.0,

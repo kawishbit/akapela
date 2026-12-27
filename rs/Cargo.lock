@@ -28,6 +28,7 @@ dependencies = [
  "dirs",
  "gloo-timers",
  "rfd",
+ "serde_json",
  "sys-locale",
  "tokio",
  "web-sys",

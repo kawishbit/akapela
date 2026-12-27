@@ -250,10 +250,7 @@ fn Poster(track: TrackWithJob, onedit: EventHandler<()>, onchanged: EventHandler
                             button {
                                 r#type: "button",
                                 class: "inline-flex h-[52px] items-center gap-2 rounded-pill bg-accent px-[26px] text-[15px] font-bold text-accent-ink shadow-glow transition hover:brightness-110",
-                                onclick: move |_| {
-                                    player.close();
-                                    screen.set(Screen::Sing(sing_id.clone()));
-                                },
+                                onclick: move |_| screen.set(Screen::Sing(sing_id.clone())),
                                 Icon { name: IconName::MicVocal, class: "size-4" }
                                 {t.t("common.sing")}
                             }

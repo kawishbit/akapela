@@ -36,7 +36,7 @@ pub struct Take {
 /// A Take as the engine hands it over, before the Library stores it.
 #[derive(Clone, Debug)]
 pub struct NewTake {
-    /// The dry vocal, at the microphone's own rate.
+    /// The dry vocal, at the microphone's own rate; stored at 44.1 kHz.
     pub audio: Audio,
     pub start_position_seconds: f64,
     pub adjustments: Adjustments,
