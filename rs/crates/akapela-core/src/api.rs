@@ -56,12 +56,12 @@ impl ErrorCode {
         use ErrorCode::*;
         match self {
             trackNotFound | takeNotFound | mixNotFound | presetNotFound | jobNotFound | queueEntryGone
-            | fileNotFound | sourceNotFound | playlistNotFound => 404,
+            | fileNotFound | sourceNotFound | playlistNotFound | mixNotReady => 404,
             alreadySeparating
             | notRetryable
             | jobFinished
             | jobTargetGone
-            | mixNotReady
+            | noStems
             | trackNotImported
             | coverWhileImporting
             | presetNameTaken
@@ -103,6 +103,24 @@ pub mod paths {
 
     pub fn track_take_audio(id: &str, take_id: &str) -> String {
         format!("/api/tracks/{id}/takes/{take_id}/audio")
+    }
+
+    pub fn take_mixes(id: &str, take_id: &str) -> String {
+        format!("/api/tracks/{id}/takes/{take_id}/mixes")
+    }
+
+    pub fn take_mix(id: &str, take_id: &str, mix_id: &str) -> String {
+        format!("/api/tracks/{id}/takes/{take_id}/mixes/{mix_id}")
+    }
+
+    pub fn take_mix_retry(id: &str, take_id: &str, mix_id: &str) -> String {
+        format!("/api/tracks/{id}/takes/{take_id}/mixes/{mix_id}/retry")
+    }
+
+    /// A Mix's MP3, or with `wav` its WAV, for playing and downloading.
+    pub fn take_mix_audio(id: &str, take_id: &str, mix_id: &str, wav: bool) -> String {
+        let format = if wav { "?format=wav" } else { "" };
+        format!("/api/tracks/{id}/takes/{take_id}/mixes/{mix_id}/audio{format}")
     }
 
     pub fn track_backing(id: &str) -> String {

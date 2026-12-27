@@ -164,10 +164,75 @@ impl BackingSelection {
     }
 }
 
+/// Which stored files a Mix's Backing Track is made from, and how.
+///
+/// Original is the one file. Stems are blended before the one stretch, but
+/// only when both levels are above zero: a single Stem needs no blend, only
+/// its level, which the backing gain applies after the stretch and the
+/// Effects. All three scale linearly, so where the level goes does not change
+/// what is heard, and the default 0/100 stays exactly the render a Mix against
+/// the Instrumental Stem always was.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum BackingPlan {
+    /// One file, heard at `level` on top of the backing gain.
+    File { file: TrackAudioFile, level: f64 },
+    /// Both Stems summed at their levels.
+    Blend(StemLevels),
+}
+
+impl BackingPlan {
+    pub fn new(source: BackingSource, levels: StemLevels) -> BackingPlan {
+        match source {
+            BackingSource::Original => BackingPlan::File { file: TrackAudioFile::Original, level: 1.0 },
+            BackingSource::Stems if levels.guide_vocal == 0.0 => {
+                BackingPlan::File { file: TrackAudioFile::Instrumental, level: levels.instrumental }
+            }
+            BackingSource::Stems if levels.instrumental == 0.0 => {
+                BackingPlan::File { file: TrackAudioFile::Vocals, level: levels.guide_vocal }
+            }
+            BackingSource::Stems => BackingPlan::Blend(levels),
+        }
+    }
+
+    /// What the backing gain is multiplied by.
+    pub fn level(self) -> f64 {
+        match self {
+            BackingPlan::File { level, .. } => level,
+            BackingPlan::Blend(_) => 1.0,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_mix_blends_the_stems_only_when_both_are_heard() {
+        let plan =
+            |source, guide_vocal, instrumental| BackingPlan::new(source, StemLevels { guide_vocal, instrumental });
+        assert_eq!(
+            plan(BackingSource::Original, 0.5, 0.5),
+            BackingPlan::File { file: TrackAudioFile::Original, level: 1.0 }
+        );
+        assert_eq!(
+            plan(BackingSource::Stems, 0.0, 0.8),
+            BackingPlan::File { file: TrackAudioFile::Instrumental, level: 0.8 }
+        );
+        assert_eq!(
+            plan(BackingSource::Stems, 0.3, 0.0),
+            BackingPlan::File { file: TrackAudioFile::Vocals, level: 0.3 }
+        );
+        let both = plan(BackingSource::Stems, 0.25, 0.5);
+        assert_eq!(both, BackingPlan::Blend(StemLevels { guide_vocal: 0.25, instrumental: 0.5 }));
+        assert_eq!(both.level(), 1.0);
+        // Both silent: a silent backing of the Stems' own length, not a failure.
+        assert_eq!(
+            plan(BackingSource::Stems, 0.0, 0.0),
+            BackingPlan::File { file: TrackAudioFile::Instrumental, level: 0.0 }
+        );
+    }
 
     fn selection(source: BackingSource, guide_vocal: f64, instrumental: f64) -> BackingSelection {
         BackingSelection { source, stem_levels: StemLevels { guide_vocal, instrumental } }

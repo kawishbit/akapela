@@ -154,13 +154,13 @@ fn records_a_full_disk_as_such_even_inside_a_failure_with_a_code_of_its_own() {
 fn fails_a_job_type_without_a_handler_or_a_panicking_handler_rather_than_hanging() {
     let mut t = Setup::new();
     t.handle(JobType::Noop, |_: &JobContext| -> Result<()> { panic!("boom") });
-    t.enqueue("render", "render", 1000, None);
+    t.enqueue("separate", "separate", 1000, None);
     t.enqueue("panics", "noop", 2000, None);
     t.jobs.run_once(None).unwrap();
     t.jobs.run_once(None).unwrap();
-    let render = t.library().job("render").unwrap();
-    assert_eq!(render.state, JobState::Failed);
-    assert!(render.error.unwrap().contains("no handler for job type 'render'"));
+    let separate = t.library().job("separate").unwrap();
+    assert_eq!(separate.state, JobState::Failed);
+    assert!(separate.error.unwrap().contains("no handler for job type 'separate'"));
     let panicked = t.library().job("panics").unwrap();
     assert_eq!((panicked.state, panicked.error.as_deref()), (JobState::Failed, Some("boom")));
 }

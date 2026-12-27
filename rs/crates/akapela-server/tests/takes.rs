@@ -1,6 +1,5 @@
 //! Uploading, listing, reviewing, deleting and streaming Takes, ported from
-//! tests/api/takes.test.ts. Deleting a Take's Mixes with it is in the core's
-//! Library tests until the Mix routes exist.
+//! tests/api/takes.test.ts. Deleting a Take's Mixes with it is in tests/mixes.rs.
 
 mod harness;
 

@@ -10,9 +10,9 @@ use std::{
     time::Duration,
 };
 
-use akapela_dsp::{Audio, Effects, EffectsChain, Impulse, Stretch, Stretcher};
+use akapela_dsp::{Audio, BLOCK_FRAMES, Effects, EffectsChain, Impulse, Mixer, Stretch, Stretcher, VocalLayer};
 
-use crate::vocal::{Controls, Voice};
+use crate::vocal::Controls;
 use crate::{InputDevice, PreparedVocal, Status, Take, VocalMix};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 
@@ -401,7 +401,7 @@ fn run(commands: mpsc::Receiver<Command>, shared: &Arc<Shared>) -> Result<(), St
                         playback = Some(spawn_feeder(
                             stretcher,
                             chain(&impulse, effects),
-                            voice(&vocal, shared, &impulse),
+                            voice(&vocal, &impulse),
                             producer,
                             producer_back.clone(),
                             shared.clone(),
@@ -436,7 +436,7 @@ fn run(commands: mpsc::Receiver<Command>, shared: &Arc<Shared>) -> Result<(), St
                         playback = Some(spawn_feeder(
                             stretcher,
                             chain(&impulse, effects),
-                            voice(&vocal, shared, &impulse),
+                            voice(&vocal, &impulse),
                             producer,
                             producer_back.clone(),
                             shared.clone(),
@@ -493,7 +493,7 @@ fn run(commands: mpsc::Receiver<Command>, shared: &Arc<Shared>) -> Result<(), St
                         playback = Some(spawn_feeder(
                             stretcher,
                             chain(&impulse, effects),
-                            voice(&vocal, shared, &impulse),
+                            voice(&vocal, &impulse),
                             producer,
                             producer_back.clone(),
                             shared.clone(),
@@ -562,14 +562,14 @@ fn chain(impulse: &Arc<Impulse>, effects: Effects) -> EffectsChain {
 }
 
 /// The vocal for a new feeder, if one is loaded.
-fn voice(vocal: &Option<Arc<PreparedVocal>>, shared: &Shared, impulse: &Arc<Impulse>) -> Option<Voice> {
-    vocal.as_ref().map(|vocal| Voice::new(vocal.clone(), shared.vocal.clone(), impulse.clone()))
+fn voice(vocal: &Option<Arc<PreparedVocal>>, impulse: &Arc<Impulse>) -> Option<VocalLayer> {
+    vocal.as_ref().map(|vocal| VocalLayer::new(vocal.clone(), impulse.clone()))
 }
 
 fn spawn_feeder(
-    mut stretcher: Stretcher,
-    mut chain: EffectsChain,
-    mut voice: Option<Voice>,
+    stretcher: Stretcher,
+    chain: EffectsChain,
+    voice: Option<VocalLayer>,
     mut producer: rtrb::Producer<f32>,
     producer_back: mpsc::Sender<rtrb::Producer<f32>>,
     shared: Arc<Shared>,
@@ -582,44 +582,39 @@ fn spawn_feeder(
     let feeder = thread::Builder::new()
         .name("akapela-feeder".into())
         .spawn(move || {
-            let channels = stretcher.channels();
-            let mut block = vec![0.0f32; 512 * channels];
-            let mut stereo = Vec::with_capacity(512 * 2);
+            // The same block the Mix render writes (akapela_dsp::Mixer).
+            let mut mixer = Mixer::new(stretcher, chain, voice);
+            let mut seen_vocal = None;
+            let mut stereo = vec![0.0f32; BLOCK_FRAMES * 2];
             let mut primed = false;
             'play: while !thread_stop.load(Ordering::Relaxed) {
                 if let Some(latest) = adjustments.try_iter().last() {
-                    let _ = stretcher.set(latest);
+                    let _ = mixer.stretcher().set(latest);
                 }
                 if let Some(latest) = effects_changes.try_iter().last() {
-                    chain.set(latest);
+                    mixer.effects().set(latest);
                 }
-                if producer.slots() < 512 * 2 {
+                if let Some(layer) = mixer.vocal() {
+                    shared.vocal.sync(&mut seen_vocal, layer);
+                }
+                if producer.slots() < BLOCK_FRAMES * 2 {
                     thread::sleep(Duration::from_millis(2));
                     continue;
                 }
-                let song_seconds = stretcher.position_seconds();
-                let frames = match stretcher.pull(&mut block) {
+                let frames = match mixer.next(&mut stereo) {
                     Ok(frames) => frames,
                     Err(_) => break 'play,
                 };
-                stereo.clear();
-                for frame in block[..frames * channels].chunks(channels) {
-                    stereo.extend_from_slice(&[frame[0], frame[channels - 1]]);
-                }
-                chain.process(&mut stereo);
-                if let Some(voice) = voice.as_mut() {
-                    voice.mix(&mut stereo, song_seconds);
-                }
-                for &sample in &stereo {
+                for &sample in &stereo[..frames * 2] {
                     let _ = producer.push(sample);
                 }
-                thread_position.store(stretcher.position_seconds().to_bits(), Ordering::Relaxed);
+                thread_position.store(mixer.position_seconds().to_bits(), Ordering::Relaxed);
                 // Count underruns only once the ring has filled the first time.
-                if !primed && producer.slots() < 512 * 2 {
+                if !primed && producer.slots() < BLOCK_FRAMES * 2 {
                     primed = true;
                     shared.feeding.store(true, Ordering::Relaxed);
                 }
-                if frames < 512 {
+                if frames < BLOCK_FRAMES {
                     break 'play;
                 }
             }

@@ -44,3 +44,5 @@ minus
 headphones
 settings-2
 square
+disc-3
+download

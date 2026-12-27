@@ -14,12 +14,12 @@ use std::{
     },
 };
 
-use akapela_dsp::{Audio, Effects, EffectsChain, Impulse, Stretch, Stretcher};
+use akapela_dsp::{Audio, Effects, EffectsChain, Impulse, Mixer, Stretch, Stretcher, VocalLayer};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use wasm_bindgen::{JsCast, JsValue, prelude::Closure};
 use wasm_bindgen_futures::JsFuture;
 
-use crate::vocal::{Controls, Voice, pack, unpack};
+use crate::vocal::{Controls, pack, unpack};
 use crate::{InputDevice, MicrophoneError, PreparedVocal, Status, Take, VocalMix};
 
 const OUTPUT_RATE: u32 = 48_000;
@@ -234,18 +234,14 @@ impl WebEngine {
         if from > 0.0 {
             stretcher.seek(from).map_err(|e| format!("stretch: {e:?}"))?;
         }
-        let source_channels = stretcher.channels();
         let impulse = match self.0.impulse.borrow().clone() {
             Some(impulse) => impulse,
             None => Impulse::large_hall(OUTPUT_RATE)?,
         };
         *self.0.impulse.borrow_mut() = Some(impulse.clone());
-        let mut voice = self
-            .0
-            .vocal
-            .borrow()
-            .clone()
-            .map(|vocal| Voice::new(vocal, self.0.vocal_controls.clone(), impulse.clone()));
+        let voice = self.0.vocal.borrow().clone().map(|vocal| VocalLayer::new(vocal, impulse.clone()));
+        let vocal_controls = self.0.vocal_controls.clone();
+        let mut seen_vocal = None;
         let mut chain = EffectsChain::new(impulse, 2);
         let shared = self.0.playback.clone();
         chain.set(unpack(shared.effects.load(Ordering::Relaxed)));
@@ -253,9 +249,8 @@ impl WebEngine {
         shared.finished.store(false, Ordering::Relaxed);
         shared.position.store(from.to_bits(), Ordering::Relaxed);
         let mut seen = shared.version.load(Ordering::Acquire);
-        // Mono backings are stretched mono and doubled on the way out. Sized
-        // for the largest render quantum, so the callback never allocates.
-        let mut mono = vec![0.0f32; 4096];
+        // The same block the Mix render writes (akapela_dsp::Mixer).
+        let mut mixer = Mixer::new(stretcher, chain, voice);
 
         let host = cpal::host_from_id(cpal::HostId::AudioWorklet).map_err(|e| e.to_string())?;
         let device = host.default_output_device().ok_or("AudioWorklet is unavailable in this browser")?;
@@ -271,35 +266,23 @@ impl WebEngine {
                     let version = callback_shared.version.load(Ordering::Acquire);
                     if version != seen {
                         seen = version;
-                        let _ = stretcher.set(callback_shared.load());
+                        let _ = mixer.stretcher().set(callback_shared.load());
                     }
                     let frames = data.len() / 2;
-                    let song_seconds = stretcher.position_seconds();
-                    let written = if source_channels == 2 {
-                        stretcher.pull(data).unwrap_or(0)
-                    } else {
-                        let n = stretcher.pull(&mut mono[..frames]).unwrap_or(0);
-                        for i in 0..n {
-                            data[i * 2] = mono[i];
-                            data[i * 2 + 1] = mono[i];
-                        }
-                        n
-                    };
-                    data[written * 2..].fill(0.0);
                     let effects_version = callback_shared.effects_version.load(Ordering::Acquire);
                     if effects_version != seen_effects {
                         seen_effects = effects_version;
-                        chain.set(unpack(callback_shared.effects.load(Ordering::Relaxed)));
+                        mixer.effects().set(unpack(callback_shared.effects.load(Ordering::Relaxed)));
                     }
-                    chain.process(&mut data[..written * 2]);
-                    if let Some(voice) = voice.as_mut() {
-                        voice.mix(data, song_seconds);
+                    if let Some(layer) = mixer.vocal() {
+                        vocal_controls.sync(&mut seen_vocal, layer);
                     }
+                    let written = mixer.next(data).unwrap_or(0);
                     let gain = f32::from_bits(callback_shared.volume.load(Ordering::Relaxed));
                     if gain != 1.0 {
                         data.iter_mut().for_each(|sample| *sample *= gain);
                     }
-                    callback_shared.position.store(stretcher.position_seconds().to_bits(), Ordering::Relaxed);
+                    callback_shared.position.store(mixer.position_seconds().to_bits(), Ordering::Relaxed);
                     if written < frames {
                         callback_shared.finished.store(true, Ordering::Relaxed);
                     }

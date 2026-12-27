@@ -3,16 +3,20 @@
 //! so what a singer hears while tweaking is what the render produces.
 //!
 //! Pitch and tempo through `timestretch`, the Effects (reverb and low-pass),
-//! resampling and WAV I/O.
+//! a Take's vocal over the Backing Track, the Mix render, resampling and WAV I/O.
 
 pub mod effects;
+mod mix;
 mod resample;
 mod stretch;
+mod vocal;
 pub mod wav;
 
 pub use effects::{Effects, EffectsChain, Impulse, render_effects};
+pub use mix::{BLOCK_FRAMES, MixSettings, Mixer, render_mix};
 pub use resample::{BACKING_CHANNELS, BACKING_SAMPLE_RATE};
 pub use stretch::{Stretch, StretchError, Stretcher, render};
+pub use vocal::{PreparedVocal, Vocal, VocalLayer, VocalMix};
 
 /// Interleaved audio held in memory.
 #[derive(Clone, Debug)]

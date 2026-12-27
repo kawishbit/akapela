@@ -1,13 +1,15 @@
 //! The Takes panel on the Track page: every Take, newest first, to open on
-//! the Review screen or delete.
+//! the Review screen, render as it was saved, or delete, with its Mixes
+//! under it.
 
 use akapela_core::i18n::ErrorText;
-use akapela_core::{Backend, Take, TakeId, Track};
+use akapela_core::{Backend, Take, TakeId, Track, TrackId};
 use dioxus::prelude::*;
 
 use crate::dates::{format_date, format_short_date, iso, now_ms};
 use crate::device::use_t;
 use crate::icons::IconName;
+use crate::mix_list::{MIX_POLL, MixList};
 use crate::ui::{ConfirmDialog, ErrorMessage, Icon};
 use crate::{AppBackend, Screen, clock};
 
@@ -62,7 +64,10 @@ pub fn TakesPanel(track: Track) -> Element {
     });
     let mut pending_delete = use_signal(|| None::<TakeId>);
     let mut deleting = use_signal(|| None::<TakeId>);
+    let mut rendering = use_signal(|| None::<TakeId>);
     let mut action_error = use_signal(|| None::<ErrorText>);
+    // Bumped when a Mix is asked for here, so that Take's list shows it.
+    let mut rendered = use_signal(|| 0u64);
 
     let list: Vec<Take> = match &*takes.read() {
         Some(Ok(list)) => list.clone(),
@@ -144,6 +149,33 @@ pub fn TakesPanel(track: Track) -> Element {
                                 }
                                 button {
                                     r#type: "button",
+                                    class: "flex size-8 shrink-0 items-center justify-center rounded-full text-text-muted transition hover:bg-card hover:text-text disabled:opacity-60",
+                                    disabled: rendering() == Some(take.id.clone()),
+                                    "aria-label": t.with("takesPanel.renderLabel", &[("date", format_date(take.created_at, &t).into())]),
+                                    title: t.t("takesPanel.render"),
+                                    onclick: {
+                                        let (backend, id, take) = (backend.clone(), track.id.clone(), take.clone());
+                                        move |_| {
+                                            let (backend, id, take) = (backend.clone(), id.clone(), take.clone());
+                                            rendering.set(Some(take.id.clone()));
+                                            action_error.set(None);
+                                            spawn(async move {
+                                                match backend.request_mix(id, take.id.clone(), take.mix_request(false)).await {
+                                                    Ok(_) => *rendered.write() += 1,
+                                                    Err(error) => action_error.set(Some(t.describe_error(&error, None))),
+                                                }
+                                                rendering.set(None);
+                                            });
+                                        }
+                                    },
+                                    if rendering() == Some(take.id.clone()) {
+                                        Icon { name: IconName::LoaderCircle, class: "size-4 animate-spin" }
+                                    } else {
+                                        Icon { name: IconName::Disc3, class: "size-4" }
+                                    }
+                                }
+                                button {
+                                    r#type: "button",
                                     class: "flex size-8 shrink-0 items-center justify-center rounded-full text-text-muted transition hover:text-negative disabled:opacity-60",
                                     disabled: deleting() == Some(take.id.clone()),
                                     "aria-label": t.with("takesPanel.deleteLabel", &[("date", format_date(take.created_at, &t).into())]),
@@ -159,6 +191,7 @@ pub fn TakesPanel(track: Track) -> Element {
                                     }
                                 }
                             }
+                            TakeMixes { track_id: track.id.clone(), take_id: take.id.clone(), rendered }
                         }
                     }
                 }
@@ -176,6 +209,37 @@ pub fn TakesPanel(track: Track) -> Element {
                 onconfirm: confirm,
                 oncancel: move |_| pending_delete.set(None),
             }
+        }
+    }
+}
+
+/// A Take's Mixes, compact under its row; nothing while it has none.
+#[component]
+fn TakeMixes(track_id: TrackId, take_id: TakeId, rendered: Signal<u64>) -> Element {
+    let backend = use_context::<AppBackend>();
+    let mut mixes = use_resource({
+        let (backend, track_id, take_id) = (backend.clone(), track_id.clone(), take_id.clone());
+        move || {
+            rendered();
+            let (backend, track_id, take_id) = (backend.clone(), track_id.clone(), take_id.clone());
+            async move { backend.mixes(track_id, take_id).await }
+        }
+    });
+    use_future(move || async move {
+        loop {
+            crate::timer::sleep(MIX_POLL).await;
+            if matches!(&*mixes.peek(), Some(Ok(list)) if list.iter().any(|mix| mix.in_progress())) {
+                mixes.restart();
+            }
+        }
+    });
+    let list = match &*mixes.read() {
+        Some(Ok(list)) if !list.is_empty() => list.clone(),
+        _ => return rsx! {},
+    };
+    rsx! {
+        div { class: "mt-2 pl-12",
+            MixList { track_id, take_id, mixes: list, compact: true, onchanged: move |_| mixes.restart() }
         }
     }
 }

@@ -26,7 +26,7 @@ pub use native::Engine;
 pub mod android;
 
 mod vocal;
-pub use vocal::{PreparedVocal, Vocal, VocalMix};
+pub use akapela_dsp::{PreparedVocal, Vocal, VocalMix};
 
 #[cfg(target_arch = "wasm32")]
 mod web;

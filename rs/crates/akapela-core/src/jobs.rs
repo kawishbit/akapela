@@ -497,6 +497,7 @@ impl Jobs {
         };
         jobs.handle(JobType::Noop, |ctx: &JobContext| ctx.progress(50.0));
         jobs.handle(JobType::Import, crate::library::tracks::run_import);
+        jobs.handle(JobType::Render, crate::library::mixes::run_render);
         jobs
     }
 

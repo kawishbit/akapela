@@ -11,7 +11,7 @@ use akapela_core::{
 };
 #[cfg(not(target_arch = "wasm32"))]
 use akapela_core::{Audio, Library, LocalBackend, Services};
-use akapela_core::{NewTake, Preset, PresetCreate, TakeId, TakeReviewUpdate};
+use akapela_core::{MixRequest, MixWithJob, NewTake, Preset, PresetCreate, TakeId, TakeReviewUpdate};
 
 #[derive(Clone, PartialEq)]
 pub enum AppBackend {
@@ -54,6 +54,17 @@ impl AppBackend {
             AppBackend::Remote(remote) => {
                 format!("{}/api/tracks/{}/cover?v={}", remote.origin(), track.id, track.updated_at)
             }
+        }
+    }
+
+    /// Where the page plays a rendered Mix from: the Server's route, or, for
+    /// the Library on this device, the App's own `mixes` handler (`main.rs`).
+    pub fn mix_url(&self, track_id: &TrackId, take_id: &TakeId, mix_id: &str, wav: bool) -> String {
+        let path = akapela_core::api::paths::take_mix_audio(&track_id.0, &take_id.0, mix_id, wav);
+        match self {
+            #[cfg(not(target_arch = "wasm32"))]
+            AppBackend::Local(_) => path.replacen("/api/tracks/", "/mixes/", 1),
+            AppBackend::Remote(remote) => format!("{}{path}", remote.origin()),
         }
     }
 }
@@ -148,5 +159,20 @@ impl Backend for AppBackend {
     #[cfg(not(target_arch = "wasm32"))]
     async fn take_vocal(&self, id: TrackId, take_id: TakeId) -> Result<Audio> {
         each!(self, backend => backend.take_vocal(id, take_id).await)
+    }
+    async fn mixes(&self, id: TrackId, take_id: TakeId) -> Result<Vec<MixWithJob>> {
+        each!(self, backend => backend.mixes(id, take_id).await)
+    }
+    async fn request_mix(&self, id: TrackId, take_id: TakeId, request: MixRequest) -> Result<MixWithJob> {
+        each!(self, backend => backend.request_mix(id, take_id, request).await)
+    }
+    async fn retry_mix(&self, id: TrackId, take_id: TakeId, mix_id: String) -> Result<MixWithJob> {
+        each!(self, backend => backend.retry_mix(id, take_id, mix_id).await)
+    }
+    async fn delete_mix(&self, id: TrackId, take_id: TakeId, mix_id: String) -> Result<()> {
+        each!(self, backend => backend.delete_mix(id, take_id, mix_id).await)
+    }
+    async fn mix_audio(&self, id: TrackId, take_id: TakeId, mix_id: String, wav: bool) -> Result<Vec<u8>> {
+        each!(self, backend => backend.mix_audio(id, take_id, mix_id, wav).await)
     }
 }

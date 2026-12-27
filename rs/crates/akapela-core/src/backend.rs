@@ -8,8 +8,8 @@ use std::future::Future;
 use crate::Audio;
 use crate::cover::PosterField;
 use crate::{
-    Adjustments, Job, JobListEntry, NewTake, Result, Take, TakeId, TakeReviewUpdate, Track, TrackDetails, TrackId,
-    TrackWithJob,
+    Adjustments, Job, JobListEntry, MixRequest, MixWithJob, NewTake, Result, Take, TakeId, TakeReviewUpdate, Track,
+    TrackDetails, TrackId, TrackWithJob,
 };
 use crate::{Preset, PresetCreate};
 
@@ -73,6 +73,28 @@ pub trait Backend: Clone + 'static {
     /// A Take's dry vocal, decoded.
     #[cfg(feature = "local")]
     fn take_vocal(&self, id: TrackId, take_id: TakeId) -> impl Future<Output = Result<Audio>>;
+
+    /// Every Mix of a Take, newest first, each with its render Job.
+    fn mixes(&self, id: TrackId, take_id: TakeId) -> impl Future<Output = Result<Vec<MixWithJob>>>;
+    /// Asks for a Mix, rendered by a `render` Job. Another tempo than the Take's is refused.
+    fn request_mix(
+        &self,
+        id: TrackId,
+        take_id: TakeId,
+        request: MixRequest,
+    ) -> impl Future<Output = Result<MixWithJob>>;
+    /// Renders a Mix whose render failed again, on the same Mix.
+    fn retry_mix(&self, id: TrackId, take_id: TakeId, mix_id: String) -> impl Future<Output = Result<MixWithJob>>;
+    /// Deletes a Mix and its files.
+    fn delete_mix(&self, id: TrackId, take_id: TakeId, mix_id: String) -> impl Future<Output = Result<()>>;
+    /// A rendered Mix's MP3, or with `wav` its WAV, as stored: what a download saves.
+    fn mix_audio(
+        &self,
+        id: TrackId,
+        take_id: TakeId,
+        mix_id: String,
+        wav: bool,
+    ) -> impl Future<Output = Result<Vec<u8>>>;
 }
 
 #[cfg(feature = "local")]
@@ -228,6 +250,25 @@ mod local {
         }
         async fn take_vocal(&self, id: TrackId, take_id: TakeId) -> Result<Audio> {
             self.run(move |library| library.take_vocal(&id, &take_id)).await
+        }
+        async fn mixes(&self, id: TrackId, take_id: TakeId) -> Result<Vec<MixWithJob>> {
+            self.run(move |library| library.mixes_with_jobs(&id, &take_id)).await
+        }
+        async fn request_mix(&self, id: TrackId, take_id: TakeId, request: MixRequest) -> Result<MixWithJob> {
+            let mix = self.run(move |library| library.request_mix(&id, &take_id, &request)).await?;
+            self.jobs.wake();
+            Ok(mix)
+        }
+        async fn retry_mix(&self, id: TrackId, take_id: TakeId, mix_id: String) -> Result<MixWithJob> {
+            let mix = self.run(move |library| library.retry_mix(&id, &take_id, &mix_id)).await?;
+            self.jobs.wake();
+            Ok(mix)
+        }
+        async fn delete_mix(&self, id: TrackId, take_id: TakeId, mix_id: String) -> Result<()> {
+            self.run(move |library| library.delete_mix(&id, &take_id, &mix_id)).await
+        }
+        async fn mix_audio(&self, id: TrackId, take_id: TakeId, mix_id: String, wav: bool) -> Result<Vec<u8>> {
+            self.run(move |library| Ok(std::fs::read(library.mix_file(&id, &take_id, &mix_id, wav)?)?)).await
         }
     }
 }

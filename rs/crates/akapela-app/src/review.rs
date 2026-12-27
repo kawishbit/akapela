@@ -15,8 +15,8 @@ use akapela_core::i18n::{ErrorText, Translator};
 use akapela_core::song_time::{take_elapsed_at, take_song_position};
 use akapela_core::{
     Adjustments, Backend, BackingSource, EffectsTarget, GAIN_MAX, GAIN_MIN, LATENCY_NUDGE_MS_MAX, LATENCY_NUDGE_MS_MIN,
-    LOWPASS_HZ_MAX, LOWPASS_HZ_MIN, PITCH_SEMITONES_MAX, PITCH_SEMITONES_MIN, REVERB_AMOUNT_MAX, REVERB_AMOUNT_MIN,
-    SeparationState, StemLevels, Take, TakeId, TakeReviewUpdate, Track, TrackId,
+    LOWPASS_HZ_MAX, LOWPASS_HZ_MIN, MixRequest, PITCH_SEMITONES_MAX, PITCH_SEMITONES_MIN, REVERB_AMOUNT_MAX,
+    REVERB_AMOUNT_MIN, SeparationState, StemLevels, Take, TakeId, TakeReviewUpdate, Track, TrackId,
 };
 use dioxus::prelude::*;
 
@@ -95,6 +95,19 @@ impl ReviewState {
             backing_gain: self.backing_gain,
             adjustments: self.adjustments,
             stem_levels: Some(self.stem_levels),
+        }
+    }
+
+    /// A Mix of exactly what is heard now, so it sounds like this playback.
+    pub fn mix_request(&self, wav: bool) -> MixRequest {
+        MixRequest {
+            adjustments: self.adjustments,
+            backing_source: self.backing_source,
+            stem_levels: self.stem_levels,
+            latency_nudge_ms: self.nudge_ms,
+            vocal_gain: self.vocal_gain,
+            backing_gain: self.backing_gain,
+            wav,
         }
     }
 
@@ -524,6 +537,7 @@ fn ReviewLoaded(track: Track, take: Take) -> Element {
         VoicePanel { review }
         BackingPanel { review, has_stems: track.separation_state == SeparationState::Ready }
         EffectsPanel { review }
+        MixesPanel { review, track_id: track.id.clone(), take_id: take.id.clone() }
         div { class: "flex items-center gap-3",
             button {
                 r#type: "button",
@@ -905,6 +919,99 @@ fn BackingPanel(review: Review, has_stems: bool) -> Element {
                     span { class: "font-bold tabular-nums", "{format_tempo(a.tempo_percent as i64)}" }
                     " "
                     {t.t("review.tempoLocked")}
+                }
+            }
+        }
+    }
+}
+
+/// The Take's Mixes, and rendering a new one from what is on screen.
+#[component]
+fn MixesPanel(review: Review, track_id: TrackId, take_id: TakeId) -> Element {
+    let t = use_t();
+    let backend = use_context::<AppBackend>();
+    let mut mixes = use_resource({
+        let (backend, track_id, take_id) = (backend.clone(), track_id.clone(), take_id.clone());
+        move || {
+            let (backend, track_id, take_id) = (backend.clone(), track_id.clone(), take_id.clone());
+            async move { backend.mixes(track_id, take_id).await }
+        }
+    });
+    // Keeps progress, completion and failure current while anything renders.
+    use_future(move || async move {
+        loop {
+            crate::timer::sleep(crate::mix_list::MIX_POLL).await;
+            let rendering = matches!(&*mixes.peek(), Some(Ok(list)) if list.iter().any(|mix| mix.in_progress()));
+            if rendering {
+                mixes.restart();
+            }
+        }
+    });
+    let mut wav = use_signal(|| false);
+    let mut rendering = use_signal(|| false);
+    let mut render_error = use_signal(|| None::<ErrorText>);
+    let list = match &*mixes.read() {
+        Some(Ok(list)) => list.clone(),
+        _ => Vec::new(),
+    };
+    let load_error = match &*mixes.read() {
+        Some(Err(error)) => Some(t.describe_error(error, None)),
+        _ => None,
+    };
+    let render = {
+        let (backend, track_id, take_id) = (backend.clone(), track_id.clone(), take_id.clone());
+        move |_| {
+            if rendering() {
+                return;
+            }
+            let request = review.state.peek().mix_request(wav());
+            let (backend, track_id, take_id) = (backend.clone(), track_id.clone(), take_id.clone());
+            rendering.set(true);
+            render_error.set(None);
+            spawn(async move {
+                match backend.request_mix(track_id, take_id, request).await {
+                    Ok(_) => mixes.restart(),
+                    Err(error) => render_error.set(Some(t.describe_error(&error, None))),
+                }
+                rendering.set(false);
+            });
+        }
+    };
+
+    rsx! {
+        section { class: "{PANEL} gap-3", "aria-label": t.t("review.render"),
+            div { class: "flex items-center justify-between",
+                h2 { class: "text-lg font-extrabold tracking-tight text-text", {t.t("review.mixes")} }
+                label { class: "flex items-center gap-2 text-sm text-text-muted",
+                    input {
+                        r#type: "checkbox",
+                        class: "size-4 accent-accent",
+                        checked: wav(),
+                        onchange: move |event| wav.set(event.checked()),
+                    }
+                    {t.t("review.alsoWav")}
+                }
+            }
+            button {
+                r#type: "button",
+                class: "inline-flex h-12 items-center justify-center gap-2 rounded-pill bg-surface-mid px-5 text-sm font-bold text-text transition hover:bg-card disabled:opacity-60",
+                disabled: rendering(),
+                onclick: render,
+                if rendering() {
+                    Icon { name: IconName::LoaderCircle, class: "size-4 animate-spin" }
+                } else {
+                    Icon { name: IconName::Disc3, class: "size-4" }
+                }
+                {t.t("review.renderMix")}
+            }
+            ErrorMessage { error: render_error() }
+            ErrorMessage { error: load_error }
+            if !list.is_empty() {
+                crate::mix_list::MixList {
+                    track_id: track_id.clone(),
+                    take_id: take_id.clone(),
+                    mixes: list,
+                    onchanged: move |_| mixes.restart(),
                 }
             }
         }

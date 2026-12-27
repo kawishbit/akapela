@@ -13,6 +13,7 @@ mod icons;
 mod importer;
 mod jobs;
 mod library;
+mod mix_list;
 mod player;
 mod player_bar;
 mod recorder;
@@ -168,6 +169,8 @@ fn Shell(backend: AppBackend) -> Element {
     use_context_provider(Engine::start);
     #[cfg(not(target_arch = "wasm32"))]
     covers::use_cover_handler(&backend);
+    #[cfg(not(target_arch = "wasm32"))]
+    covers::use_mix_handler(&backend);
     player::use_player_provider();
     let screen = use_context_provider(|| Signal::new(Screen::Library(String::new())));
     use_navigation_provider(screen);
@@ -212,7 +215,8 @@ pub fn clock(ms: i64) -> String {
 
 const CSS: &str = include_str!("../assets/app.gen.css");
 
-/// Covers of the Library on this device, served to the page at `/covers/<id>`.
+/// Covers and rendered Mixes of the Library on this device, served to the
+/// page at `/covers/<id>` and `/mixes/<track>/takes/<take>/mixes/<mix>/audio`.
 #[cfg(not(target_arch = "wasm32"))]
 mod covers {
     use akapela_core::TrackId;
@@ -221,6 +225,34 @@ mod covers {
     use dioxus::desktop::wry::http::{Response, StatusCode};
 
     use crate::AppBackend;
+
+    /// A Mix's MP3, or its WAV under `?format=wav`, for the page's audio player.
+    pub fn use_mix_handler(backend: &AppBackend) {
+        let AppBackend::Local(local) = backend.clone() else { return };
+        use_asset_handler("mixes", move |request, responder| {
+            let path: Vec<String> = request.uri().path().split('/').map(str::to_owned).collect();
+            let wav = request.uri().query() == Some("format=wav");
+            let local = local.clone();
+            std::thread::spawn(move || {
+                // ["", "mixes", track, "takes", take, "mixes", mix, "audio"]
+                let found = match path.as_slice() {
+                    [_, _, track, _, take, _, mix, _] => local
+                        .library()
+                        .mix_file(&TrackId(track.clone()), &akapela_core::TakeId(take.clone()), mix, wav)
+                        .ok()
+                        .and_then(|file| std::fs::read(file).ok()),
+                    _ => None,
+                };
+                let response = match found {
+                    Some(bytes) => Response::builder()
+                        .header("Content-Type", if wav { "audio/wav" } else { "audio/mpeg" })
+                        .body(bytes),
+                    None => Response::builder().status(StatusCode::NOT_FOUND).body(Vec::new()),
+                };
+                responder.respond(response.expect("a Mix response is always well formed"));
+            });
+        });
+    }
 
     pub fn use_cover_handler(backend: &AppBackend) {
         let AppBackend::Local(local) = backend.clone() else { return };

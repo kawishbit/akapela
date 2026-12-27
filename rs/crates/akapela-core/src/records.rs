@@ -71,7 +71,42 @@ pub struct Mix {
     pub updated_at: i64,
 }
 
+/// A Mix together with the render Job that produces its files.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MixWithJob {
+    #[serde(flatten)]
+    pub mix: Mix,
+    pub job: Option<Job>,
+}
+
+impl MixWithJob {
+    /// Still queued or rendering, so a screen showing it keeps checking on it.
+    pub fn in_progress(&self) -> bool {
+        self.mix.mp3_path.is_none()
+            && self.job.as_ref().is_some_and(|job| matches!(job.state, JobState::Queued | JobState::Running))
+    }
+}
+
 impl Mix {
+    /// What the shared engine renders this Mix with: the stretch at the
+    /// Take's tempo, the Effects where the Effects Target aims them, the
+    /// nudge, and both gains, the Backing Track's scaled by `backing_level`
+    /// (what a single Stem is heard at; 1 otherwise).
+    pub fn render_settings(&self, backing_level: f64) -> akapela_dsp::MixSettings {
+        let adjustments = self.adjustments();
+        akapela_dsp::MixSettings {
+            stretch: adjustments.stretch(),
+            backing_effects: adjustments.backing_effects(),
+            vocal: akapela_dsp::VocalMix {
+                nudge_ms: self.latency_nudge_ms,
+                vocal_gain: self.vocal_gain as f32,
+                backing_gain: (self.backing_gain * backing_level) as f32,
+                effects: adjustments.vocal_effects(),
+            },
+        }
+    }
+
     pub fn adjustments(&self) -> Adjustments {
         Adjustments {
             pitch_semitones: self.pitch_semitones,

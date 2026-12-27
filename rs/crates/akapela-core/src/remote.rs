@@ -215,6 +215,33 @@ impl Backend for RemoteBackend {
         crate::decode::bytes(self.take_audio(&id, &take_id).await?)
     }
 
+    async fn mixes(&self, id: TrackId, take_id: TakeId) -> Result<Vec<crate::MixWithJob>> {
+        self.json(self.request(Method::GET, &paths::take_mixes(&id.0, &take_id.0))).await
+    }
+
+    async fn request_mix(&self, id: TrackId, take_id: TakeId, request: crate::MixRequest) -> Result<crate::MixWithJob> {
+        self.json(self.request(Method::POST, &paths::take_mixes(&id.0, &take_id.0)).json(&request)).await
+    }
+
+    async fn retry_mix(&self, id: TrackId, take_id: TakeId, mix_id: String) -> Result<crate::MixWithJob> {
+        self.json(self.request(Method::POST, &paths::take_mix_retry(&id.0, &take_id.0, &mix_id))).await
+    }
+
+    async fn delete_mix(&self, id: TrackId, take_id: TakeId, mix_id: String) -> Result<()> {
+        self.send(self.request(Method::DELETE, &paths::take_mix(&id.0, &take_id.0, &mix_id))).await?;
+        Ok(())
+    }
+
+    async fn mix_audio(&self, id: TrackId, take_id: TakeId, mix_id: String, wav: bool) -> Result<Vec<u8>> {
+        let response =
+            self.send(self.request(Method::GET, &paths::take_mix_audio(&id.0, &take_id.0, &mix_id, wav))).await?;
+        let bytes = response
+            .bytes()
+            .await
+            .map_err(|error| Error::unexpected(format!("The Mix did not arrive whole: {error}")))?;
+        Ok(bytes.to_vec())
+    }
+
     async fn save_take(&self, id: TrackId, take: NewTake) -> Result<Take> {
         let (meta, bytes) = take.encode()?;
         let form = reqwest::multipart::Form::new()

@@ -103,6 +103,21 @@ impl TakeReviewUpdate {
     }
 }
 
+impl crate::Take {
+    /// A Mix of exactly what the Take is saved with: the one-tap render.
+    pub fn mix_request(&self, wav: bool) -> MixRequest {
+        MixRequest {
+            adjustments: self.adjustments,
+            backing_source: self.backing_source,
+            stem_levels: self.stem_levels,
+            latency_nudge_ms: self.latency_nudge_ms,
+            vocal_gain: self.vocal_gain,
+            backing_gain: self.backing_gain,
+            wav,
+        }
+    }
+}
+
 /// A render request. Pitch and linked may differ from the Take's own; tempo may not.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

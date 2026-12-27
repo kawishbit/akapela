@@ -6,7 +6,7 @@ The Nuxt app at the repo root is still what ships until the 2.0 cutover.
 | Crate | What it is |
 |---|---|
 | `akapela-core` | The domain, the library (SQLite and files), the Jobs, and the `Backend` boundary the UI talks to: Local (in-process) and Remote (HTTP to a Server) |
-| `akapela-dsp` | Pitch and tempo (`timestretch`), and later the Effects, the Stem blend and mixing: one implementation, live and at render |
+| `akapela-dsp` | Pitch and tempo (`timestretch`), the Effects, and a Take's vocal over the Backing Track: one `Mixer` block that the live engines play and the Mix render writes |
 | `akapela-audio` | The live engine: cpal on Windows, macOS, Linux and Android; a Rust AudioWorklet in the browser |
 | `akapela-server` | The Server (axum): the API, the Web App and the Jobs. What compose runs |
 | `akapela-app` | The one Dioxus UI: desktop Apps, the Android App, and the Web App |

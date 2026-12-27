@@ -5,6 +5,7 @@
 
 pub mod files;
 mod jobs;
+mod mixes;
 mod presets;
 mod takes;
 mod tracks;
@@ -50,6 +51,7 @@ pub fn router(backend: LocalBackend) -> Router {
         .route("/api/tracks/{id}/adjustments", axum::routing::put(set_adjustments))
         .route("/api/tracks/{id}/backing", get(backing))
         .merge(jobs::routes())
+        .merge(mixes::routes())
         .merge(presets::routes())
         .merge(takes::routes())
         .merge(tracks::routes())
