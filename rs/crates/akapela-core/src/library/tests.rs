@@ -339,6 +339,106 @@ fn an_uploaded_take_is_stored_as_delivered_and_a_phase_one_row_still_loads() {
     );
 }
 
+fn uploaded(library: &Library, track_id: &TrackId) -> crate::Take {
+    let meta = crate::TakeUploadMeta {
+        start_position_ms: 1_000,
+        duration_ms: 500,
+        adjustments: Adjustments { tempo_percent: 90, ..Adjustments::default() },
+        backing_source: BackingSource::Original,
+        stem_levels: StemLevels { guide_vocal: 0.4, instrumental: 1.0 },
+    };
+    library.create_take(track_id, meta, b"RIFF....").unwrap()
+}
+
+fn review(take: &crate::Take) -> crate::TakeReviewUpdate {
+    crate::TakeReviewUpdate {
+        latency_nudge_ms: 80,
+        vocal_gain: 1.2,
+        backing_gain: 0.9,
+        adjustments: Adjustments { pitch_semitones: 3, ..take.adjustments },
+        stem_levels: None,
+    }
+}
+
+#[test]
+fn a_review_is_saved_on_the_take_and_survives_reopening() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = Library::open(dir.path()).unwrap();
+    let track = library.import_audio("Song", "song.wav", tone(1.0, 48_000, 2)).unwrap();
+    let take = uploaded(&library, &track.id);
+
+    let saved = library.update_take_review(&track.id, &take.id, review(&take)).unwrap();
+    assert_eq!((saved.latency_nudge_ms, saved.vocal_gain, saved.backing_gain), (80, 1.2, 0.9));
+    assert_eq!(saved.adjustments.pitch_semitones, 3);
+    // Left out, the Take's own Stem Levels stay.
+    assert_eq!(saved.stem_levels, StemLevels { guide_vocal: 0.4, instrumental: 1.0 });
+    drop(library);
+
+    let reopened = Library::open(dir.path()).unwrap();
+    assert_eq!(reopened.take(&track.id, &take.id).unwrap(), saved);
+    let levels = StemLevels { guide_vocal: 0.0, instrumental: 0.7 };
+    let named = reopened
+        .update_take_review(&track.id, &take.id, crate::TakeReviewUpdate { stem_levels: Some(levels), ..review(&take) })
+        .unwrap();
+    assert_eq!(reopened.takes(&track.id).unwrap()[0].stem_levels, levels);
+    assert_eq!(named.stem_levels, levels);
+}
+
+#[test]
+fn a_review_may_not_change_the_tempo_a_take_was_sung_at() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = Library::open(dir.path()).unwrap();
+    let track = library.import_audio("Song", "song.wav", tone(1.0, 48_000, 2)).unwrap();
+    let take = uploaded(&library, &track.id);
+
+    let mut faster = review(&take);
+    faster.adjustments.tempo_percent += 10;
+    assert_eq!(library.update_take_review(&track.id, &take.id, faster).unwrap_err().code(), ErrorCode::tempoLocked);
+    assert_eq!(library.takes(&track.id).unwrap(), vec![take]);
+}
+
+#[test]
+fn deleting_a_take_removes_its_file_and_every_mix_rendered_from_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = Library::open(dir.path()).unwrap();
+    let track = library.import_audio("Song", "song.wav", tone(1.0, 48_000, 2)).unwrap();
+    let take = uploaded(&library, &track.id);
+    let mixes = library.track_dir(&track.id).join("mixes");
+    std::fs::create_dir_all(&mixes).unwrap();
+    std::fs::write(mixes.join("m.mp3"), b"mp3").unwrap();
+    std::fs::write(mixes.join("m.wav"), b"wav").unwrap();
+    library.with_db(|db| {
+        db.execute(
+            "INSERT INTO mixes (id, take_id, mp3_path, wav_path, pitch_semitones, tempo_percent, linked, backing_source,
+             latency_nudge_ms, vocal_gain, backing_gain, job_id, created_at, updated_at)
+             VALUES ('m', ?1, 'mixes/m.mp3', 'mixes/m.wav', 0, 100, 0, 'original', 0, 1, 1, 'j', 1, 1)",
+            [&take.id.0],
+        )
+        .unwrap();
+    });
+
+    library.delete_take(&track.id, &take.id).unwrap();
+    assert!(library.takes(&track.id).unwrap().is_empty());
+    assert!(library.mixes(&take.id).unwrap().is_empty());
+    assert!(!library.take_path(&take).exists());
+    assert!(!mixes.join("m.mp3").exists() && !mixes.join("m.wav").exists());
+    assert_eq!(library.delete_take(&track.id, &take.id).unwrap_err().code(), ErrorCode::takeNotFound);
+}
+
+#[test]
+fn a_take_belongs_to_its_own_track_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = Library::open(dir.path()).unwrap();
+    let a = library.import_audio("A", "a.wav", tone(1.0, 48_000, 2)).unwrap();
+    let b = library.import_audio("B", "b.wav", tone(1.0, 48_000, 2)).unwrap();
+    let take = uploaded(&library, &a.id);
+
+    assert_eq!(library.take(&b.id, &take.id).unwrap_err().code(), ErrorCode::takeNotFound);
+    assert_eq!(library.delete_take(&b.id, &take.id).unwrap_err().code(), ErrorCode::takeNotFound);
+    assert_eq!(library.update_take_review(&b.id, &take.id, review(&take)).unwrap_err().code(), ErrorCode::takeNotFound);
+    assert_eq!(library.takes(&a.id).unwrap(), vec![take]);
+}
+
 fn loaded_meta(take: &crate::Take) -> crate::TakeUploadMeta {
     crate::TakeUploadMeta {
         start_position_ms: take.start_position_ms,

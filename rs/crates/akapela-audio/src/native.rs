@@ -12,7 +12,8 @@ use std::{
 
 use akapela_dsp::{Audio, Effects, EffectsChain, Impulse, Stretch, Stretcher};
 
-use crate::{InputDevice, Status, Take};
+use crate::vocal::{Controls, Voice};
+use crate::{InputDevice, PreparedVocal, Status, Take, VocalMix};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 
 /// About 170 ms at 48 kHz stereo: enough slack for the feeder's FFT bursts.
@@ -35,6 +36,8 @@ enum Command {
     StopRecording(mpsc::Sender<Option<Take>>),
     /// Opens another microphone, by its name; `None` is the system's default.
     SelectInput(Option<String>),
+    /// A Take's vocal to play over the Backing Track, or none.
+    Vocal(Option<Arc<PreparedVocal>>),
 }
 
 #[derive(Clone)]
@@ -60,6 +63,8 @@ struct Shared {
     monitoring: AtomicBool,
     /// f32 bits of the RMS of the input since the last `status()` read.
     input_rms: AtomicU32,
+    /// How a Take's vocal is balanced against the Backing Track.
+    vocal: Arc<Controls>,
 }
 
 impl Default for Shared {
@@ -73,6 +78,7 @@ impl Default for Shared {
             flush: AtomicBool::new(false),
             monitoring: AtomicBool::new(false),
             input_rms: AtomicU32::new(0),
+            vocal: Arc::new(Controls::new()),
         }
     }
 }
@@ -147,6 +153,19 @@ impl Engine {
             .filter_map(|device| device.description().ok().map(|d| d.to_string()))
             .map(|name| InputDevice { id: name.clone(), label: name })
             .collect()
+    }
+    /// The rate a vocal is prepared at; 0 until the output is open.
+    pub fn output_rate(&self) -> u32 {
+        self.shared.status.lock().unwrap().output_rate
+    }
+    /// Plays a Take's vocal over the Backing Track, placed against its song
+    /// position, or stops playing one. Heard from the next block if playing.
+    pub fn load_vocal(&self, vocal: Option<Arc<PreparedVocal>>) {
+        let _ = self.commands.send(Command::Vocal(vocal));
+    }
+    /// The nudge, the two gains and the vocal's Effects, heard within a block.
+    pub fn set_vocal_mix(&self, mix: VocalMix) {
+        self.shared.vocal.set(mix);
     }
     /// Ends the Take. Blocks briefly while the last buffered samples arrive.
     pub fn stop_recording(&self) -> Option<Take> {
@@ -323,6 +342,7 @@ fn run(commands: mpsc::Receiver<Command>, shared: &Arc<Shared>) -> Result<(), St
     let impulse = Impulse::large_hall(output_rate)?;
     let mut effects = Effects::NEUTRAL;
     let mut playback: Option<Playback> = None;
+    let mut vocal: Option<Arc<PreparedVocal>> = None;
     // Where the next `Play` starts, in source seconds.
     let mut resume_at = 0.0f64;
     let mut take: Option<(Vec<f32>, f64)> = None;
@@ -381,6 +401,7 @@ fn run(commands: mpsc::Receiver<Command>, shared: &Arc<Shared>) -> Result<(), St
                         playback = Some(spawn_feeder(
                             stretcher,
                             chain(&impulse, effects),
+                            voice(&vocal, shared, &impulse),
                             producer,
                             producer_back.clone(),
                             shared.clone(),
@@ -415,6 +436,7 @@ fn run(commands: mpsc::Receiver<Command>, shared: &Arc<Shared>) -> Result<(), St
                         playback = Some(spawn_feeder(
                             stretcher,
                             chain(&impulse, effects),
+                            voice(&vocal, shared, &impulse),
                             producer,
                             producer_back.clone(),
                             shared.clone(),
@@ -458,6 +480,30 @@ fn run(commands: mpsc::Receiver<Command>, shared: &Arc<Shared>) -> Result<(), St
                     audio: Audio { samples, sample_rate: input_rate, channels: 1 },
                     backing_offset_seconds,
                 }));
+            }
+            Command::Vocal(next) => {
+                vocal = next;
+                // Playing: carry on from here with the new vocal.
+                let at = playback.as_ref().map(|p| f64::from_bits(p.position.load(Ordering::Relaxed)));
+                let (Some(at), Some((audio, adjustments))) = (at, backing.clone()) else { continue };
+                let Some(producer) = halt(&mut playback, &producer_home, shared) else { continue };
+                resume_at = at;
+                match start_playback(audio, output_rate, adjustments, at) {
+                    Ok(stretcher) => {
+                        playback = Some(spawn_feeder(
+                            stretcher,
+                            chain(&impulse, effects),
+                            voice(&vocal, shared, &impulse),
+                            producer,
+                            producer_back.clone(),
+                            shared.clone(),
+                        ))
+                    }
+                    Err(error) => {
+                        shared.status.lock().unwrap().error = Some(format!("stretch: {error:?}"));
+                        idle_producer = Some(producer);
+                    }
+                }
             }
             Command::SelectInput(name) => {
                 if take.is_some() {
@@ -515,9 +561,15 @@ fn chain(impulse: &Arc<Impulse>, effects: Effects) -> EffectsChain {
     chain
 }
 
+/// The vocal for a new feeder, if one is loaded.
+fn voice(vocal: &Option<Arc<PreparedVocal>>, shared: &Shared, impulse: &Arc<Impulse>) -> Option<Voice> {
+    vocal.as_ref().map(|vocal| Voice::new(vocal.clone(), shared.vocal.clone(), impulse.clone()))
+}
+
 fn spawn_feeder(
     mut stretcher: Stretcher,
     mut chain: EffectsChain,
+    mut voice: Option<Voice>,
     mut producer: rtrb::Producer<f32>,
     producer_back: mpsc::Sender<rtrb::Producer<f32>>,
     shared: Arc<Shared>,
@@ -545,6 +597,7 @@ fn spawn_feeder(
                     thread::sleep(Duration::from_millis(2));
                     continue;
                 }
+                let song_seconds = stretcher.position_seconds();
                 let frames = match stretcher.pull(&mut block) {
                     Ok(frames) => frames,
                     Err(_) => break 'play,
@@ -554,6 +607,9 @@ fn spawn_feeder(
                     stereo.extend_from_slice(&[frame[0], frame[channels - 1]]);
                 }
                 chain.process(&mut stereo);
+                if let Some(voice) = voice.as_mut() {
+                    voice.mix(&mut stereo, song_seconds);
+                }
                 for &sample in &stereo {
                     let _ = producer.push(sample);
                 }

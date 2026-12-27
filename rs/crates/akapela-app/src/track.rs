@@ -330,6 +330,7 @@ fn Desk(track: TrackWithJob) -> Element {
                 onchange: move |next| player.set_adjustments(&backend, next, t),
             }
             ErrorMessage { error: save_error }
+            crate::takes_panel::TakesPanel { track: track.track.clone() }
         }
     }
 }

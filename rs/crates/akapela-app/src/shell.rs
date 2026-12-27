@@ -2,10 +2,10 @@
 //! pill, the search-or-paste box, Import and Settings; the tabs along the
 //! bottom at phone width; and the pages that are still to be ported.
 
-use akapela_core::TrackId;
 use akapela_core::i18n::Language;
 use akapela_core::navigation::NavigationHistory;
 use akapela_core::prefs::Appearance;
+use akapela_core::{TakeId, TrackId};
 use dioxus::prelude::*;
 
 use crate::device::{use_prefs, use_t};
@@ -23,13 +23,15 @@ pub enum Screen {
     /// A Track's page.
     Track(TrackId),
     Sing(TrackId),
+    /// Reviewing one of a Track's Takes.
+    Review(TrackId, TakeId),
 }
 
 impl Screen {
     fn tab(&self) -> Option<Tab> {
         match self {
             Screen::Tonight => Some(Tab::Tonight),
-            Screen::Library(_) | Screen::Track(_) | Screen::Sing(_) => Some(Tab::Library),
+            Screen::Library(_) | Screen::Track(_) | Screen::Sing(_) | Screen::Review(..) => Some(Tab::Library),
             Screen::Memos => Some(Tab::Memos),
             Screen::Jobs => Some(Tab::Jobs),
             Screen::Settings => None,

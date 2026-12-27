@@ -7,7 +7,10 @@ use std::future::Future;
 #[cfg(feature = "local")]
 use crate::Audio;
 use crate::cover::PosterField;
-use crate::{Adjustments, Job, JobListEntry, NewTake, Result, Take, Track, TrackDetails, TrackId, TrackWithJob};
+use crate::{
+    Adjustments, Job, JobListEntry, NewTake, Result, Take, TakeId, TakeReviewUpdate, Track, TrackDetails, TrackId,
+    TrackWithJob,
+};
 use crate::{Preset, PresetCreate};
 
 /// What every backend offers. The futures are not `Send`, since the Web App's
@@ -58,6 +61,18 @@ pub trait Backend: Clone + 'static {
     fn backing(&self, id: TrackId) -> impl Future<Output = Result<Audio>>;
     /// Stores a Take just sung, at 44.1 kHz, and answers with it.
     fn save_take(&self, id: TrackId, take: NewTake) -> impl Future<Output = Result<Take>>;
+    /// Saves the Review screen's settings on a Take; a changed tempo is refused.
+    fn update_take_review(
+        &self,
+        id: TrackId,
+        take_id: TakeId,
+        update: TakeReviewUpdate,
+    ) -> impl Future<Output = Result<Take>>;
+    /// Deletes a Take, its WAV and every Mix rendered from it.
+    fn delete_take(&self, id: TrackId, take_id: TakeId) -> impl Future<Output = Result<()>>;
+    /// A Take's dry vocal, decoded.
+    #[cfg(feature = "local")]
+    fn take_vocal(&self, id: TrackId, take_id: TakeId) -> impl Future<Output = Result<Audio>>;
 }
 
 #[cfg(feature = "local")]
@@ -204,6 +219,15 @@ mod local {
         }
         async fn save_take(&self, id: TrackId, take: NewTake) -> Result<Take> {
             self.run(move |library| library.save_take(&id, take)).await
+        }
+        async fn update_take_review(&self, id: TrackId, take_id: TakeId, update: TakeReviewUpdate) -> Result<Take> {
+            self.run(move |library| library.update_take_review(&id, &take_id, update)).await
+        }
+        async fn delete_take(&self, id: TrackId, take_id: TakeId) -> Result<()> {
+            self.run(move |library| library.delete_take(&id, &take_id)).await
+        }
+        async fn take_vocal(&self, id: TrackId, take_id: TakeId) -> Result<Audio> {
+            self.run(move |library| library.take_vocal(&id, &take_id)).await
         }
     }
 }

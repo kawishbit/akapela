@@ -62,9 +62,10 @@ pub struct InputStatus {
     pub rms: f32,
 }
 
-/// The engine the player drives: cpal on this device, the AudioWorklet in a browser.
+/// The engine the player drives: cpal on this device, the AudioWorklet in a
+/// browser. The Review screen borrows it while the player holds nothing.
 #[derive(Clone)]
-struct Sound {
+pub(crate) struct Sound {
     #[cfg(not(target_arch = "wasm32"))]
     engine: akapela_audio::Engine,
     #[cfg(target_arch = "wasm32")]
@@ -72,7 +73,7 @@ struct Sound {
 }
 
 impl Sound {
-    fn load(&self, audio: Audio, adjustments: Adjustments) {
+    pub(crate) fn load(&self, audio: Audio, adjustments: Adjustments) {
         #[cfg(not(target_arch = "wasm32"))]
         self.engine.load(audio, adjustments.stretch());
         #[cfg(target_arch = "wasm32")]
@@ -83,7 +84,7 @@ impl Sound {
         self.engine.set_effects(adjustments.backing_effects());
     }
 
-    fn play(&self) -> Result<(), String> {
+    pub(crate) fn play(&self) -> Result<(), String> {
         #[cfg(not(target_arch = "wasm32"))]
         {
             self.engine.play();
@@ -94,20 +95,20 @@ impl Sound {
     }
 
     /// Pitch, tempo and the Backing Track's Effects, heard within the next block.
-    fn adjust(&self, adjustments: Adjustments) {
+    pub(crate) fn adjust(&self, adjustments: Adjustments) {
         self.engine.adjust(adjustments.stretch());
         self.engine.set_effects(adjustments.backing_effects());
     }
 
-    fn pause(&self) {
+    pub(crate) fn pause(&self) {
         self.engine.pause();
     }
 
-    fn stop(&self) {
+    pub(crate) fn stop(&self) {
         self.engine.stop();
     }
 
-    fn seek(&self, seconds: f64) -> Result<(), String> {
+    pub(crate) fn seek(&self, seconds: f64) -> Result<(), String> {
         #[cfg(not(target_arch = "wasm32"))]
         {
             self.engine.seek(seconds);
@@ -121,8 +122,44 @@ impl Sound {
         self.engine.set_volume(volume as f32);
     }
 
-    fn status(&self) -> akapela_audio::Status {
+    pub(crate) fn status(&self) -> akapela_audio::Status {
         self.engine.status()
+    }
+
+    /// A Take's vocal made ready for this output. Resampling takes a while,
+    /// so natively it runs off the page's thread.
+    pub(crate) async fn prepare_vocal(
+        &self,
+        vocal: akapela_audio::Vocal,
+    ) -> Result<std::sync::Arc<akapela_audio::PreparedVocal>, String> {
+        let rate = self.engine.output_rate();
+        if rate == 0 {
+            return Err("no output device".into());
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            tokio::task::spawn_blocking(move || akapela_audio::PreparedVocal::new(vocal, rate))
+                .await
+                .map_err(|e| e.to_string())?
+        }
+        #[cfg(target_arch = "wasm32")]
+        akapela_audio::PreparedVocal::new(vocal, rate)
+    }
+
+    /// Plays a prepared vocal over the Backing Track, or none.
+    pub(crate) fn load_vocal(&self, vocal: Option<std::sync::Arc<akapela_audio::PreparedVocal>>) -> Result<(), String> {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.engine.load_vocal(vocal);
+            Ok(())
+        }
+        #[cfg(target_arch = "wasm32")]
+        self.engine.load_vocal(vocal)
+    }
+
+    /// The nudge, the gains and the vocal's Effects, heard within a block.
+    pub(crate) fn set_vocal_mix(&self, mix: akapela_audio::VocalMix) {
+        self.engine.set_vocal_mix(mix);
     }
 }
 
@@ -131,7 +168,7 @@ pub type CapturedTake = akapela_audio::Take;
 
 /// The Backing Track's master, decoded: on this device by the Library, in a
 /// browser by the browser's own decoder.
-async fn load_backing(backend: &AppBackend, id: TrackId) -> akapela_core::Result<Audio> {
+pub(crate) async fn load_backing(backend: &AppBackend, id: TrackId) -> akapela_core::Result<Audio> {
     #[cfg(not(target_arch = "wasm32"))]
     {
         akapela_core::Backend::backing(backend, id).await
@@ -431,6 +468,13 @@ impl Player {
     #[cfg(target_arch = "wasm32")]
     pub fn close_microphone(self) {
         self.sound.read().engine.close_microphone();
+    }
+
+    /// The engine, for the Review screen: it drops the player's Track
+    /// first, since one engine owns the speakers at a time.
+    pub(crate) fn lend_sound(self) -> Sound {
+        self.close();
+        self.sound.read().clone()
     }
 
     /// Drops the current Track: it was deleted.

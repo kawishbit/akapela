@@ -11,7 +11,7 @@ use akapela_core::{
 };
 #[cfg(not(target_arch = "wasm32"))]
 use akapela_core::{Audio, Library, LocalBackend, Services};
-use akapela_core::{NewTake, Preset, PresetCreate};
+use akapela_core::{NewTake, Preset, PresetCreate, TakeId, TakeReviewUpdate};
 
 #[derive(Clone, PartialEq)]
 pub enum AppBackend {
@@ -138,5 +138,15 @@ impl Backend for AppBackend {
     }
     async fn save_take(&self, id: TrackId, take: NewTake) -> Result<Take> {
         each!(self, backend => backend.save_take(id, take).await)
+    }
+    async fn update_take_review(&self, id: TrackId, take_id: TakeId, update: TakeReviewUpdate) -> Result<Take> {
+        each!(self, backend => backend.update_take_review(id, take_id, update).await)
+    }
+    async fn delete_take(&self, id: TrackId, take_id: TakeId) -> Result<()> {
+        each!(self, backend => backend.delete_take(id, take_id).await)
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    async fn take_vocal(&self, id: TrackId, take_id: TakeId) -> Result<Audio> {
+        each!(self, backend => backend.take_vocal(id, take_id).await)
     }
 }

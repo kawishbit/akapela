@@ -97,6 +97,14 @@ pub mod paths {
         format!("/api/tracks/{id}/takes")
     }
 
+    pub fn track_take(id: &str, take_id: &str) -> String {
+        format!("/api/tracks/{id}/takes/{take_id}")
+    }
+
+    pub fn track_take_audio(id: &str, take_id: &str) -> String {
+        format!("/api/tracks/{id}/takes/{take_id}/audio")
+    }
+
     pub fn track_backing(id: &str) -> String {
         format!("/api/tracks/{id}/backing")
     }

@@ -7,7 +7,8 @@ use serde::de::DeserializeOwned;
 use crate::Audio;
 use crate::api::{ErrorBody, VersionInfo, paths};
 use crate::{
-    Adjustments, Backend, Error, Job, JobListEntry, NewTake, Result, Take, Track, TrackDetails, TrackId, TrackWithJob,
+    Adjustments, Backend, Error, Job, JobListEntry, NewTake, Result, Take, TakeId, TakeReviewUpdate, Track,
+    TrackDetails, TrackId, TrackWithJob,
 };
 
 #[derive(Clone)]
@@ -46,6 +47,16 @@ impl RemoteBackend {
             .bytes()
             .await
             .map_err(|error| Error::unexpected(format!("The Backing Track did not arrive whole: {error}")))?;
+        Ok(bytes.to_vec())
+    }
+
+    /// A Take's dry vocal WAV as the Server stores it, undecoded.
+    pub async fn take_audio(&self, id: &TrackId, take_id: &TakeId) -> Result<Vec<u8>> {
+        let response = self.send(self.request(Method::GET, &paths::track_take_audio(&id.0, &take_id.0))).await?;
+        let bytes = response
+            .bytes()
+            .await
+            .map_err(|error| Error::unexpected(format!("The Take did not arrive whole: {error}")))?;
         Ok(bytes.to_vec())
     }
 
@@ -188,6 +199,20 @@ impl Backend for RemoteBackend {
     #[cfg(feature = "local")]
     async fn backing(&self, id: TrackId) -> Result<Audio> {
         crate::decode::bytes(self.audio_file(&id, crate::TrackAudioFile::Original).await?)
+    }
+
+    async fn update_take_review(&self, id: TrackId, take_id: TakeId, update: TakeReviewUpdate) -> Result<Take> {
+        self.json(self.request(Method::PUT, &paths::track_take(&id.0, &take_id.0)).json(&update)).await
+    }
+
+    async fn delete_take(&self, id: TrackId, take_id: TakeId) -> Result<()> {
+        self.send(self.request(Method::DELETE, &paths::track_take(&id.0, &take_id.0))).await?;
+        Ok(())
+    }
+
+    #[cfg(feature = "local")]
+    async fn take_vocal(&self, id: TrackId, take_id: TakeId) -> Result<Audio> {
+        crate::decode::bytes(self.take_audio(&id, &take_id).await?)
     }
 
     async fn save_take(&self, id: TrackId, take: NewTake) -> Result<Take> {

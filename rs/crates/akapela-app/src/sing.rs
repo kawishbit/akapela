@@ -135,6 +135,15 @@ fn SingLoaded(track: Track) -> Element {
     let recorder = use_recorder(defaults.mic_processing_default, defaults.monitoring_default);
     #[cfg(not(target_arch = "wasm32"))]
     use_hook(move || recorder.prepare(prefs));
+    // A saved Take lands on its Review screen rather than staying here.
+    use_effect({
+        let id = track.id.clone();
+        move || {
+            if let Some(take) = recorder.state.read().saved_take.clone() {
+                screen.set(Screen::Review(id.clone(), take.id));
+            }
+        }
+    });
     // The position shown while the thumb is dragged, before the seek is committed.
     let mut scrubbing = use_signal(|| None::<i64>);
 

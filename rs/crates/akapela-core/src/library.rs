@@ -23,8 +23,8 @@ use serde_json::Value;
 use crate::{
     Adjustments, Audio, AudioFormat, BackingSource, EffectsTarget, Error, ErrorCode, ImportState, Job, JobState,
     JobType, Lyrics, LyricsKind, LyricsProviderName, Mix, NewTake, Preset, QueueEntry, Result, SeparationModel,
-    SeparationState, Settings, SourceKind, StemLevels, Take, TakeId, TakeUploadMeta, Track, TrackId, TrackSong, decode,
-    migrate,
+    SeparationState, Settings, SourceKind, StemLevels, Take, TakeId, TakeReviewUpdate, TakeUploadMeta, Track, TrackId,
+    TrackSong, decode, migrate,
 };
 
 /// The database file, named as the Nuxt app named it.
@@ -290,6 +290,79 @@ impl Library {
         )
     }
 
+    /// One Take of a Track. A Take of another Track is not found.
+    pub fn take(&self, track_id: &TrackId, take_id: &TakeId) -> Result<Take> {
+        self.track(track_id)?;
+        let db = self.db.lock().unwrap();
+        db.query_row(
+            &format!("SELECT {TAKE_COLUMNS} FROM takes WHERE id = ?1 AND track_id = ?2"),
+            [&take_id.0, &track_id.0],
+            take_from_row,
+        )
+        .optional()
+        .map_err(database)?
+        .ok_or_else(take_not_found)
+    }
+
+    /// Saves the Review screen's settings on a Take. Tempo is locked to
+    /// what the Take was sung at; Stem Levels left out stay the Take's own.
+    pub fn update_take_review(&self, track_id: &TrackId, take_id: &TakeId, update: TakeReviewUpdate) -> Result<Take> {
+        let take = self.take(track_id, take_id)?;
+        if update.adjustments.tempo_percent != take.adjustments.tempo_percent {
+            return Err(Error::new(ErrorCode::tempoLocked, crate::take::TAKE_TEMPO_LOCKED_MESSAGE));
+        }
+        let saved = Take {
+            latency_nudge_ms: update.latency_nudge_ms,
+            vocal_gain: update.vocal_gain,
+            backing_gain: update.backing_gain,
+            adjustments: update.adjustments,
+            stem_levels: update.stem_levels.unwrap_or(take.stem_levels),
+            updated_at: now_ms(),
+            ..take
+        };
+        self.db
+            .lock()
+            .unwrap()
+            .execute(
+                "UPDATE takes SET latency_nudge_ms = ?1, vocal_gain = ?2, backing_gain = ?3, adjustments = ?4,
+                 stem_levels = ?5, updated_at = ?6 WHERE id = ?7",
+                params![
+                    saved.latency_nudge_ms,
+                    saved.vocal_gain,
+                    saved.backing_gain,
+                    serde_json::to_string(&saved.adjustments)?,
+                    serde_json::to_string(&saved.stem_levels)?,
+                    saved.updated_at,
+                    saved.id.0
+                ],
+            )
+            .map_err(database)?;
+        Ok(saved)
+    }
+
+    /// Deletes a Take: its row and WAV, and every Mix rendered from it. The
+    /// Mix rows go with the Take's; their files are removed here.
+    pub fn delete_take(&self, track_id: &TrackId, take_id: &TakeId) -> Result<()> {
+        let take = self.take(track_id, take_id)?;
+        let mix_files: Vec<String> =
+            self.mixes(take_id)?.into_iter().flat_map(|mix| [mix.mp3_path, mix.wav_path]).flatten().collect();
+        self.db.lock().unwrap().execute("DELETE FROM takes WHERE id = ?1", [&take_id.0]).map_err(database)?;
+        let dir = self.track_dir(track_id);
+        for file in std::iter::once(&take.file_path).chain(&mix_files) {
+            match std::fs::remove_file(dir.join(file)) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// A Take's dry vocal, decoded, for the Review screen.
+    pub fn take_vocal(&self, track_id: &TrackId, take_id: &TakeId) -> Result<Audio> {
+        let take = self.take(track_id, take_id)?;
+        decode::file(self.take_path(&take))
+    }
+
     /// Where a Take's vocal is stored.
     pub fn take_path(&self, take: &Take) -> PathBuf {
         self.track_dir(&take.track_id).join(&take.file_path)
@@ -394,6 +467,10 @@ pub(crate) fn database(error: rusqlite::Error) -> Error {
 
 pub(crate) fn track_not_found() -> Error {
     Error::new(ErrorCode::trackNotFound, "Track not found")
+}
+
+pub(crate) fn take_not_found() -> Error {
+    Error::new(ErrorCode::takeNotFound, "Take not found")
 }
 
 fn conversion(index: usize, kind: Type, message: String) -> rusqlite::Error {

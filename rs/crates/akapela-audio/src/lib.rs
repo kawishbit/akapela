@@ -25,6 +25,9 @@ pub use native::Engine;
 #[cfg(target_os = "android")]
 pub mod android;
 
+mod vocal;
+pub use vocal::{PreparedVocal, Vocal, VocalMix};
+
 #[cfg(target_arch = "wasm32")]
 mod web;
 #[cfg(target_arch = "wasm32")]

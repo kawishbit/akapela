@@ -19,7 +19,8 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use wasm_bindgen::{JsCast, JsValue, prelude::Closure};
 use wasm_bindgen_futures::JsFuture;
 
-use crate::{InputDevice, MicrophoneError, Status, Take};
+use crate::vocal::{Controls, Voice, pack, unpack};
+use crate::{InputDevice, MicrophoneError, PreparedVocal, Status, Take, VocalMix};
 
 const OUTPUT_RATE: u32 = 48_000;
 const CAPTURE_WORKLET: &str = include_str!("capture-worklet.js");
@@ -56,14 +57,6 @@ impl Default for Playback {
             error: Mutex::new(None),
         }
     }
-}
-
-fn pack(effects: Effects) -> u64 {
-    ((effects.reverb_amount as u32 as u64) << 32) | effects.lowpass_hz as u32 as u64
-}
-
-fn unpack(bits: u64) -> Effects {
-    Effects { reverb_amount: (bits >> 32) as u32 as i32, lowpass_hz: bits as u32 as i32 }
 }
 
 impl Playback {
@@ -123,6 +116,9 @@ struct Inner {
     /// Kept alive for as long as the microphone is open.
     mic: RefCell<Option<Mic>>,
     monitoring: Cell<bool>,
+    /// A Take's vocal to play over the Backing Track, from the next `play`.
+    vocal: RefCell<Option<Arc<PreparedVocal>>>,
+    vocal_controls: Arc<Controls>,
 }
 
 /// The browser engine. Cheap to clone; not `Send`, since it lives on the page.
@@ -149,6 +145,8 @@ impl WebEngine {
             capture: Rc::new(RefCell::new(Capture::default())),
             mic: RefCell::new(None),
             monitoring: Cell::new(false),
+            vocal: RefCell::new(None),
+            vocal_controls: Arc::new(Controls::new()),
         }))
     }
 
@@ -196,6 +194,27 @@ impl WebEngine {
         self.0.playback.effects_version.fetch_add(1, Ordering::Release);
     }
 
+    /// The rate a vocal is prepared at.
+    pub fn output_rate(&self) -> u32 {
+        OUTPUT_RATE
+    }
+
+    /// Plays a Take's vocal over the Backing Track, placed against its song
+    /// position, or stops playing one. Heard at once if playing.
+    pub fn load_vocal(&self, vocal: Option<Arc<PreparedVocal>>) -> Result<(), String> {
+        *self.0.vocal.borrow_mut() = vocal;
+        if self.playing() {
+            self.pause();
+            self.play()?;
+        }
+        Ok(())
+    }
+
+    /// The nudge, the two gains and the vocal's Effects, heard within a block.
+    pub fn set_vocal_mix(&self, mix: VocalMix) {
+        self.0.vocal_controls.set(mix);
+    }
+
     /// Plays the Backing Track from where it was paused or sought to; from the
     /// start once it has played to the end. Call from a click: browsers only
     /// start audio after a user gesture.
@@ -221,6 +240,12 @@ impl WebEngine {
             None => Impulse::large_hall(OUTPUT_RATE)?,
         };
         *self.0.impulse.borrow_mut() = Some(impulse.clone());
+        let mut voice = self
+            .0
+            .vocal
+            .borrow()
+            .clone()
+            .map(|vocal| Voice::new(vocal, self.0.vocal_controls.clone(), impulse.clone()));
         let mut chain = EffectsChain::new(impulse, 2);
         let shared = self.0.playback.clone();
         chain.set(unpack(shared.effects.load(Ordering::Relaxed)));
@@ -249,6 +274,7 @@ impl WebEngine {
                         let _ = stretcher.set(callback_shared.load());
                     }
                     let frames = data.len() / 2;
+                    let song_seconds = stretcher.position_seconds();
                     let written = if source_channels == 2 {
                         stretcher.pull(data).unwrap_or(0)
                     } else {
@@ -266,6 +292,9 @@ impl WebEngine {
                         chain.set(unpack(callback_shared.effects.load(Ordering::Relaxed)));
                     }
                     chain.process(&mut data[..written * 2]);
+                    if let Some(voice) = voice.as_mut() {
+                        voice.mix(data, song_seconds);
+                    }
                     let gain = f32::from_bits(callback_shared.volume.load(Ordering::Relaxed));
                     if gain != 1.0 {
                         data.iter_mut().for_each(|sample| *sample *= gain);

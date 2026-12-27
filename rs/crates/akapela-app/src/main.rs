@@ -5,6 +5,7 @@ mod adjustments;
 mod backend;
 #[cfg(not(target_arch = "wasm32"))]
 mod bring_over;
+mod dates;
 mod device;
 #[cfg(test)]
 mod i18n_keys;
@@ -15,8 +16,10 @@ mod library;
 mod player;
 mod player_bar;
 mod recorder;
+mod review;
 mod shell;
 mod sing;
+mod takes_panel;
 mod timer;
 mod track;
 mod track_edit;
@@ -178,6 +181,7 @@ fn Shell(backend: AppBackend) -> Element {
     if let Screen::Sing(id) = &current {
         return rsx! { sing::SingScreen { key: "{id}", id: id.clone() } };
     }
+    let reviewing = matches!(current, Screen::Review(..));
     rsx! {
         importer::DropZone {
             AppHeader { onimport: move |_| importer.open() }
@@ -188,9 +192,13 @@ fn Shell(backend: AppBackend) -> Element {
                 Screen::Jobs => rsx! { jobs::JobsPage {} },
                 Screen::Settings => rsx! { SettingsPage {} },
                 Screen::Track(id) => rsx! { track::TrackPage { key: "{id}", id } },
+                Screen::Review(id, take_id) => rsx! { review::ReviewScreen { key: "{take_id}", id, take_id } },
                 Screen::Sing(_) => rsx! {},
             }
-            player_bar::PlayerBar {}
+            // The Review screen plays the Take itself; the player bar would only conflict with it.
+            if !reviewing {
+                player_bar::PlayerBar {}
+            }
             MobileTabs {}
             importer::ImportDialog {}
         }

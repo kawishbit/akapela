@@ -1,8 +1,12 @@
-//! A Track's Takes: `GET` lists them, `POST` uploads one just sung.
+//! A Track's Takes: `GET` lists them, `POST` uploads one just sung; one
+//! Take is reviewed with `PUT`, deleted with `DELETE`, and heard at `/audio`.
 
-use akapela_core::{Backend, Error, ErrorCode, INVALID_TAKE_META_MESSAGE, LocalBackend, TakeUploadMeta, TrackId};
+use akapela_core::{
+    Backend, Error, ErrorCode, INVALID_TAKE_META_MESSAGE, INVALID_TAKE_REVIEW_MESSAGE, LocalBackend, TakeId,
+    TakeReviewUpdate, TakeUploadMeta, TrackId,
+};
 use axum::extract::{DefaultBodyLimit, Multipart, Path, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
@@ -14,7 +18,43 @@ use crate::{ApiError, ApiResult};
 const MAX_TAKE_BYTES: usize = 1024 * 1024 * 1024;
 
 pub fn routes() -> Router<LocalBackend> {
-    Router::new().route("/api/tracks/{id}/takes", get(list).post(upload).layer(DefaultBodyLimit::max(MAX_TAKE_BYTES)))
+    Router::new()
+        .route("/api/tracks/{id}/takes", get(list).post(upload).layer(DefaultBodyLimit::max(MAX_TAKE_BYTES)))
+        .route("/api/tracks/{id}/takes/{take_id}", axum::routing::put(review).delete(delete))
+        .route("/api/tracks/{id}/takes/{take_id}/audio", get(audio))
+}
+
+/// Saves the Review screen's settings. A tempo other than the Take's own is `tempoLocked`.
+async fn review(
+    State(backend): State<LocalBackend>,
+    Path((id, take_id)): Path<(String, String)>,
+    body: Option<Json<Value>>,
+) -> ApiResult<Response> {
+    let (id, take_id) = (TrackId(id), TakeId(take_id));
+    backend.library().take(&id, &take_id)?;
+    let body = body.map(|Json(body)| body).ok_or_else(|| ApiError(Error::invalid(INVALID_TAKE_REVIEW_MESSAGE)))?;
+    let update = TakeReviewUpdate::parse(&body)?;
+    Ok(Json(backend.update_take_review(id, take_id, update).await?).into_response())
+}
+
+/// Deletes a Take and every Mix rendered from it. Answers 204.
+async fn delete(
+    State(backend): State<LocalBackend>,
+    Path((id, take_id)): Path<(String, String)>,
+) -> ApiResult<Response> {
+    backend.delete_take(TrackId(id), TakeId(take_id)).await?;
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+/// A Take's dry vocal WAV, range-enabled like the Backing Track.
+async fn audio(
+    State(backend): State<LocalBackend>,
+    Path((id, take_id)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> ApiResult<Response> {
+    let library = backend.library();
+    let take = library.take(&TrackId(id), &TakeId(take_id))?;
+    crate::files::send_file(&library.take_path(&take), "audio/wav", &headers).await
 }
 
 /// Every Take of a Track, newest first.
