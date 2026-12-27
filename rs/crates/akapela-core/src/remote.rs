@@ -148,6 +148,19 @@ impl Backend for RemoteBackend {
         self.json(self.request(Method::GET, &paths::with_id(paths::TRACK_POSTER_FIELD, &id.0))).await
     }
 
+    async fn import_link(&self, url: String) -> Result<TrackWithJob> {
+        self.json(self.request(Method::POST, paths::TRACKS).json(&serde_json::json!({ "url": url }))).await
+    }
+
+    async fn update_yt_dlp(&self) -> Result<String> {
+        #[derive(serde::Deserialize)]
+        struct Updated {
+            version: String,
+        }
+        let updated: Updated = self.json(self.request(Method::POST, paths::TOOLS_YT_DLP)).await?;
+        Ok(updated.version)
+    }
+
     async fn retry_import(&self, id: TrackId, url: Option<String>) -> Result<TrackWithJob> {
         let request = self.request(Method::POST, &paths::with_id(paths::TRACK_RETRY, &id.0));
         let request = match url {

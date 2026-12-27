@@ -29,7 +29,9 @@ impl AppBackend {
         }
         let library = Library::open(&data_dir)
             .map_err(|error| format!("Could not open the Library in {}: {error}", data_dir.display()))?;
-        let backend = LocalBackend::new(library, Services::from_env());
+        // The App keeps its own yt-dlp and Deno beside the Library, fetched the first time a link is imported.
+        let tools = akapela_core::tools::ToolPaths::managed(data_dir.join(akapela_core::tools::TOOLS_DIRNAME));
+        let backend = LocalBackend::new(library, Services::from_env(tools));
         // A Standalone App runs its own Jobs.
         backend.runner().start().map_err(|error| format!("Could not start the Jobs: {error}"))?;
         Ok(AppBackend::Local(backend))
@@ -109,6 +111,12 @@ impl Backend for AppBackend {
     }
     async fn replace_cover(&self, id: TrackId, bytes: Vec<u8>) -> Result<TrackWithJob> {
         each!(self, backend => backend.replace_cover(id, bytes).await)
+    }
+    async fn import_link(&self, url: String) -> Result<TrackWithJob> {
+        each!(self, backend => backend.import_link(url).await)
+    }
+    async fn update_yt_dlp(&self) -> Result<String> {
+        each!(self, backend => backend.update_yt_dlp().await)
     }
     async fn retry_import(&self, id: TrackId, url: Option<String>) -> Result<TrackWithJob> {
         each!(self, backend => backend.retry_import(id, url).await)

@@ -19,7 +19,7 @@ use crate::library::{JOB_COLUMNS, database, job_from_row, new_id, now_ms};
 
 use crate::{
     Error, ErrorCode, INSTRUMENTAL_BASENAME, Job, JobListEntry, JobState, JobTake, JobTrack, JobType, Lane, Library,
-    PlaylistImportLabel, Result, SeparationModel, TrackId,
+    PlaylistImportLabel, Result, SeparationModel, Services, TrackId,
 };
 
 /// What to enqueue.
@@ -430,6 +430,8 @@ impl Library {
 pub struct JobContext<'a> {
     pub job: &'a Job,
     pub library: &'a Library,
+    /// Everything outside the Library: yt-dlp, album art, Lyrics Providers.
+    pub services: &'a Services,
     cancel: &'a Cancel,
 }
 
@@ -476,6 +478,7 @@ struct Cancel {
 /// carries out what the singer asks of them.
 pub struct Jobs {
     library: Arc<Library>,
+    services: Services,
     handlers: HashMap<JobType, Arc<dyn JobHandler>>,
     running: Mutex<HashMap<String, Arc<Cancel>>>,
     /// Woken on every enqueue, so an idle Lane starts at once rather than at its next poll.
@@ -487,9 +490,15 @@ pub struct Jobs {
 const IDLE_POLL: Duration = Duration::from_millis(1000);
 
 impl Jobs {
+    /// Jobs with nothing outside the Library: a YouTube import fails, as it would offline.
     pub fn new(library: Arc<Library>) -> Jobs {
+        Jobs::with_services(library, Services::offline())
+    }
+
+    pub fn with_services(library: Arc<Library>, services: Services) -> Jobs {
         let mut jobs = Jobs {
             library,
+            services,
             handlers: HashMap::new(),
             running: Mutex::new(HashMap::new()),
             wake: (Mutex::new(0), Condvar::new()),
@@ -530,7 +539,7 @@ impl Jobs {
         let cancel = Arc::new(Cancel::default());
         self.running.lock().unwrap().insert(job.id.clone(), cancel.clone());
 
-        let ctx = JobContext { job: &job, library: &self.library, cancel: &cancel };
+        let ctx = JobContext { job: &job, library: &self.library, services: &self.services, cancel: &cancel };
         let outcome = match self.handlers.get(&job.job_type) {
             Some(handler) => {
                 // A handler that panics fails its Job rather than taking its Lane down.

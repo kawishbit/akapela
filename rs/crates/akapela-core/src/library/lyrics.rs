@@ -333,7 +333,7 @@ pub async fn confirm_song(
 /// Puts album art on the Track's cover, unless the singer picked a cover of
 /// their own. Art that will not load, or is not an image, leaves the cover
 /// alone: the Song is confirmed all the same.
-async fn with_album_art(library: &Library, services: &Services, id: &TrackId, url: &str) -> Result<()> {
+pub(super) async fn with_album_art(library: &Library, services: &Services, id: &TrackId, url: &str) -> Result<()> {
     if library.track(id)?.cover_edited {
         return Ok(());
     }

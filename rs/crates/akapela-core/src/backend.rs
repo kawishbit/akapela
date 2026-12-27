@@ -32,6 +32,10 @@ pub trait Backend: Clone + 'static {
     fn save_track_details(&self, id: TrackId, details: TrackDetails) -> impl Future<Output = Result<TrackWithJob>>;
     /// Gives a Track cover art the singer picked: a PNG, JPEG or WebP.
     fn replace_cover(&self, id: TrackId, bytes: Vec<u8>) -> impl Future<Output = Result<TrackWithJob>>;
+    /// Starts importing a YouTube video as a new Track, imported by an `import` Job.
+    fn import_link(&self, url: String) -> impl Future<Output = Result<TrackWithJob>>;
+    /// Replaces this Akapela's yt-dlp with the latest release; answers the version that landed.
+    fn update_yt_dlp(&self) -> impl Future<Output = Result<String>>;
     /// Imports a failed Track again; one that found nothing on YouTube takes a link.
     fn retry_import(&self, id: TrackId, url: Option<String>) -> impl Future<Output = Result<TrackWithJob>>;
     /// What the Track page's poster paints below the cover; None without one.
@@ -151,7 +155,7 @@ mod local {
     impl LocalBackend {
         pub fn new(library: Library, services: Services) -> LocalBackend {
             let library = Arc::new(library);
-            let jobs = Arc::new(Jobs::new(library.clone()));
+            let jobs = Arc::new(Jobs::with_services(library.clone(), services.clone()));
             LocalBackend { library, jobs, services }
         }
 
@@ -232,6 +236,15 @@ mod local {
         }
         async fn replace_cover(&self, id: TrackId, bytes: Vec<u8>) -> Result<TrackWithJob> {
             self.run(move |library| library.replace_cover_with_upload(&id, &bytes)).await
+        }
+        async fn import_link(&self, url: String) -> Result<TrackWithJob> {
+            let track = self.run(move |library| library.start_youtube(&url)).await?;
+            self.jobs.wake();
+            Ok(track)
+        }
+        async fn update_yt_dlp(&self) -> Result<String> {
+            let services = self.services.clone();
+            self.run(move |_| services.sources.update()).await
         }
         async fn retry_import(&self, id: TrackId, url: Option<String>) -> Result<TrackWithJob> {
             let track = self.run(move |library| library.retry_import(&id, url.as_deref())).await?;

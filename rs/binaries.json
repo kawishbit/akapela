@@ -1,0 +1,55 @@
+{
+  "$comment": [
+    "The programs Akapela runs but does not build: yt-dlp, and Deno, the JavaScript runtime yt-dlp needs",
+    "to solve YouTube's player challenges. Each platform names one immutable release asset and the SHA-256",
+    "it must have; `cargo run -p akapela-server --bin fetch-binaries` downloads them and fails loudly on a",
+    "mismatch. The checksums are the publishers' own (yt-dlp's SHA2-256SUMS, Deno's .sha256sum files).",
+    "To move a pin, change the version and every url and sha256 together."
+  ],
+  "yt-dlp": {
+    "version": "2026.12.12",
+    "platforms": {
+      "windows-x86_64": {
+        "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp.exe",
+        "sha256": "4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6"
+      },
+      "macos-aarch64": {
+        "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp_macos",
+        "sha256": "1f5896e8d8f6a29c97ce1b9831923284cbe852d086a52b9d7286065e5bbed619"
+      },
+      "linux-x86_64": {
+        "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp_linux",
+        "sha256": "57fb976d662123be366065e364f0f4a8924007c2988c7b1ca3b309201333cc7a"
+      },
+      "linux-aarch64": {
+        "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp_linux_aarch64",
+        "sha256": "13bfe554bc33a4c476a57f95484ddc3003a67d57381002ce2193005b84cbb81a"
+      }
+    }
+  },
+  "deno": {
+    "version": "2.9.10",
+    "platforms": {
+      "windows-x86_64": {
+        "url": "https://github.com/denoland/deno/releases/download/v2.9.10/deno-x86_64-pc-windows-msvc.zip",
+        "sha256": "a450f28de01bcad49005eb4a1963883e871c19a0a1f642292882e5d079f3482d",
+        "member": "deno.exe"
+      },
+      "macos-aarch64": {
+        "url": "https://github.com/denoland/deno/releases/download/v2.9.10/deno-aarch64-apple-darwin.zip",
+        "sha256": "ca251cc3a3e5372d6e3e45fe897f618b85b810996d23397d5c07c2581e7d0b85",
+        "member": "deno"
+      },
+      "linux-x86_64": {
+        "url": "https://github.com/denoland/deno/releases/download/v2.9.10/deno-x86_64-unknown-linux-gnu.zip",
+        "sha256": "8ce63c0f2940d01c56d01c24669876398f2308ace98791f0648e882e09cb2b63",
+        "member": "deno"
+      },
+      "linux-aarch64": {
+        "url": "https://github.com/denoland/deno/releases/download/v2.9.10/deno-aarch64-unknown-linux-gnu.zip",
+        "sha256": "1bd35139f9c0834e9b79d251584109cbe645954262f6378de313dae527d98e2c",
+        "member": "deno"
+      }
+    }
+  }
+}

@@ -250,6 +250,10 @@ pub struct SongSearch {
 pub struct LyricsSettings {
     pub default_lyrics_provider: LyricsProviderName,
     pub lyrics_providers: Vec<LyricsProviderName>,
+    /// Whether Settings may replace this Akapela's yt-dlp: true where it keeps
+    /// its own copy, false where an image bakes one in.
+    #[serde(default)]
+    pub yt_dlp_updatable: bool,
 }
 
 #[cfg(test)]

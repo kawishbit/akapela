@@ -63,6 +63,13 @@ upgrades an older library it copies the database into `backups/` there, and says
 Lyrics come from LRCLIB, which needs no account. Set `AKAPELA_GENIUS_TOKEN` to a Genius API
 token to offer Genius as well; the App reads it too, for its own library.
 
+Importing from YouTube runs yt-dlp, with Deno as the JavaScript runtime YouTube now needs. The
+Server finds both on `PATH`, or where `AKAPELA_YTDLP` and `AKAPELA_JS_RUNTIME` point. The
+versions Akapela is tested with are pinned, with their SHA-256, in `binaries.json`;
+`cargo run -p akapela-server --bin fetch-binaries -- <dir> [platform]` downloads and checks them
+(a mismatch fails). The desktop App needs none of this: it fetches the pinned pair into its
+library's `cache/bin` the first time a link is imported, and Settings can update yt-dlp there.
+
 Open `http://localhost:3000`. Singing needs `localhost` or `https://`: a browser only grants
 the microphone to a secure context. The page must be cross-origin isolated
 (`crossOriginIsolated` is `true`), which the Server's COOP/COEP headers do.

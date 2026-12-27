@@ -87,6 +87,28 @@ impl Library {
         written
     }
 
+    /// Starts importing a YouTube video as a new Track: titled with a stand-in
+    /// until its `import` Job has read the video's own title and thumbnail,
+    /// which it does before downloading, so the card fills in early.
+    /// The caller wakes the Job runner.
+    pub fn start_youtube(&self, url: &str) -> Result<TrackWithJob> {
+        let video = crate::youtube_video_id(url)
+            .ok_or_else(|| Error::new(ErrorCode::invalidYoutubeUrl, crate::INVALID_YOUTUBE_URL_MESSAGE))?;
+        let id = TrackId(new_id());
+        let dir = self.track_dir(&id);
+        std::fs::create_dir_all(&dir)?;
+        let started = self.start_import(
+            &id,
+            &crate::youtube_placeholder_title(&video),
+            SourceKind::Youtube,
+            &crate::canonical_youtube_url(&video),
+        );
+        if started.is_err() {
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+        started
+    }
+
     /// Inserts an `importing` Track with a placeholder cover and queues the
     /// Job that imports it, together, so neither is ever there without the other.
     fn start_import(&self, id: &TrackId, title: &str, kind: SourceKind, source_ref: &str) -> Result<TrackWithJob> {
@@ -275,19 +297,36 @@ pub(crate) fn run_import(ctx: &JobContext) -> Result<()> {
     outcome
 }
 
+// Progress milestones. A YouTube download fills the gap between the first two.
+const PROGRESS_SOURCE_KNOWN: f64 = 10.0;
+const PROGRESS_AUDIO_ON_DISK: f64 = 50.0;
+const PROGRESS_NORMALIZED: f64 = 80.0;
+
 fn import_upload(ctx: &JobContext, id: &TrackId) -> Result<()> {
     let library = ctx.library;
     let track = library.track(id)?;
-    if track.source_kind != SourceKind::Upload {
-        return Err(Error::unexpected("YouTube imports are not available in this build yet"));
-    }
     let dir = library.track_dir(id);
-    let original = crate::UPLOAD_EXTENSIONS
-        .iter()
-        .map(|extension| dir.join(format!("original.{extension}")))
-        .find(|path| path.exists())
-        .ok_or_else(|| Error::new(ErrorCode::sourceNotFound, "The uploaded file is missing"))?;
-    ctx.progress(10.0)?;
+    let original = match track.source_kind {
+        SourceKind::Upload => {
+            let original = crate::UPLOAD_EXTENSIONS
+                .iter()
+                .map(|extension| dir.join(format!("original.{extension}")))
+                .find(|path| path.exists())
+                .ok_or_else(|| Error::new(ErrorCode::sourceNotFound, "The uploaded file is missing"))?;
+            ctx.progress(PROGRESS_SOURCE_KNOWN)?;
+            original
+        }
+        SourceKind::Youtube => {
+            // A Playlist Import's Track that found nothing has no link; the singer gives it one.
+            if track.source_ref.is_empty() {
+                return Err(Error::new(ErrorCode::youtubeLinkNeeded, "Paste a YouTube link to import this Track from"));
+            }
+            match fetch_from_youtube(ctx, id, &track.source_ref, &dir)? {
+                Some(original) => original,
+                None => return Ok(()),
+            }
+        }
+    };
 
     let audio = decode::file(&original)?
         .to_backing_layout()
@@ -297,7 +336,7 @@ fn import_upload(ctx: &JobContext, id: &TrackId) -> Result<()> {
     }
     let format = library.settings()?.audio_format;
     let backing = audio_files::store(&dir, BACKING_BASENAME, &audio, format)?;
-    ctx.progress(80.0)?;
+    ctx.progress(PROGRESS_NORMALIZED)?;
 
     let duration = audio_files::duration_ms(&backing)?;
     // Deleted or cancelled while it was being written: what was written goes with it.
@@ -306,6 +345,62 @@ fn import_upload(ctx: &JobContext, id: &TrackId) -> Result<()> {
         return Ok(());
     }
     library.set_import_state(id, ImportState::Ready, Some(duration))
+}
+
+/// The video's title, length and thumbnail onto the Track first, then its
+/// audio, with the download's progress on the Job. A title or cover the
+/// singer set survives a retried import. Answers the original audio, or
+/// None when the import was cancelled or the Track deleted along the way.
+fn fetch_from_youtube(ctx: &JobContext, id: &TrackId, url: &str, dir: &Path) -> Result<Option<PathBuf>> {
+    let library = ctx.library;
+    let sources = &ctx.services.sources;
+    let cancelled = || ctx.cancelled();
+    let metadata = sources.fetch_metadata(url, &cancelled)?;
+    if ctx.cancelled() || library.track(id).is_err() {
+        return Ok(None);
+    }
+    library
+        .with_db(|db| {
+            db.execute(
+                "UPDATE tracks SET title = CASE WHEN title_edited THEN title ELSE ?2 END,
+                   duration_ms = COALESCE(?3, duration_ms), updated_at = ?4
+                 WHERE id = ?1",
+                params![id.0, metadata.title, metadata.duration_ms, now_ms()],
+            )
+        })
+        .map_err(database)?;
+    if let Some(thumbnail) = &metadata.thumbnail_url {
+        // A thumbnail that will not load leaves the placeholder; the audio is what matters.
+        // On a thread of its own, under a runtime of its own: a Job's thread may already be inside one.
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                if let Ok(runtime) = tokio::runtime::Builder::new_current_thread().enable_all().build() {
+                    let _ = runtime.block_on(super::lyrics::with_album_art(library, ctx.services, id, thumbnail));
+                }
+            });
+        });
+    }
+    ctx.progress(PROGRESS_SOURCE_KNOWN)?;
+
+    let span = PROGRESS_AUDIO_ON_DISK - PROGRESS_SOURCE_KNOWN;
+    let mut reported = PROGRESS_SOURCE_KNOWN;
+    let mut progress = |fraction: f64| {
+        let percent = PROGRESS_SOURCE_KNOWN + (span * fraction.clamp(0.0, 1.0)).floor();
+        // yt-dlp reports many times a second; the row is only touched when the number moves.
+        if percent != reported {
+            reported = percent;
+            let _ = ctx.progress(percent);
+        }
+    };
+    let original = match sources.download_audio(url, dir, &mut progress, &cancelled) {
+        Err(_) if ctx.cancelled() => return Ok(None),
+        other => other?,
+    };
+    if ctx.cancelled() || library.track(id).is_err() {
+        return Ok(None);
+    }
+    ctx.progress(PROGRESS_AUDIO_ON_DISK)?;
+    Ok(Some(original))
 }
 
 #[cfg(test)]

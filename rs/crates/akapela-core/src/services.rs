@@ -84,17 +84,55 @@ pub trait PlaylistReader: Send + Sync {
     fn read(&self, link: PlaylistLink) -> BoxFuture<'_, Result<Playlist>>;
 }
 
-/// Fetches a Source's audio: yt-dlp, in the real thing.
-pub trait SourceFetcher: Send + Sync {
-    /// Downloads a video's audio into `into`, and says what it was called.
-    fn fetch_audio(&self, video_id: String, into: std::path::PathBuf) -> BoxFuture<'_, Result<FetchedSource>>;
+/// What a YouTube video says of itself, before its audio is fetched.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SourceMetadata {
+    pub title: String,
+    pub duration_ms: Option<i64>,
+    /// Its artwork, which becomes the Track's cover unless the singer picked one.
+    pub thumbnail_url: Option<String>,
+    /// The Song YouTube itself names for the video, when it names one. Never guessed.
+    pub song: Option<SongGuess>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FetchedSource {
-    pub path: std::path::PathBuf,
+/// One of YouTube's results for a search.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct YoutubeSearchResult {
+    pub url: String,
     pub title: String,
-    pub artist: Option<String>,
+    pub uploader: Option<String>,
+    pub duration_ms: Option<i64>,
+}
+
+/// Where a Track's audio comes from: yt-dlp, in the real thing. Each call
+/// blocks, and runs on a Job's thread; `cancelled` is polled, and a cancel
+/// stops whatever was started.
+pub trait SourceFetcher: Send + Sync {
+    fn fetch_metadata(&self, url: &str, cancelled: &dyn Fn() -> bool) -> Result<SourceMetadata>;
+    /// Downloads the video's audio into `into` as `original.<ext>`, reporting the fraction done.
+    fn download_audio(
+        &self,
+        url: &str,
+        into: &std::path::Path,
+        progress: &mut dyn FnMut(f64),
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<std::path::PathBuf>;
+    /// YouTube's first results for a search, listings only.
+    fn search_youtube(&self, query: &str, cancelled: &dyn Fn() -> bool) -> Result<Vec<YoutubeSearchResult>>;
+    /// A playlist's listing as yt-dlp prints it, at most `limit` entries.
+    fn list_playlist(&self, url: &str, limit: usize, cancelled: &dyn Fn() -> bool) -> Result<String>;
+    /// Whether Settings may replace the yt-dlp behind this.
+    fn updatable(&self) -> bool {
+        false
+    }
+    /// Replaces yt-dlp with its latest release; answers the version that landed.
+    fn update(&self) -> Result<String> {
+        Err(Error::new(
+            ErrorCode::ytDlpNotManaged,
+            "This Akapela does not manage its own yt-dlp. Rebuild the image to update it.",
+        ))
+    }
 }
 
 /// An image from the web: album art.
@@ -143,9 +181,28 @@ impl PlaylistReader for Offline {
     }
 }
 
+fn no_youtube<T>() -> Result<T> {
+    Err(Error::new(ErrorCode::ytDlpFailed, "Importing from YouTube is not available here."))
+}
+
 impl SourceFetcher for Offline {
-    fn fetch_audio(&self, _: String, _: std::path::PathBuf) -> BoxFuture<'_, Result<FetchedSource>> {
-        offline(ErrorCode::ytDlpFailed, "Downloading from YouTube")
+    fn fetch_metadata(&self, _: &str, _: &dyn Fn() -> bool) -> Result<SourceMetadata> {
+        no_youtube()
+    }
+    fn download_audio(
+        &self,
+        _: &str,
+        _: &std::path::Path,
+        _: &mut dyn FnMut(f64),
+        _: &dyn Fn() -> bool,
+    ) -> Result<std::path::PathBuf> {
+        no_youtube()
+    }
+    fn search_youtube(&self, _: &str, _: &dyn Fn() -> bool) -> Result<Vec<YoutubeSearchResult>> {
+        no_youtube()
+    }
+    fn list_playlist(&self, _: &str, _: usize, _: &dyn Fn() -> bool) -> Result<String> {
+        no_youtube()
     }
 }
 
@@ -174,6 +231,6 @@ impl Services {
             LyricsProviderName::ALL.iter().copied().filter(|name| self.offers(*name)).collect();
         let default_lyrics_provider =
             if lyrics_providers.contains(&saved_default) { saved_default } else { LyricsProviderName::default() };
-        crate::LyricsSettings { default_lyrics_provider, lyrics_providers }
+        crate::LyricsSettings { default_lyrics_provider, lyrics_providers, yt_dlp_updatable: self.sources.updatable() }
     }
 }

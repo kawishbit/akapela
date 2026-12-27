@@ -4,7 +4,9 @@
 //! place, and every way in behaves the same.
 
 use akapela_core::i18n::{DescribeOptions, ErrorText, Param, Translator};
-use akapela_core::{Backend, CodedFailure, ErrorCode, UPLOAD_EXTENSIONS, upload_extension};
+use akapela_core::{
+    Backend, CodedFailure, ErrorCode, UPLOAD_EXTENSIONS, unsupported_youtube_list, upload_extension, youtube_video_id,
+};
 use dioxus::html::FileData;
 use dioxus::prelude::*;
 
@@ -16,6 +18,7 @@ use crate::{AppBackend, LibraryVersion};
 pub struct Importer {
     pub dialog_open: Signal<bool>,
     uploading: Signal<usize>,
+    importing_link: Signal<bool>,
     pub error: Signal<Option<ErrorText>>,
 }
 
@@ -23,6 +26,7 @@ pub fn use_importer_provider() -> Importer {
     use_context_provider(|| Importer {
         dialog_open: Signal::new(false),
         uploading: Signal::new(0),
+        importing_link: Signal::new(false),
         error: Signal::new(None),
     })
 }
@@ -85,6 +89,52 @@ fn refusals(t: &Translator, failures: Vec<(String, ErrorText)>) -> ErrorText {
 impl Importer {
     pub fn uploading(&self) -> bool {
         (self.uploading)() > 0
+    }
+
+    pub fn importing_link(&self) -> bool {
+        (self.importing_link)()
+    }
+
+    /// Imports the YouTube video a pasted link names, as a new Track. A link
+    /// that names no single video is refused here, by what it is. Answers
+    /// whether the Track went in.
+    pub async fn import_link(
+        mut self,
+        backend: AppBackend,
+        url: String,
+        t: Translator,
+        mut version: Signal<u32>,
+    ) -> bool {
+        self.error.set(None);
+        let url = url.trim().to_owned();
+        let refused = if youtube_video_id(&url).is_some() {
+            None
+        } else if unsupported_youtube_list(&url) {
+            Some(ErrorCode::unsupportedYoutubeList)
+        } else {
+            Some(ErrorCode::invalidYoutubeUrl)
+        };
+        if let Some(code) = refused {
+            let failure = CodedFailure::new(code);
+            self.error.set(Some(t.describe_failure(Some(&failure), None, DescribeOptions::default())));
+            return false;
+        }
+        self.importing_link.set(true);
+        let outcome = backend.import_link(url).await;
+        self.importing_link.set(false);
+        match outcome {
+            Ok(_) => {
+                version += 1;
+                if let Some(jobs) = use_jobs_in_scope() {
+                    jobs.refresh(&backend, t).await;
+                }
+                true
+            }
+            Err(error) => {
+                self.error.set(Some(t.describe_error(&error, None)));
+                false
+            }
+        }
     }
 
     pub fn open(mut self) {
@@ -267,6 +317,7 @@ pub fn ImportDialog() -> Element {
                 }
                 p { class: "mb-5 text-sm text-text-muted", {t.t("library.pasteLink")} }
                 div { class: "flex flex-col gap-3",
+                    LinkForm { ondone: move |_| importer.close() }
                     div { class: "flex flex-wrap items-center gap-x-3 gap-y-2",
                         ChooseFiles {
                             class: "inline-flex h-11 items-center gap-2 rounded-pill border border-border-light px-5 text-sm font-bold text-text transition hover:border-text disabled:opacity-60",
@@ -278,6 +329,70 @@ pub fn ImportDialog() -> Element {
                     }
                     ErrorMessage { error: (importer.error)() }
                 }
+            }
+        }
+    }
+}
+
+/// Paste a link, then Import. Import stays pressable with nothing pasted
+/// yet; pressing it then just puts the cursor where the link goes.
+#[component]
+pub fn LinkForm(ondone: EventHandler<()>) -> Element {
+    let importer = use_importer();
+    let backend = use_context::<AppBackend>();
+    let version = use_context::<LibraryVersion>().0;
+    let t = use_t();
+    let mut url = use_signal(String::new);
+    let mut input = use_signal(|| None::<std::rc::Rc<MountedData>>);
+    let busy = importer.importing_link();
+    rsx! {
+        form {
+            class: "flex h-[60px] items-center gap-2.5 rounded-pill bg-ground pl-5 pr-2 shadow-[var(--shadow-inset-border)] focus-within:shadow-[var(--shadow-inset-border),0_0_0_2px_var(--color-text)]",
+            "aria-label": t.t("library.importFromLink"),
+            novalidate: true,
+            onsubmit: move |event| {
+                event.prevent_default();
+                let link = url.peek().trim().to_owned();
+                if link.is_empty() {
+                    if let Some(input) = input.peek().clone() {
+                        spawn(async move {
+                            let _ = input.set_focus(true).await;
+                        });
+                    }
+                    return;
+                }
+                let backend = backend.clone();
+                spawn(async move {
+                    if importer.import_link(backend, link, t, version).await {
+                        url.set(String::new());
+                        ondone.call(());
+                    }
+                });
+            },
+            Icon { name: IconName::Link, class: "size-4 shrink-0 text-text-muted" }
+            input {
+                r#type: "url",
+                inputmode: "url",
+                autocomplete: "off",
+                spellcheck: "false",
+                placeholder: "https://",
+                "aria-label": t.t("library.pasteLink"),
+                "aria-invalid": (importer.error)().is_some(),
+                class: "h-full min-w-0 flex-1 appearance-none bg-transparent text-base text-text outline-none placeholder:text-text-muted",
+                value: "{url}",
+                onmounted: move |event| input.set(Some(event.data())),
+                oninput: move |event| url.set(event.value()),
+            }
+            button {
+                r#type: "submit",
+                class: "inline-flex h-[46px] shrink-0 items-center gap-2 rounded-pill bg-accent px-6 text-[15px] font-bold text-accent-ink shadow-glow transition hover:brightness-110 disabled:opacity-60",
+                disabled: busy,
+                if busy {
+                    Icon { name: IconName::LoaderCircle, class: "size-4 animate-spin" }
+                } else {
+                    Icon { name: IconName::Plus, class: "size-4" }
+                }
+                {t.t("library.import")}
             }
         }
     }

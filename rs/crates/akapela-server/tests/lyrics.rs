@@ -91,7 +91,7 @@ async fn a_new_track_starts_on_the_default_provider_and_older_ones_keep_theirs()
     assert_eq!(saved.status, StatusCode::OK);
     assert_eq!(
         saved.json(),
-        json!({ "defaultLyricsProvider": "genius", "lyricsProviders": ["lrclib", "genius", "manual"] })
+        json!({ "defaultLyricsProvider": "genius", "lyricsProviders": ["lrclib", "genius", "manual"], "ytDlpUpdatable": false })
     );
     let second = import(&api, "Björk - Army of Me.mp3");
 
@@ -183,7 +183,7 @@ async fn without_a_token_genius_is_not_offered_and_a_track_cannot_be_put_on_it()
     api.genius.set_available(false);
     assert_eq!(
         api.get("/api/settings").await.json(),
-        json!({ "defaultLyricsProvider": "lrclib", "lyricsProviders": ["lrclib", "manual"] })
+        json!({ "defaultLyricsProvider": "lrclib", "lyricsProviders": ["lrclib", "manual"], "ytDlpUpdatable": false })
     );
     let id = yesterday(&api);
 

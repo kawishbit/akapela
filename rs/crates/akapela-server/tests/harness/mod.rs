@@ -8,9 +8,9 @@
 use std::sync::{Arc, Mutex};
 
 use akapela_core::{
-    BoxFuture, FetchedImage, FetchedLyrics, FetchedSource, Images, Library, LocalBackend, LyricsProvider,
-    LyricsProviderName, Playlist, PlaylistLink, PlaylistReader, Result, Services, SongMatch, SongSearchQuery,
-    SourceFetcher, TrackSong,
+    BoxFuture, FetchedImage, FetchedLyrics, Images, Library, LocalBackend, LyricsProvider, LyricsProviderName,
+    Playlist, PlaylistLink, PlaylistReader, Result, Services, SongMatch, SongSearchQuery, SourceFetcher,
+    SourceMetadata, TrackSong, YoutubeSearchResult,
 };
 use axum::Router;
 use axum::body::Body;
@@ -131,23 +131,99 @@ impl PlaylistReader for FakePlaylistReader {
     }
 }
 
-/// yt-dlp: writes `audio` where it is asked to, as `title` by `artist`.
-#[derive(Default)]
+/// yt-dlp: answers `metadata` for any link, and writes `audio` as the
+/// original where it is asked to, reporting progress on the way.
 pub struct FakeSources {
+    pub metadata: Mutex<SourceMetadata>,
     pub audio: Mutex<Vec<u8>>,
-    pub title: Mutex<String>,
+    /// The original's extension.
+    pub extension: Mutex<String>,
+    /// When set, the matching step fails with it instead.
+    pub metadata_error: Mutex<Option<akapela_core::Error>>,
+    pub download_error: Mutex<Option<akapela_core::Error>>,
+    /// Links asked about, in order: metadata and download alike.
     pub fetched: Mutex<Vec<String>>,
+    pub results: Mutex<Vec<YoutubeSearchResult>>,
+    pub searched: Mutex<Vec<String>>,
+    pub updatable: std::sync::atomic::AtomicBool,
+    /// Holds the download until it is cleared, so a test can cancel mid-download.
+    pub hold: std::sync::atomic::AtomicBool,
+}
+
+impl Default for FakeSources {
+    fn default() -> Self {
+        FakeSources {
+            metadata: Mutex::new(SourceMetadata {
+                title: "Fake Video".into(),
+                duration_ms: Some(1000),
+                thumbnail_url: None,
+                song: None,
+            }),
+            audio: Mutex::default(),
+            extension: Mutex::new("wav".into()),
+            metadata_error: Mutex::default(),
+            download_error: Mutex::default(),
+            fetched: Mutex::default(),
+            results: Mutex::default(),
+            searched: Mutex::default(),
+            updatable: false.into(),
+            hold: false.into(),
+        }
+    }
 }
 
 impl SourceFetcher for FakeSources {
-    fn fetch_audio(&self, video_id: String, into: std::path::PathBuf) -> BoxFuture<'_, Result<FetchedSource>> {
-        self.fetched.lock().unwrap().push(video_id);
-        let (audio, title) = (self.audio.lock().unwrap().clone(), self.title.lock().unwrap().clone());
-        Box::pin(async move {
-            let path = into.join("source.wav");
-            std::fs::write(&path, audio)?;
-            Ok(FetchedSource { path, title, artist: None })
-        })
+    fn fetch_metadata(&self, url: &str, _: &dyn Fn() -> bool) -> Result<SourceMetadata> {
+        self.fetched.lock().unwrap().push(url.to_owned());
+        if let Some(error) = self.metadata_error.lock().unwrap().clone() {
+            return Err(error);
+        }
+        Ok(self.metadata.lock().unwrap().clone())
+    }
+
+    fn download_audio(
+        &self,
+        url: &str,
+        into: &std::path::Path,
+        progress: &mut dyn FnMut(f64),
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<std::path::PathBuf> {
+        self.fetched.lock().unwrap().push(url.to_owned());
+        progress(0.5);
+        while self.hold.load(std::sync::atomic::Ordering::SeqCst) {
+            if cancelled() {
+                return Err(akapela_core::Error::unexpected("cancelled"));
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        if let Some(error) = self.download_error.lock().unwrap().clone() {
+            return Err(error);
+        }
+        let path = into.join(format!("original.{}", self.extension.lock().unwrap()));
+        std::fs::write(&path, self.audio.lock().unwrap().as_slice())?;
+        progress(1.0);
+        Ok(path)
+    }
+
+    fn search_youtube(&self, query: &str, _: &dyn Fn() -> bool) -> Result<Vec<YoutubeSearchResult>> {
+        self.searched.lock().unwrap().push(query.to_owned());
+        Ok(self.results.lock().unwrap().clone())
+    }
+
+    fn list_playlist(&self, _: &str, _: usize, _: &dyn Fn() -> bool) -> Result<String> {
+        Err(akapela_core::Error::new(akapela_core::ErrorCode::playlistNotFound, "No playlist"))
+    }
+
+    fn updatable(&self) -> bool {
+        self.updatable.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    fn update(&self) -> Result<String> {
+        if self.updatable() {
+            Ok("2099.01.01".into())
+        } else {
+            Err(akapela_core::Error::new(akapela_core::ErrorCode::ytDlpNotManaged, "not managed"))
+        }
     }
 }
 

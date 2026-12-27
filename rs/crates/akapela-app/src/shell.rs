@@ -269,6 +269,11 @@ fn SearchBox() -> Element {
     let t = use_t();
     let mut screen = use_screen();
     let mut text = use_signal(String::new);
+    let importer = crate::importer::use_importer();
+    let backend = use_context::<crate::AppBackend>();
+    let version = use_context::<crate::LibraryVersion>().0;
+    // Whether Enter on the link failed, so the box says why instead of what Enter does.
+    let mut failed = use_signal(|| false);
     // The box follows the Library's search, and empties when the singer leaves it.
     use_effect(move || {
         let query = match &*screen.read() {
@@ -284,7 +289,23 @@ fn SearchBox() -> Element {
         form {
             role: "search",
             class: "relative ml-auto w-full min-w-32 max-w-96 flex-1",
-            onsubmit: move |event| event.prevent_default(),
+            onsubmit: move |event| {
+                event.prevent_default();
+                let link = text.peek().trim().to_owned();
+                if !looks_like_link(&link) || importer.importing_link() {
+                    return;
+                }
+                failed.set(false);
+                let backend = backend.clone();
+                spawn(async move {
+                    if importer.import_link(backend, link, t, version).await {
+                        text.set(String::new());
+                        screen.set(Screen::Library(String::new()));
+                    } else {
+                        failed.set(true);
+                    }
+                });
+            },
             Icon {
                 name: if is_link { IconName::Link } else { IconName::Search },
                 class: "pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-text-muted",
@@ -297,35 +318,46 @@ fn SearchBox() -> Element {
                 "aria-label": t.t("nav.searchLabel"),
                 class: "h-[42px] w-full appearance-none rounded-pill bg-surface pl-10 pr-10 text-sm text-text shadow-[var(--shadow-inset-border)] outline-none placeholder:text-text-muted focus:shadow-[var(--shadow-inset-border),0_0_0_2px_var(--color-text)] [&::-webkit-search-cancel-button]:hidden",
                 value: "{text}",
+                enterkeyhint: "go",
                 oninput: move |event| {
                     let value = event.value();
+                    failed.set(false);
                     text.set(value.clone());
                     if !looks_like_link(&value) {
                         screen.set(Screen::Library(value.trim().to_owned()));
                     }
                 },
                 onkeydown: move |event| if event.key() == Key::Escape {
+                    failed.set(false);
                     text.set(String::new());
                     if matches!(*screen.peek(), Screen::Library(_)) {
                         screen.set(Screen::Library(String::new()));
                     }
                 },
             }
-            if !text().is_empty() {
+            if importer.importing_link() {
+                Icon { name: IconName::LoaderCircle, class: "absolute right-3 top-1/2 size-4 -translate-y-1/2 animate-spin text-text-muted" }
+            } else if !text().is_empty() {
                 button {
                     r#type: "button",
                     class: "absolute right-1 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center rounded-full text-text-muted hover:text-text",
                     "aria-label": t.t("library.clearSearch"),
                     onclick: move |_| {
+                        failed.set(false);
                         text.set(String::new());
                         screen.set(Screen::Library(String::new()));
                     },
                     Icon { name: IconName::X, class: "size-4" }
                 }
             }
-            if is_link {
+            // What Enter will do with a link, and why it did not.
+            if is_link && (failed() || !importer.importing_link()) {
                 div { class: "absolute left-0 right-0 top-full z-50 mt-2 rounded-[14px] bg-card p-3 text-left text-sm shadow-[var(--shadow-heavy)]", role: "status",
-                    p { class: "font-bold text-text", {t.t("nav.enterToImport")} }
+                    if failed() {
+                        crate::ui::ErrorMessage { error: (importer.error)() }
+                    } else {
+                        p { class: "font-bold text-text", {t.t("nav.enterToImport")} }
+                    }
                 }
             }
         }
@@ -450,7 +482,69 @@ pub fn SettingsPage() -> Element {
                         }
                     }
                 }
+                YtDlpPanel {}
             }
+        }
+    }
+}
+
+/// "Update yt-dlp": the click that replaces a rebuild. yt-dlp breaks every
+/// few months because YouTube changes under it; where Akapela keeps its own
+/// copy, fetching the latest release is the whole fix. Shown only there.
+#[component]
+fn YtDlpPanel() -> Element {
+    use akapela_core::Backend;
+    let t = use_t();
+    let backend = use_context::<crate::AppBackend>();
+    let updatable = use_resource({
+        let backend = backend.clone();
+        move || {
+            let backend = backend.clone();
+            async move { backend.lyrics_settings().await.is_ok_and(|settings| settings.yt_dlp_updatable) }
+        }
+    });
+    let mut updating = use_signal(|| false);
+    let mut version = use_signal(|| None::<String>);
+    let mut error = use_signal(|| None::<akapela_core::i18n::ErrorText>);
+    if updatable() != Some(true) {
+        return rsx! {};
+    }
+    rsx! {
+        Panel {
+            h2 { class: "text-lg font-extrabold tracking-tight text-text", {t.t("settings.ytDlp.heading")} }
+            p { class: "mt-1 text-sm text-text-muted", {t.t("settings.ytDlp.body")} }
+            div { class: "mt-3 flex flex-wrap items-center gap-2",
+                button {
+                    r#type: "button",
+                    class: "inline-flex h-12 items-center gap-2 rounded-pill bg-surface-mid px-5 text-xs font-bold text-text transition hover:bg-card disabled:opacity-60",
+                    disabled: updating(),
+                    onclick: move |_| {
+                        let backend = backend.clone();
+                        updating.set(true);
+                        version.set(None);
+                        error.set(None);
+                        spawn(async move {
+                            match backend.update_yt_dlp().await {
+                                Ok(landed) => version.set(Some(landed)),
+                                Err(failure) => error.set(Some(t.describe_error(&failure, None))),
+                            }
+                            updating.set(false);
+                        });
+                    },
+                    if updating() {
+                        Icon { name: IconName::LoaderCircle, class: "size-3.5 animate-spin" }
+                    } else {
+                        Icon { name: IconName::RefreshCw, class: "size-3.5" }
+                    }
+                    {t.t("settings.ytDlp.update")}
+                }
+            }
+            if let Some(landed) = version() {
+                p { class: "mt-3 text-sm font-bold", role: "status",
+                    {t.with("settings.ytDlp.updated", &[("version", akapela_core::i18n::Param::from(landed.as_str()))])}
+                }
+            }
+            div { class: "mt-3", crate::ui::ErrorMessage { error: error() } }
         }
     }
 }

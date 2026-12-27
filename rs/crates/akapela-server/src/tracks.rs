@@ -1,11 +1,11 @@
-//! The Library page's routes: bringing a file in, renaming a Track, its
-//! cover art, and retrying a failed import.
+//! The Library page's routes: bringing a file or a YouTube link in, renaming
+//! a Track, its cover art, retrying a failed import, and updating yt-dlp.
 
 use akapela_core::api::paths;
 use akapela_core::cover::{MAX_COVER_BYTES, cover_content_type};
 use akapela_core::{Backend, Error, ErrorCode, LocalBackend, TrackDetails, TrackId};
 use axum::body::Bytes;
-use axum::extract::{DefaultBodyLimit, Multipart, Path, State};
+use axum::extract::{DefaultBodyLimit, FromRequest, Multipart, Path, Request, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
@@ -25,6 +25,7 @@ pub fn routes() -> Router<LocalBackend> {
         .route(paths::TRACK_DETAILS, put(details))
         .route(paths::TRACK_RETRY, post(retry))
         .route(paths::TRACK_POSTER_FIELD, get(poster_field))
+        .route(paths::TOOLS_YT_DLP, post(update_yt_dlp))
 }
 
 /// The `file` part of a multipart body, with the name it was sent under.
@@ -39,23 +40,33 @@ async fn file_part(mut multipart: Multipart) -> ApiResult<(String, Bytes)> {
     Err(ApiError(Error::new(ErrorCode::noFileUploaded, "No file uploaded")))
 }
 
-/// Brings an audio file in under the `file` field as a new Track, imported
-/// by its `import` Job. Answers 201 with the Track, still importing.
-async fn upload(
-    State(backend): State<LocalBackend>,
-    headers: HeaderMap,
-    multipart: Option<Multipart>,
-) -> ApiResult<Response> {
-    let json = headers
-        .get(header::CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok())
-        .is_some_and(|v| v.starts_with("application/json"));
-    if json {
-        return Err(ApiError(Error::unexpected("Importing from YouTube is not available in this build yet")));
-    }
-    let multipart = multipart.ok_or_else(|| ApiError(Error::new(ErrorCode::noFileUploaded, "No file uploaded")))?;
-    let (name, bytes) = file_part(multipart).await?;
-    Ok((StatusCode::CREATED, Json(backend.upload(name, bytes.to_vec()).await?)).into_response())
+/// Brings a Source in as a new Track, imported by its `import` Job: an
+/// audio file under the `file` field of a multipart body, or `{ url }`
+/// naming a YouTube video. Answers 201 with the Track, still importing.
+async fn upload(State(backend): State<LocalBackend>, request: Request) -> ApiResult<Response> {
+    let content_type = request.headers().get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or_default();
+    let track = if content_type.starts_with("multipart/form-data") {
+        let multipart = Multipart::from_request(request, &())
+            .await
+            .map_err(|_| ApiError(Error::new(ErrorCode::noFileUploaded, "No file uploaded")))?;
+        let (name, bytes) = file_part(multipart).await?;
+        backend.upload(name, bytes.to_vec()).await?
+    } else {
+        let body = axum::body::to_bytes(request.into_body(), 64 * 1024).await.unwrap_or_default();
+        let url = serde_json::from_slice::<Value>(&body).ok().and_then(|b| b.get("url")?.as_str().map(str::to_owned));
+        let invalid = || ApiError(Error::new(ErrorCode::invalidYoutubeUrl, akapela_core::INVALID_YOUTUBE_URL_MESSAGE));
+        let url = url.filter(|url| akapela_core::youtube_video_id(url).is_some()).ok_or_else(invalid)?;
+        backend.import_link(url).await?
+    };
+    Ok((StatusCode::CREATED, Json(track)).into_response())
+}
+
+/// Replaces this Akapela's yt-dlp with the latest release: `{ version }`.
+/// Refused where yt-dlp is not the app's to replace, as in a Docker image,
+/// where rebuilding the image is still the answer.
+pub async fn update_yt_dlp(State(backend): State<LocalBackend>) -> ApiResult<Response> {
+    let version = backend.update_yt_dlp().await?;
+    Ok(Json(serde_json::json!({ "version": version })).into_response())
 }
 
 async fn cover(State(backend): State<LocalBackend>, Path(id): Path<String>, headers: HeaderMap) -> ApiResult<Response> {

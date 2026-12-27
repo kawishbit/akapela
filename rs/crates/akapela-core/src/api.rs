@@ -68,12 +68,13 @@ impl ErrorCode {
             | presetBuiltIn
             | manualLyricsOverwrite
             | songInLibrary
-            | restoreNeedsConfirmation => 409,
+            | restoreNeedsConfirmation
+            | ytDlpNotManaged => 409,
             coverTooLarge => 413,
             unsupportedUpload | unsupportedCover => 415,
             unexpected | diskFull | toolMissing | jsRuntimeMissing | jsRuntimeFailed | ytDlpFailed
-            | ytDlpDownloadFailed | modelDownloadFailed | ytDlpNotManaged => 500,
-            lyricsProviderUnreachable => 502,
+            | modelDownloadFailed => 500,
+            lyricsProviderUnreachable | ytDlpDownloadFailed => 502,
             lyricsProviderUnavailable => 503,
             _ => 400,
         }
@@ -140,6 +141,8 @@ pub mod paths {
     }
 
     pub const SETTINGS: &str = "/api/settings";
+    /// Replaces this Akapela's yt-dlp with the latest release.
+    pub const TOOLS_YT_DLP: &str = "/api/tools/yt-dlp";
 
     pub fn track_backing(id: &str) -> String {
         format!("/api/tracks/{id}/backing")

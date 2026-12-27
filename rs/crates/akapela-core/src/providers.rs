@@ -126,8 +126,8 @@ impl Images for HttpImages {
 
 impl Services {
     /// The real services: LRCLIB always, Genius when `genius_token` is set,
-    /// and album art from the web. Playlists and yt-dlp come with their slices.
-    pub fn live(genius_token: Option<String>) -> Services {
+    /// album art from the web, and yt-dlp where `tools` says. Playlists come with their slice.
+    pub fn live(genius_token: Option<String>, tools: crate::tools::ToolPaths) -> Services {
         let http: Arc<dyn Http> = Arc::new(ReqwestHttp::default());
         Services {
             lyrics_providers: vec![
@@ -135,13 +135,14 @@ impl Services {
                 Arc::new(Genius::new(http.clone(), genius_token.unwrap_or_default())),
             ],
             images: Arc::new(HttpImages::new(http)),
+            sources: Arc::new(crate::ytdlp::YtDlp::new(tools)),
             ..Services::offline()
         }
     }
 
     /// `live`, with the Genius token from `AKAPELA_GENIUS_TOKEN`.
-    pub fn from_env() -> Services {
-        Services::live(std::env::var(GENIUS_TOKEN_VARIABLE).ok())
+    pub fn from_env(tools: crate::tools::ToolPaths) -> Services {
+        Services::live(std::env::var(GENIUS_TOKEN_VARIABLE).ok(), tools)
     }
 }
 

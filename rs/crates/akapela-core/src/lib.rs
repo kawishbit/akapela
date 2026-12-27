@@ -46,6 +46,10 @@ pub(crate) mod library;
 pub mod migrate;
 #[cfg(feature = "local")]
 pub mod providers;
+#[cfg(feature = "local")]
+pub mod tools;
+#[cfg(feature = "local")]
+pub mod ytdlp;
 
 pub use adjustments::*;
 pub use akapela_dsp::Audio;
