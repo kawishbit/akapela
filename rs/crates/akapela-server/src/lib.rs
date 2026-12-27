@@ -5,6 +5,7 @@
 
 pub mod files;
 mod jobs;
+mod presets;
 mod tracks;
 
 use akapela_core::api::{ErrorBody, VersionInfo, paths};
@@ -49,6 +50,7 @@ pub fn router(backend: LocalBackend) -> Router {
         .route("/api/tracks/{id}/takes", get(takes))
         .route("/api/tracks/{id}/backing", get(backing))
         .merge(jobs::routes())
+        .merge(presets::routes())
         .merge(tracks::routes())
         .with_state(backend)
 }

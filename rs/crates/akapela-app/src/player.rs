@@ -32,6 +32,8 @@ pub struct PlayerState {
     pub position_ms: i64,
     pub duration_ms: i64,
     pub adjustments: Adjustments,
+    /// The last failure to remember the Adjustments on the Track; playback carries on regardless.
+    pub save_error: Option<ErrorText>,
 }
 
 impl PlayerState {
@@ -74,6 +76,12 @@ impl Sound {
         }
         #[cfg(target_arch = "wasm32")]
         self.engine.play()
+    }
+
+    /// Pitch and tempo, heard within the stretch's next block. Reverb and
+    /// low-pass are only remembered until the Effects reach the engines.
+    fn adjust(&self, adjustments: Adjustments) {
+        self.engine.adjust(adjustments.stretch());
     }
 
     fn pause(&self) {
@@ -125,7 +133,23 @@ pub struct Player {
     /// Bumped by every `open` and `close`, so a load that finishes after the
     /// singer moved on to another Track is dropped.
     generation: CopyValue<u64>,
+    /// Adjustments changed but not yet remembered on their Track.
+    pending: CopyValue<Option<PendingSave>>,
+    /// Bumped by every change, so only the last one in a burst is saved.
+    changes: CopyValue<u64>,
 }
+
+/// Adjustments to remember on a Track, once the singer stops moving them.
+#[derive(Clone)]
+struct PendingSave {
+    backend: AppBackend,
+    id: TrackId,
+    adjustments: Adjustments,
+    t: akapela_core::i18n::Translator,
+}
+
+/// How long after the last change the Adjustments are saved.
+const SAVE_DEBOUNCE: Duration = Duration::from_millis(300);
 
 /// Creates the player for the whole window. Needs the backend in context
 /// and, on this device, the engine.
@@ -139,6 +163,8 @@ pub fn use_player_provider() -> Player {
         state: Signal::new(PlayerState::default()),
         sound: CopyValue::new(Sound { engine }),
         generation: CopyValue::new(0),
+        pending: CopyValue::new(None),
+        changes: CopyValue::new(0),
     });
     use_hook(move || player.sound.read().set_volume(prefs.peek().volume));
 
@@ -197,6 +223,7 @@ impl Player {
             }
             return;
         }
+        self.flush_save();
         self.sound.read().stop();
         *self.generation.write() += 1;
         let generation = *self.generation.peek();
@@ -207,7 +234,7 @@ impl Player {
             adjustments: track.adjustments,
             ..PlayerState::default()
         });
-        let (backend, id, adjustments) = (backend.clone(), track.id.clone(), track.adjustments);
+        let (backend, id) = (backend.clone(), track.id.clone());
         spawn(async move {
             let loaded = load_backing(&backend, id).await;
             if *self.generation.peek() != generation {
@@ -216,6 +243,8 @@ impl Player {
             match loaded {
                 Ok(audio) => {
                     let duration_ms = (audio.seconds() * 1000.0).round() as i64;
+                    // Whatever the singer moved while it loaded.
+                    let adjustments = self.state.peek().adjustments;
                     self.sound.read().load(audio, adjustments);
                     let mut state = self.state.write();
                     state.duration_ms = duration_ms;
@@ -274,11 +303,55 @@ impl Player {
         prefs.write().volume = volume;
     }
 
+    /// Changes the Adjustments live, and remembers them on the Track shortly
+    /// after the last change.
+    pub fn set_adjustments(
+        mut self,
+        backend: &AppBackend,
+        adjustments: Adjustments,
+        t: akapela_core::i18n::Translator,
+    ) {
+        let Some(id) = self.state.peek().track.as_ref().map(|track| track.id.clone()) else { return };
+        if self.state.peek().adjustments == adjustments {
+            return;
+        }
+        self.state.write().adjustments = adjustments;
+        self.sound.read().adjust(adjustments);
+        *self.pending.write() = Some(PendingSave { backend: backend.clone(), id, adjustments, t });
+        *self.changes.write() += 1;
+        let change = *self.changes.peek();
+        spawn(async move {
+            crate::timer::sleep(SAVE_DEBOUNCE).await;
+            if *self.changes.peek() == change {
+                self.flush_save();
+            }
+        });
+    }
+
+    /// Saves any Adjustments still waiting, now.
+    fn flush_save(mut self) {
+        let Some(save) = self.pending.write().take() else { return };
+        spawn(async move {
+            let saved = akapela_core::Backend::set_adjustments(&save.backend, save.id.clone(), save.adjustments).await;
+            if !self.state.peek().holds(&save.id) {
+                return;
+            }
+            self.state.write().save_error = saved.err().map(|error| {
+                let reason = save.t.describe_error(&error, None);
+                ErrorText {
+                    message: save.t.with("track.adjustmentsNotSaved", &[("reason", reason.message.as_str().into())]),
+                    details: reason.details,
+                }
+            });
+        });
+    }
+
     /// Drops the current Track: it was deleted, or the Sing screen takes the engine over.
     pub fn close(mut self) {
         if self.state.peek().track.is_none() {
             return;
         }
+        self.flush_save();
         self.sound.read().stop();
         *self.generation.write() += 1;
         self.state.set(PlayerState::default());

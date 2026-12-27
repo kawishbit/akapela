@@ -1,6 +1,7 @@
 //! Akapela's App: the one Dioxus UI over the shared core (`akapela-core`) and
 //! the native engine (`akapela-audio`).
 
+mod adjustments;
 mod backend;
 #[cfg(not(target_arch = "wasm32"))]
 mod bring_over;

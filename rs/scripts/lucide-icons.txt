@@ -38,3 +38,6 @@ layers
 mic-vocal
 volume-2
 volume-x
+link-2
+link-2-off
+minus

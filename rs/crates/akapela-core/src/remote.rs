@@ -123,6 +123,19 @@ impl Backend for RemoteBackend {
         self.json(self.request(Method::GET, &paths::track(&id.0))).await
     }
 
+    async fn presets(&self) -> Result<Vec<crate::Preset>> {
+        self.json(self.request(Method::GET, paths::PRESETS)).await
+    }
+
+    async fn create_preset(&self, input: crate::PresetCreate) -> Result<crate::Preset> {
+        self.json(self.request(Method::POST, paths::PRESETS).json(&input)).await
+    }
+
+    async fn delete_preset(&self, id: String) -> Result<()> {
+        self.send(self.request(Method::DELETE, &paths::with_id(paths::PRESET, &id))).await?;
+        Ok(())
+    }
+
     async fn poster_field(&self, id: TrackId) -> Result<Option<crate::cover::PosterField>> {
         self.json(self.request(Method::GET, &paths::with_id(paths::TRACK_POSTER_FIELD, &id.0))).await
     }

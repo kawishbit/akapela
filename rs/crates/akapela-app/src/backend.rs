@@ -11,6 +11,7 @@ use akapela_core::{
 };
 #[cfg(not(target_arch = "wasm32"))]
 use akapela_core::{Audio, Library, LocalBackend, NewTake, Services};
+use akapela_core::{Preset, PresetCreate};
 
 #[derive(Clone, PartialEq)]
 pub enum AppBackend {
@@ -100,6 +101,15 @@ impl Backend for AppBackend {
     }
     async fn retry_import(&self, id: TrackId, url: Option<String>) -> Result<TrackWithJob> {
         each!(self, backend => backend.retry_import(id, url).await)
+    }
+    async fn presets(&self) -> Result<Vec<Preset>> {
+        each!(self, backend => backend.presets().await)
+    }
+    async fn create_preset(&self, input: PresetCreate) -> Result<Preset> {
+        each!(self, backend => backend.create_preset(input).await)
+    }
+    async fn delete_preset(&self, id: String) -> Result<()> {
+        each!(self, backend => backend.delete_preset(id).await)
     }
     async fn list_jobs(&self) -> Result<Vec<JobListEntry>> {
         each!(self, backend => backend.list_jobs().await)

@@ -580,6 +580,7 @@ pub(crate) fn now_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
 
+mod presets;
 pub(crate) mod tracks;
 
 #[cfg(test)]

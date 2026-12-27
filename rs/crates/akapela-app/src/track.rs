@@ -104,7 +104,7 @@ fn TrackLoaded(track: TrackWithJob, onchanged: EventHandler<()>) -> Element {
             if ready {
                 // The Mixing desk: the Adjustments, then the words, the Takes
                 // and the Stems, each filled in by its own slice.
-                div { class: "flex min-w-0 flex-col gap-4" }
+                Desk { track: track.clone() }
             } else {
                 section { class: "flex flex-col justify-center rounded-[24px] bg-surface p-8 text-text-muted lg:min-h-96",
                     p { class: "text-lg font-bold text-text",
@@ -311,6 +311,28 @@ fn Poster(track: TrackWithJob, onedit: EventHandler<()>, onchanged: EventHandler
             }
             ErrorMessage { error: player_error }
             ErrorMessage { error: action_error() }
+        }
+    }
+}
+
+/// Everything that changes the sound, then the words, the Takes, and where they came from.
+#[component]
+fn Desk(track: TrackWithJob) -> Element {
+    let backend = use_context::<AppBackend>();
+    let t = use_t();
+    let player = use_player();
+    let state = player.state.read();
+    let current = state.holds(&track.track.id);
+    let adjustments = if current { state.adjustments } else { track.track.adjustments };
+    let save_error = if current { state.save_error.clone() } else { None };
+    drop(state);
+    rsx! {
+        div { class: "flex min-w-0 flex-col gap-4",
+            crate::adjustments::AdjustmentsPanel {
+                adjustments,
+                onchange: move |next| player.set_adjustments(&backend, next, t),
+            }
+            ErrorMessage { error: save_error }
         }
     }
 }

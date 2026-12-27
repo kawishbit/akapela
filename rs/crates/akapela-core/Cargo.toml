@@ -9,7 +9,7 @@ publish.workspace = true
 default = ["local"]
 # The Library on this device: SQLite, decoding and LocalBackend. Off for the
 # Web App, which keeps only the domain.
-local = ["dep:rusqlite", "dep:symphonia", "dep:tokio", "dep:uuid", "dep:sha2", "dep:flacenc", "dep:mp3lame-encoder", "dep:image", "dep:base64"]
+local = ["dep:rusqlite", "dep:symphonia", "dep:tokio", "dep:uuid", "dep:sha2", "dep:flacenc", "dep:mp3lame-encoder", "dep:image", "dep:base64", "dep:icu_normalizer"]
 # The Remote backend: a Server over HTTP, for a Connected App and the Web App.
 remote = ["dep:reqwest"]
 
@@ -33,6 +33,9 @@ flacenc = { version = "0.5.1", default-features = false, optional = true }
 # through dioxus-desktop.
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"], optional = true }
 base64 = { version = "0.22", optional = true }
+# Folding Preset names the way the Nuxt app did (NFC, then lower case). Already
+# in the build through url.
+icu_normalizer = { version = "2", optional = true }
 
 [dev-dependencies]
 tempfile = "3"

@@ -8,6 +8,7 @@ use crate::cover::PosterField;
 use crate::{Adjustments, Job, JobListEntry, Result, Take, Track, TrackDetails, TrackId, TrackWithJob};
 #[cfg(feature = "local")]
 use crate::{Audio, NewTake};
+use crate::{Preset, PresetCreate};
 
 /// What every backend offers. The futures are not `Send`, since the Web App's
 /// HTTP calls cannot be; a caller that needs `Send` uses a concrete backend.
@@ -31,6 +32,13 @@ pub trait Backend: Clone + 'static {
     fn retry_import(&self, id: TrackId, url: Option<String>) -> impl Future<Output = Result<TrackWithJob>>;
     /// What the Track page's poster paints below the cover; None without one.
     fn poster_field(&self, id: TrackId) -> impl Future<Output = Result<Option<PosterField>>>;
+
+    /// The built-in Presets in the order they shipped, then the singer's own, newest first.
+    fn presets(&self) -> impl Future<Output = Result<Vec<Preset>>>;
+    /// Saves Adjustments under a name no other Preset has.
+    fn create_preset(&self, input: PresetCreate) -> impl Future<Output = Result<Preset>>;
+    /// Deletes one of the singer's Presets; a built-in is refused.
+    fn delete_preset(&self, id: String) -> impl Future<Output = Result<()>>;
 
     /// Every Job worth a row on the Jobs page, oldest first.
     fn list_jobs(&self) -> impl Future<Output = Result<Vec<JobListEntry>>>;
@@ -154,6 +162,15 @@ mod local {
         }
         async fn poster_field(&self, id: TrackId) -> Result<Option<PosterField>> {
             self.run(move |library| library.poster_field(&id)).await
+        }
+        async fn presets(&self) -> Result<Vec<Preset>> {
+            self.run(|library| library.presets()).await
+        }
+        async fn create_preset(&self, input: PresetCreate) -> Result<Preset> {
+            self.run(move |library| library.create_preset(&input)).await
+        }
+        async fn delete_preset(&self, id: String) -> Result<()> {
+            self.run(move |library| library.delete_preset(&id)).await
         }
         async fn list_jobs(&self) -> Result<Vec<JobListEntry>> {
             self.run(|library| library.list_jobs()).await
