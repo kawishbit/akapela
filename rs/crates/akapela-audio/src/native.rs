@@ -10,7 +10,7 @@ use std::{
     time::Duration,
 };
 
-use akapela_dsp::{Audio, Stretch, Stretcher};
+use akapela_dsp::{Audio, Effects, EffectsChain, Impulse, Stretch, Stretcher};
 
 use crate::{Status, Take};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
@@ -26,6 +26,7 @@ enum Command {
     Stop,
     Seek(f64),
     Adjust(Stretch),
+    Effects(Effects),
     Record,
     StopRecording(mpsc::Sender<Option<Take>>),
 }
@@ -102,6 +103,10 @@ impl Engine {
     pub fn seek(&self, seconds: f64) {
         let _ = self.commands.send(Command::Seek(seconds));
     }
+    /// The reverb and low-pass on the Backing Track, after the stretch.
+    pub fn set_effects(&self, effects: Effects) {
+        let _ = self.commands.send(Command::Effects(effects));
+    }
     /// The listener's volume, 0..=1, heard at once: a gain on the output, not a restart.
     pub fn set_volume(&self, volume: f32) {
         self.shared.volume.store(volume.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
@@ -131,6 +136,7 @@ impl Engine {
 struct Playback {
     stop: Arc<AtomicBool>,
     adjust: mpsc::Sender<Stretch>,
+    effects: mpsc::Sender<Effects>,
     /// Source position in seconds, as f64 bits.
     position: Arc<AtomicU64>,
     feeder: thread::JoinHandle<()>,
@@ -220,6 +226,9 @@ fn run(commands: mpsc::Receiver<Command>, shared: &Arc<Shared>) -> Result<(), St
     });
 
     let mut backing: Option<(Arc<Audio>, Stretch)> = None;
+    // The reverb's impulse response, prepared once for the device's rate.
+    let impulse = Impulse::large_hall(output_rate)?;
+    let mut effects = Effects::NEUTRAL;
     let mut playback: Option<Playback> = None;
     // Where the next `Play` starts, in source seconds.
     let mut resume_at = 0.0f64;
@@ -273,7 +282,13 @@ fn run(commands: mpsc::Receiver<Command>, shared: &Arc<Shared>) -> Result<(), St
                 }
                 match start_playback(audio, output_rate, adjustments, resume_at) {
                     Ok(stretcher) => {
-                        playback = Some(spawn_feeder(stretcher, producer, producer_back.clone(), shared.clone()))
+                        playback = Some(spawn_feeder(
+                            stretcher,
+                            chain(&impulse, effects),
+                            producer,
+                            producer_back.clone(),
+                            shared.clone(),
+                        ))
                     }
                     Err(error) => {
                         shared.status.lock().unwrap().error = Some(format!("stretch: {error:?}"));
@@ -301,7 +316,13 @@ fn run(commands: mpsc::Receiver<Command>, shared: &Arc<Shared>) -> Result<(), St
                 let (audio, adjustments) = backing.clone().expect("playing means a Backing Track is loaded");
                 match start_playback(audio, output_rate, adjustments, resume_at) {
                     Ok(stretcher) => {
-                        playback = Some(spawn_feeder(stretcher, producer, producer_back.clone(), shared.clone()))
+                        playback = Some(spawn_feeder(
+                            stretcher,
+                            chain(&impulse, effects),
+                            producer,
+                            producer_back.clone(),
+                            shared.clone(),
+                        ))
                     }
                     Err(error) => {
                         shared.status.lock().unwrap().error = Some(format!("stretch: {error:?}"));
@@ -315,6 +336,12 @@ fn run(commands: mpsc::Receiver<Command>, shared: &Arc<Shared>) -> Result<(), St
                 }
                 if let Some(p) = playback.as_ref() {
                     let _ = p.adjust.send(adjustments);
+                }
+            }
+            Command::Effects(next) => {
+                effects = next;
+                if let Some(p) = playback.as_ref() {
+                    let _ = p.effects.send(next);
                 }
             }
             Command::Record => {
@@ -368,8 +395,16 @@ fn halt(
     producer
 }
 
+/// The Effects for a new feeder, already set.
+fn chain(impulse: &Arc<Impulse>, effects: Effects) -> EffectsChain {
+    let mut chain = EffectsChain::new(impulse.clone(), 2);
+    chain.set(effects);
+    chain
+}
+
 fn spawn_feeder(
     mut stretcher: Stretcher,
+    mut chain: EffectsChain,
     mut producer: rtrb::Producer<f32>,
     producer_back: mpsc::Sender<rtrb::Producer<f32>>,
     shared: Arc<Shared>,
@@ -377,6 +412,7 @@ fn spawn_feeder(
     let stop = Arc::new(AtomicBool::new(false));
     let position = Arc::new(AtomicU64::new(0f64.to_bits()));
     let (adjust, adjustments) = mpsc::channel::<Stretch>();
+    let (effects, effects_changes) = mpsc::channel::<Effects>();
     let (thread_stop, thread_position) = (stop.clone(), position.clone());
     let feeder = thread::Builder::new()
         .name("akapela-feeder".into())
@@ -388,6 +424,9 @@ fn spawn_feeder(
             'play: while !thread_stop.load(Ordering::Relaxed) {
                 if let Some(latest) = adjustments.try_iter().last() {
                     let _ = stretcher.set(latest);
+                }
+                if let Some(latest) = effects_changes.try_iter().last() {
+                    chain.set(latest);
                 }
                 if producer.slots() < 512 * 2 {
                     thread::sleep(Duration::from_millis(2));
@@ -401,6 +440,7 @@ fn spawn_feeder(
                 for frame in block[..frames * channels].chunks(channels) {
                     stereo.extend_from_slice(&[frame[0], frame[channels - 1]]);
                 }
+                chain.process(&mut stereo);
                 for &sample in &stereo {
                     let _ = producer.push(sample);
                 }
@@ -418,5 +458,5 @@ fn spawn_feeder(
             let _ = producer_back.send(producer);
         })
         .expect("spawn feeder");
-    Playback { stop, adjust, position, feeder }
+    Playback { stop, adjust, effects, position, feeder }
 }

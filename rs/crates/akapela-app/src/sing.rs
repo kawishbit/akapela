@@ -33,6 +33,7 @@ pub fn SingScreen(id: TrackId) -> Element {
                 let backing = backend.backing(id).await?;
                 adjustments.set(track.adjustments);
                 engine.load(backing, track.adjustments.stretch());
+                engine.set_effects(track.adjustments.backing_effects());
                 Ok::<_, akapela_core::Error>(track)
             }
         }
@@ -79,6 +80,7 @@ pub fn SingScreen(id: TrackId) -> Element {
         move || {
             let chosen = adjustments();
             engine.adjust(chosen.stretch());
+            engine.set_effects(chosen.backing_effects());
             let (backend, id) = (backend.clone(), id.clone());
             spawn(async move {
                 if let Err(e) = backend.set_adjustments(id, chosen).await {

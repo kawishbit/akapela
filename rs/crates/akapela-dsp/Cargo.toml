@@ -9,3 +9,5 @@ publish.workspace = true
 timestretch.workspace = true
 hound.workspace = true
 rubato = "5.1.1"
+# Already in the build through rubato.
+realfft = "3"

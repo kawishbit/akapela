@@ -2,13 +2,15 @@
 //! the browser's AudioWorklet) and the server's Mix render run this same code,
 //! so what a singer hears while tweaking is what the render produces.
 //!
-//! Spike scope: pitch and tempo through `timestretch`, plus WAV I/O. Reverb,
-//! the low-pass and mixing come later.
+//! Pitch and tempo through `timestretch`, the Effects (reverb and low-pass),
+//! resampling and WAV I/O.
 
+pub mod effects;
 mod resample;
 mod stretch;
 pub mod wav;
 
+pub use effects::{Effects, EffectsChain, Impulse, render_effects};
 pub use resample::{BACKING_CHANNELS, BACKING_SAMPLE_RATE};
 pub use stretch::{Stretch, StretchError, Stretcher, render};
 

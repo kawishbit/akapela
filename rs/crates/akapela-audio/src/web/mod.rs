@@ -14,7 +14,7 @@ use std::{
     },
 };
 
-use akapela_dsp::{Audio, Stretch, Stretcher};
+use akapela_dsp::{Audio, Effects, EffectsChain, Impulse, Stretch, Stretcher};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use wasm_bindgen::{JsCast, JsValue, prelude::Closure};
 use wasm_bindgen_futures::JsFuture;
@@ -34,6 +34,10 @@ struct Playback {
     finished: AtomicBool,
     /// f32 bits of the output gain: the listener's volume, 0..=1.
     volume: AtomicU32,
+    /// The Effects, packed as reverb amount (high half) and low-pass Hz (low half).
+    effects: AtomicU64,
+    /// Bumped on every change of Effects.
+    effects_version: AtomicU64,
     /// Errors from cpal's asynchronous worklet setup. Read with `try_lock`.
     error: Mutex<Option<String>>,
 }
@@ -47,9 +51,19 @@ impl Default for Playback {
             position: AtomicU64::new(0),
             finished: AtomicBool::new(false),
             volume: AtomicU32::new(1f32.to_bits()),
+            effects: AtomicU64::new(pack(Effects::NEUTRAL)),
+            effects_version: AtomicU64::new(0),
             error: Mutex::new(None),
         }
     }
+}
+
+fn pack(effects: Effects) -> u64 {
+    ((effects.reverb_amount as u32 as u64) << 32) | effects.lowpass_hz as u32 as u64
+}
+
+fn unpack(bits: u64) -> Effects {
+    Effects { reverb_amount: (bits >> 32) as u32 as i32, lowpass_hz: bits as u32 as i32 }
 }
 
 impl Playback {
@@ -80,6 +94,8 @@ struct Inner {
     adjustments: RefCell<Stretch>,
     playback: Arc<Playback>,
     stream: RefCell<Option<cpal::Stream>>,
+    /// The reverb's impulse response at the output rate, prepared on first play.
+    impulse: RefCell<Option<Arc<Impulse>>>,
     /// Where the next `play` starts, in source seconds, while nothing plays.
     resume_at: Cell<f64>,
     capture: Rc<RefCell<Capture>>,
@@ -106,6 +122,7 @@ impl WebEngine {
             adjustments: RefCell::new(Stretch::default()),
             playback,
             stream: RefCell::new(None),
+            impulse: RefCell::new(None),
             resume_at: Cell::new(0.0),
             capture: Rc::new(RefCell::new(Capture::default())),
             mic: RefCell::new(None),
@@ -150,6 +167,12 @@ impl WebEngine {
         self.0.playback.store(adjustments);
     }
 
+    /// The reverb and low-pass on the Backing Track, after the stretch.
+    pub fn set_effects(&self, effects: Effects) {
+        self.0.playback.effects.store(pack(effects), Ordering::Relaxed);
+        self.0.playback.effects_version.fetch_add(1, Ordering::Release);
+    }
+
     /// Plays the Backing Track from where it was paused or sought to; from the
     /// start once it has played to the end. Call from a click: browsers only
     /// start audio after a user gesture.
@@ -170,7 +193,15 @@ impl WebEngine {
             stretcher.seek(from).map_err(|e| format!("stretch: {e:?}"))?;
         }
         let source_channels = stretcher.channels();
+        let impulse = match self.0.impulse.borrow().clone() {
+            Some(impulse) => impulse,
+            None => Impulse::large_hall(OUTPUT_RATE)?,
+        };
+        *self.0.impulse.borrow_mut() = Some(impulse.clone());
+        let mut chain = EffectsChain::new(impulse, 2);
         let shared = self.0.playback.clone();
+        chain.set(unpack(shared.effects.load(Ordering::Relaxed)));
+        let mut seen_effects = shared.effects_version.load(Ordering::Acquire);
         shared.finished.store(false, Ordering::Relaxed);
         shared.position.store(from.to_bits(), Ordering::Relaxed);
         let mut seen = shared.version.load(Ordering::Acquire);
@@ -206,6 +237,12 @@ impl WebEngine {
                         n
                     };
                     data[written * 2..].fill(0.0);
+                    let effects_version = callback_shared.effects_version.load(Ordering::Acquire);
+                    if effects_version != seen_effects {
+                        seen_effects = effects_version;
+                        chain.set(unpack(callback_shared.effects.load(Ordering::Relaxed)));
+                    }
+                    chain.process(&mut data[..written * 2]);
                     let gain = f32::from_bits(callback_shared.volume.load(Ordering::Relaxed));
                     if gain != 1.0 {
                         data.iter_mut().for_each(|sample| *sample *= gain);

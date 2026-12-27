@@ -150,6 +150,21 @@ impl Adjustments {
     pub fn stretch(&self) -> akapela_dsp::Stretch {
         akapela_dsp::Stretch { semitones: self.effective_pitch_semitones(), tempo: self.tempo_rate() }
     }
+
+    /// The Effects as set, whichever signal they reach.
+    pub fn effects(&self) -> akapela_dsp::Effects {
+        akapela_dsp::Effects { reverb_amount: self.reverb_amount, lowpass_hz: self.lowpass_hz }
+    }
+
+    /// The Effects the Backing Track gets: none unless the Effects Target reaches it.
+    pub fn backing_effects(&self) -> akapela_dsp::Effects {
+        if self.effects_target.reaches_backing() { self.effects() } else { akapela_dsp::Effects::NEUTRAL }
+    }
+
+    /// The Effects a Take's dry vocal gets: none unless the Effects Target reaches it.
+    pub fn vocal_effects(&self) -> akapela_dsp::Effects {
+        if self.effects_target.reaches_vocal() { self.effects() } else { akapela_dsp::Effects::NEUTRAL }
+    }
 }
 
 #[cfg(test)]
@@ -159,6 +174,22 @@ mod tests {
 
     fn valid() -> Value {
         json!({ "pitchSemitones": -3, "tempoPercent": 85, "linked": false, "reverbAmount": 40, "lowpassHz": 8000, "effectsTarget": "both" })
+    }
+
+    #[test]
+    fn the_effects_reach_only_what_the_effects_target_aims_at() {
+        let set = Adjustments { reverb_amount: 30, lowpass_hz: 4000, ..Adjustments::default() };
+        let on = akapela_dsp::Effects { reverb_amount: 30, lowpass_hz: 4000 };
+        let off = akapela_dsp::Effects::NEUTRAL;
+        for (target, backing, vocal) in [
+            (EffectsTarget::Backing, on, off),
+            (EffectsTarget::Vocal, off, on),
+            (EffectsTarget::Both, on, on),
+            (EffectsTarget::None, off, off),
+        ] {
+            let adjustments = Adjustments { effects_target: target, ..set };
+            assert_eq!((adjustments.backing_effects(), adjustments.vocal_effects()), (backing, vocal), "{target:?}");
+        }
     }
 
     #[test]

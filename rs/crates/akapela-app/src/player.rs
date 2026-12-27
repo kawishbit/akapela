@@ -66,6 +66,7 @@ impl Sound {
             self.engine.load(audio);
             self.engine.adjust(adjustments.stretch());
         }
+        self.engine.set_effects(adjustments.backing_effects());
     }
 
     fn play(&self) -> Result<(), String> {
@@ -78,10 +79,10 @@ impl Sound {
         self.engine.play()
     }
 
-    /// Pitch and tempo, heard within the stretch's next block. Reverb and
-    /// low-pass are only remembered until the Effects reach the engines.
+    /// Pitch, tempo and the Backing Track's Effects, heard within the next block.
     fn adjust(&self, adjustments: Adjustments) {
         self.engine.adjust(adjustments.stretch());
+        self.engine.set_effects(adjustments.backing_effects());
     }
 
     fn pause(&self) {
