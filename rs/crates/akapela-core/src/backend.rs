@@ -154,6 +154,15 @@ pub trait Backend: Clone + 'static {
     fn settings(&self) -> impl Future<Output = Result<crate::AppSettings>>;
     /// Saves whichever choices changed; answers the settings as they now are.
     fn save_settings(&self, changes: crate::SettingsChanges) -> impl Future<Output = Result<crate::AppSettings>>;
+    /// Writes a backup of the whole Library to `to` on this device.
+    fn save_backup(&self, to: std::path::PathBuf) -> impl Future<Output = Result<()>>;
+    /// Replaces the whole Library with a backup's. Over a Library with a
+    /// Track in it, only once the singer has `confirmed`.
+    fn restore_backup(
+        &self,
+        file: crate::BackupFile,
+        confirmed: bool,
+    ) -> impl Future<Output = Result<crate::RestoreOutcome>>;
 }
 
 #[cfg(feature = "local")]
@@ -450,6 +459,31 @@ mod local {
         async fn save_settings(&self, changes: crate::SettingsChanges) -> Result<crate::AppSettings> {
             let services = self.services.clone();
             self.run(move |library| library.save_settings(&services, &changes)).await
+        }
+        async fn save_backup(&self, to: std::path::PathBuf) -> Result<()> {
+            self.run(move |library| library.write_backup(&to)).await
+        }
+        async fn restore_backup(&self, file: crate::BackupFile, confirmed: bool) -> Result<crate::RestoreOutcome> {
+            let jobs = self.jobs.clone();
+            self.run(move |library| {
+                if !confirmed && library.has_tracks()? {
+                    return Err(crate::restore_needs_confirmation());
+                }
+                match file {
+                    crate::BackupFile::Path(path) => library.stage_restore(&path)?,
+                    crate::BackupFile::Bytes(bytes) => {
+                        let upload = library.dir().join(".restore-upload.tar.gz");
+                        std::fs::write(&upload, bytes)?;
+                        let staged = library.stage_restore(&upload);
+                        let _ = std::fs::remove_file(&upload);
+                        staged?
+                    }
+                }
+                // No Job may run against the files as they move; the restored ones start afresh.
+                jobs.while_held(|| library.apply_staged_restore())
+            })
+            .await?;
+            Ok(crate::RestoreOutcome { restarting: false })
         }
     }
 }

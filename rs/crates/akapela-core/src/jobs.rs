@@ -487,6 +487,8 @@ pub struct Jobs {
     /// Woken on every enqueue, so an idle Lane starts at once rather than at its next poll.
     wake: (Mutex<u64>, Condvar),
     stop: AtomicBool,
+    /// Set while the Library's files are being replaced: no Lane claims a Job.
+    held: AtomicBool,
 }
 
 /// How often an idle Lane looks for work when nothing wakes it.
@@ -506,6 +508,7 @@ impl Jobs {
             running: Mutex::new(HashMap::new()),
             wake: (Mutex::new(0), Condvar::new()),
             stop: AtomicBool::new(false),
+            held: AtomicBool::new(false),
         };
         jobs.handle(JobType::Noop, |ctx: &JobContext| ctx.progress(50.0));
         jobs.handle(JobType::Import, crate::library::tracks::run_import);
@@ -538,9 +541,17 @@ impl Jobs {
     /// Runs at most one Job of `lane` (of any Lane when `None`). Answers
     /// whether there was one.
     pub fn run_once(&self, lane: Option<Lane>) -> Result<bool> {
-        let Some(job) = self.library.claim_next_job(lane)? else { return Ok(false) };
         let cancel = Arc::new(Cancel::default());
-        self.running.lock().unwrap().insert(job.id.clone(), cancel.clone());
+        let job = {
+            // Claimed under the lock `while_held` takes, so a hold never misses a Job just starting.
+            let mut running = self.running.lock().unwrap();
+            if self.held.load(Ordering::SeqCst) {
+                return Ok(false);
+            }
+            let Some(job) = self.library.claim_next_job(lane)? else { return Ok(false) };
+            running.insert(job.id.clone(), cancel.clone());
+            job
+        };
 
         let ctx = JobContext { job: &job, library: &self.library, services: &self.services, cancel: &cancel };
         let outcome = match self.handlers.get(&job.job_type) {
@@ -655,6 +666,30 @@ impl Jobs {
             })?;
         }
         Ok(())
+    }
+
+    /// Runs `work` with no Job running: each running one is told to stop and
+    /// waited for, and none starts until `work` is done. What it left
+    /// running is queued again afterwards, as after a restart.
+    pub fn while_held<T>(&self, work: impl FnOnce() -> Result<T>) -> Result<T> {
+        let stopping: Vec<Arc<Cancel>> = {
+            let running = self.running.lock().unwrap();
+            self.held.store(true, Ordering::SeqCst);
+            running.values().cloned().collect()
+        };
+        for cancel in &stopping {
+            cancel.requested.store(true, Ordering::SeqCst);
+        }
+        for cancel in &stopping {
+            let mut finished = cancel.finished.lock().unwrap();
+            while !*finished {
+                finished = cancel.done.wait(finished).unwrap();
+            }
+        }
+        let result = work().and_then(|value| self.library.recover_stale_jobs().map(|_| value));
+        self.held.store(false, Ordering::SeqCst);
+        self.wake();
+        result
     }
 
     /// Stops every Lane once its current Job ends.

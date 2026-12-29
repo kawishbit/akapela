@@ -10,6 +10,7 @@ mod adjustments;
 pub mod api;
 mod backend;
 mod backing;
+mod backup;
 #[cfg(feature = "local")]
 pub mod bring_over;
 pub mod cover;
@@ -62,6 +63,7 @@ pub use adjustments::*;
 pub use akapela_dsp::Audio;
 pub use backend::Backend;
 pub use backing::*;
+pub use backup::*;
 pub use error::*;
 pub use job_list::*;
 pub use library_types::*;

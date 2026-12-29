@@ -159,6 +159,8 @@ pub mod paths {
     }
 
     pub const SETTINGS: &str = "/api/settings";
+    pub const BACKUP: &str = "/api/backup";
+    pub const BACKUP_RESTORE: &str = "/api/backup/restore";
     /// Replaces this Akapela's yt-dlp with the latest release.
     pub const TOOLS_YT_DLP: &str = "/api/tools/yt-dlp";
 

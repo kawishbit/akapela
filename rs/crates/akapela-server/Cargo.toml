@@ -25,4 +25,7 @@ akapela-core = { path = "../akapela-core", features = ["remote"] }
 akapela-dsp = { path = "../akapela-dsp" }
 http-body-util = "0.1"
 tempfile = "3"
+# Writing a backup the way node-tar did, for the Nuxt-made backup test.
+tar = { version = "0.4", default-features = false }
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 tower = { version = "0.5", features = ["util"] }

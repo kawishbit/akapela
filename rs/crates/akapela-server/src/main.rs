@@ -63,7 +63,16 @@ async fn serve() {
         eprintln!("Could not start the Jobs: {error}");
         std::process::exit(1);
     }
-    let mut app = akapela_server::router(backend.clone());
+    // After a restore, exit once the answer has had time to go out, for the
+    // supervisor (docker compose's `restart: unless-stopped`) to start a
+    // fresh process on the restored files.
+    let after_restore = akapela_server::AfterRestore(std::sync::Arc::new(|| {
+        std::thread::spawn(|| {
+            std::thread::sleep(std::time::Duration::from_millis(250));
+            std::process::exit(0);
+        });
+    }));
+    let mut app = akapela_server::router(backend.clone()).layer(axum::Extension(after_restore));
     if let Some(web) = &web {
         if !web.join("index.html").is_file() {
             eprintln!("There is no Web App in {}; build it with scripts/build-web.sh", web.display());

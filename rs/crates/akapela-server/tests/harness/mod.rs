@@ -346,6 +346,12 @@ impl TestApi {
         self
     }
 
+    /// Runs `hook` after a restore, as `main` does to exit for its supervisor.
+    pub fn with_after_restore(mut self, hook: impl Fn() + Send + Sync + 'static) -> TestApi {
+        self.router = self.router.layer(axum::Extension(akapela_server::AfterRestore(Arc::new(hook))));
+        self
+    }
+
     pub fn library(&self) -> &Library {
         self.backend.library()
     }

@@ -53,12 +53,7 @@ impl Library {
 
     pub(crate) fn open_with(dir: impl Into<PathBuf>, migrations: &[migrate::Migration]) -> Result<Library> {
         let dir = dir.into();
-        std::fs::create_dir_all(dir.join("tracks"))?;
-        let mut db = Connection::open(dir.join(DATABASE_FILE)).map_err(database)?;
-        db.pragma_update(None, "journal_mode", "WAL").map_err(database)?;
-        db.pragma_update(None, "busy_timeout", 5000).map_err(database)?;
-        db.pragma_update(None, "foreign_keys", true).map_err(database)?;
-        migrate::run(&mut db, migrations)?;
+        let db = connect(&dir, migrations)?;
         Ok(Library { dir, db: Mutex::new(db) })
     }
 
@@ -461,6 +456,18 @@ impl Library {
     }
 }
 
+/// The database in `dir`, with the pragmas the Nuxt app opened it with,
+/// brought up to date.
+fn connect(dir: &Path, migrations: &[migrate::Migration]) -> Result<Connection> {
+    std::fs::create_dir_all(dir.join("tracks"))?;
+    let mut db = Connection::open(dir.join(DATABASE_FILE)).map_err(database)?;
+    db.pragma_update(None, "journal_mode", "WAL").map_err(database)?;
+    db.pragma_update(None, "busy_timeout", 5000).map_err(database)?;
+    db.pragma_update(None, "foreign_keys", true).map_err(database)?;
+    migrate::run(&mut db, migrations)?;
+    Ok(db)
+}
+
 pub(crate) fn database(error: rusqlite::Error) -> Error {
     Error::unexpected(format!("Database: {error}"))
 }
@@ -666,6 +673,7 @@ pub(crate) fn now_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
 
+mod backup;
 pub(crate) mod lyrics;
 pub(crate) mod mixes;
 pub(crate) mod playlist_imports;

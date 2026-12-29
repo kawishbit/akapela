@@ -7,7 +7,7 @@ use akapela_core::api::VersionInfo;
 use akapela_core::format::format_megabytes;
 use akapela_core::i18n::{ErrorText, Language, Param, Translator};
 use akapela_core::prefs::{Appearance, DevicePrefs};
-use akapela_core::{AppSettings, Backend, SeparationModel, SeparationModelInfo, SettingsChanges};
+use akapela_core::{AppSettings, Backend, BackupFile, SeparationModel, SeparationModelInfo, SettingsChanges};
 use dioxus::prelude::*;
 
 use crate::AppBackend;
@@ -44,15 +44,6 @@ impl Section {
             Section::VocalRemoval => IconName::AudioLines,
             Section::Library => IconName::Library,
             Section::About => IconName::Info,
-        }
-    }
-
-    /// Whether there is anything in it yet. The Library holds only yt-dlp
-    /// until Backup comes, and yt-dlp only where Akapela keeps its own copy.
-    fn shown(self, settings: Option<&AppSettings>) -> bool {
-        match self {
-            Section::Library => settings.is_some_and(|settings| settings.yt_dlp_updatable),
-            _ => true,
         }
     }
 }
@@ -103,7 +94,13 @@ fn summary(t: &Translator, section: Section, prefs: &DevicePrefs, settings: Opti
                 parts
             }
         },
-        Section::Library => vec![t.t("settings.ytDlp.heading")],
+        Section::Library => {
+            let mut parts = vec![t.t("settings.backup.heading")];
+            if settings.is_some_and(|settings| settings.yt_dlp_updatable) {
+                parts.push(t.t("settings.ytDlp.heading"));
+            }
+            parts
+        }
         Section::About => {
             let build = VersionInfo::this_build();
             vec![format!("{} {}", build.app, build.version)]
@@ -133,7 +130,7 @@ pub fn SettingsPage() -> Element {
     });
 
     let current = settings.read().clone();
-    let shown = open().filter(|section| section.shown(current.as_ref())).unwrap_or(Section::General);
+    let shown = open().unwrap_or(Section::General);
     let phone_open = open().is_some();
     rsx! {
         main { class: "mx-auto max-w-6xl px-6 pb-44 pt-6 sm:pb-32",
@@ -154,7 +151,7 @@ pub fn SettingsPage() -> Element {
                 nav {
                     class: if phone_open { "hidden flex-col gap-1 lg:sticky lg:top-24 lg:flex" } else { "flex flex-col gap-1 lg:sticky lg:top-24" },
                     "aria-label": t.t("settings.title"),
-                    for section in Section::ALL.into_iter().filter(|section| section.shown(current.as_ref())) {
+                    for section in Section::ALL {
                         button {
                             key: "{section.key()}",
                             r#type: "button",
@@ -181,6 +178,7 @@ pub fn SettingsPage() -> Element {
                     match shown {
                         Section::General => rsx! { GeneralSection {} },
                         Section::About => rsx! { AboutSection {} },
+                        Section::Library if current.is_none() => rsx! { BackupPanel {} },
                         server_section => match current {
                             Some(loaded) => rsx! { ServerSection { section: server_section, loaded, settings } },
                             None => rsx! {
@@ -325,7 +323,12 @@ fn ServerSection(section: Section, loaded: AppSettings, settings: Signal<Option<
         match section {
             Section::Singing => rsx! { SingingCards { loaded, busy, save } },
             Section::VocalRemoval => rsx! { VocalRemovalCards { loaded, busy, save } },
-            _ => rsx! { YtDlpPanel {} },
+            _ => rsx! {
+                BackupPanel {}
+                if loaded.yt_dlp_updatable {
+                    YtDlpPanel {}
+                }
+            },
         }
         if error().is_some() {
             Panel { ErrorMessage { error: error() } }
@@ -520,6 +523,202 @@ fn Dots(label: String, value: u8) -> Element {
     }
 }
 
+/// The whole Library as one file, and back. Restoring replaces everything,
+/// so it asks first. A Server restarts on the restored Library, and the page
+/// waits for it to come back; an App on this device has it open already.
+#[component]
+fn BackupPanel() -> Element {
+    let t = use_t();
+    let backend = use_context::<AppBackend>();
+    let mut screen = use_context::<Signal<crate::Screen>>();
+    let mut pending = use_signal(|| None::<(String, BackupFile)>);
+    let saving = use_signal(|| false);
+    let mut restoring = use_signal(|| false);
+    let mut restarting = use_signal(|| false);
+    let mut error = use_signal(|| None::<ErrorText>);
+    let busy = saving() || restoring() || restarting();
+    let button = "inline-flex h-12 items-center gap-2 rounded-pill bg-surface-mid px-5 text-xs font-bold text-text transition hover:bg-card disabled:opacity-60 aria-disabled:opacity-60";
+
+    let confirm = {
+        let backend = backend.clone();
+        move |_| {
+            let Some((_, file)) = pending() else { return };
+            let backend = backend.clone();
+            restoring.set(true);
+            error.set(None);
+            spawn(async move {
+                match backend.restore_backup(file, true).await {
+                    Ok(outcome) => {
+                        pending.set(None);
+                        restoring.set(false);
+                        if outcome.restarting {
+                            restarting.set(true);
+                            if !came_back(&backend).await {
+                                restarting.set(false);
+                                error.set(Some(ErrorText::plain(t.t("settings.backup.notBack"))));
+                                return;
+                            }
+                        }
+                        // Everything on screen was the old Library's.
+                        screen.set(crate::Screen::Library(String::new()));
+                    }
+                    Err(failure) => {
+                        restoring.set(false);
+                        error.set(Some(t.describe_error(&failure, None)));
+                    }
+                }
+            });
+        }
+    };
+
+    rsx! {
+        Card { heading: t.t("settings.backup.heading"), scope: Scope::Everyone, body: t.t("settings.backup.body"),
+            div { class: "mt-3 flex flex-wrap items-center gap-2",
+                DownloadBackup { class: button, busy, saving, error }
+                PickBackup { class: button, busy, pending, error }
+            }
+            if restarting() {
+                p { class: "mt-3 flex items-center gap-2 text-sm font-bold", role: "status",
+                    Icon { name: IconName::LoaderCircle, class: "size-4 shrink-0 animate-spin text-accent-text" }
+                    {t.t("settings.backup.restarting")}
+                }
+            }
+            div { class: "mt-3", ErrorMessage { error: error() } }
+        }
+        crate::ui::ConfirmDialog {
+            open: pending().is_some(),
+            title: t.t("settings.backup.confirmTitle"),
+            message: t.with("settings.backup.confirmMessage", &[("file", Param::from(pending().map(|(name, _)| name).unwrap_or_default().as_str()))]),
+            confirm_label: t.t("settings.backup.confirm"),
+            busy: restoring(),
+            onconfirm: confirm,
+            oncancel: move |_| pending.set(None),
+        }
+    }
+}
+
+/// Waits for a restarting Server to answer again, for up to two minutes.
+async fn came_back(backend: &AppBackend) -> bool {
+    for _ in 0..120 {
+        crate::timer::sleep(std::time::Duration::from_secs(1)).await;
+        if backend.settings().await.is_ok() {
+            return true;
+        }
+    }
+    false
+}
+
+/// "Download backup": the browser downloads it from the Server; the Desktop
+/// App asks where to save it. Android has nowhere to ask yet.
+#[component]
+fn DownloadBackup(class: String, busy: bool, saving: Signal<bool>, error: Signal<Option<ErrorText>>) -> Element {
+    let t = use_t();
+    let backend = use_context::<AppBackend>();
+    let _ = (&busy, &saving, &error);
+
+    #[cfg(target_arch = "wasm32")]
+    return rsx! {
+        a { href: backend.backup_url(), download: "", class,
+            Icon { name: IconName::Download, class: "size-3.5" }
+            {t.t("settings.backup.download")}
+        }
+    };
+
+    #[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
+    return rsx! {
+        button {
+            r#type: "button",
+            class,
+            disabled: busy,
+            onclick: move |_| {
+                let backend = backend.clone();
+                let name = akapela_core::backup_file_name(&akapela_core::utc_date(crate::dates::now_ms()));
+                spawn(async move {
+                    let Some(file) = rfd::AsyncFileDialog::new().set_file_name(&name).add_filter("tar.gz", &["gz"]).save_file().await else {
+                        return;
+                    };
+                    saving.set(true);
+                    error.set(None);
+                    if let Err(failure) = backend.save_backup(file.path().to_path_buf()).await {
+                        error.set(Some(t.describe_error(&failure, None)));
+                    }
+                    saving.set(false);
+                });
+            },
+            if saving() {
+                Icon { name: IconName::LoaderCircle, class: "size-3.5 animate-spin" }
+            } else {
+                Icon { name: IconName::Download, class: "size-3.5" }
+            }
+            {t.t("settings.backup.download")}
+        }
+    };
+
+    #[cfg(target_os = "android")]
+    {
+        let _ = (t, backend, class);
+        rsx! {}
+    }
+}
+
+/// "Restore from backup": picks the file, which the confirm then restores.
+#[component]
+fn PickBackup(
+    class: String,
+    busy: bool,
+    pending: Signal<Option<(String, BackupFile)>>,
+    error: Signal<Option<ErrorText>>,
+) -> Element {
+    let t = use_t();
+
+    #[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
+    return rsx! {
+        button {
+            r#type: "button",
+            class,
+            disabled: busy,
+            onclick: move |_| {
+                spawn(async move {
+                    let picked = rfd::AsyncFileDialog::new().add_filter("tar.gz", &["gz", "tgz"]).pick_file().await;
+                    if let Some(file) = picked {
+                        error.set(None);
+                        pending.set(Some((file.file_name(), BackupFile::Path(file.path().to_path_buf()))));
+                    }
+                });
+            },
+            Icon { name: IconName::Upload, class: "size-3.5" }
+            {t.t("settings.backup.restore")}
+        }
+    };
+
+    #[cfg(any(target_os = "android", target_arch = "wasm32"))]
+    rsx! {
+        label { class: "{class} cursor-pointer", "aria-disabled": busy,
+            Icon { name: IconName::Upload, class: "size-3.5" }
+            {t.t("settings.backup.restore")}
+            input {
+                r#type: "file",
+                class: "sr-only",
+                accept: ".tar.gz,application/gzip",
+                tabindex: "-1",
+                disabled: busy,
+                onchange: move |event| {
+                    let Some(file) = event.files().into_iter().next() else { return };
+                    spawn(async move {
+                        match file.read_bytes().await {
+                            Ok(bytes) => {
+                                error.set(None);
+                                pending.set(Some((file.name(), BackupFile::Bytes(bytes.to_vec()))));
+                            }
+                            Err(failure) => error.set(Some(t.describe_error(&akapela_core::Error::unexpected(failure.to_string()), None))),
+                        }
+                    });
+                },
+            }
+        }
+    }
+}
+
 /// "Update yt-dlp": the click that replaces a rebuild. yt-dlp breaks every
 /// few months because YouTube changes under it; where Akapela keeps its own
 /// copy, fetching the latest release is the whole fix. Shown only there.
@@ -603,12 +802,11 @@ mod tests {
     }
 
     #[test]
-    fn the_library_section_waits_for_something_to_hold() {
-        assert!(!Section::Library.shown(None));
-        let mut settings = AppSettings::default();
-        assert!(!Section::Library.shown(Some(&settings)));
-        settings.yt_dlp_updatable = true;
-        assert!(Section::Library.shown(Some(&settings)));
-        assert!(Section::General.shown(None) && Section::About.shown(None));
+    fn the_library_section_names_backup_and_yt_dlp_where_it_can_be_updated() {
+        let t = english();
+        let prefs = DevicePrefs::default();
+        assert_eq!(summary(&t, Section::Library, &prefs, None), "Backup");
+        let settings = AppSettings { yt_dlp_updatable: true, ..AppSettings::default() };
+        assert_eq!(summary(&t, Section::Library, &prefs, Some(&settings)), "Backup · YouTube imports");
     }
 }

@@ -366,6 +366,49 @@ impl Backend for RemoteBackend {
         self.json(self.request(Method::PUT, paths::SETTINGS).json(&changes)).await
     }
 
+    /// The browser downloads a backup through a link of its own; there is no file to write to here.
+    #[cfg(target_arch = "wasm32")]
+    async fn save_backup(&self, _to: std::path::PathBuf) -> Result<()> {
+        Err(Error::unexpected("The browser downloads a backup itself."))
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    async fn save_backup(&self, to: std::path::PathBuf) -> Result<()> {
+        use std::io::Write;
+        let mut response = self.send(self.request(Method::GET, paths::BACKUP)).await?;
+        let mut file = std::io::BufWriter::new(std::fs::File::create(&to)?);
+        let arrived = async {
+            while let Some(chunk) = response
+                .chunk()
+                .await
+                .map_err(|error| Error::unexpected(format!("The backup did not arrive whole: {error}")))?
+            {
+                file.write_all(&chunk)?;
+            }
+            file.flush()?;
+            Ok(())
+        }
+        .await;
+        if arrived.is_err() {
+            drop(file);
+            let _ = std::fs::remove_file(&to);
+        }
+        arrived
+    }
+
+    async fn restore_backup(&self, file: crate::BackupFile, confirmed: bool) -> Result<crate::RestoreOutcome> {
+        let bytes = match file {
+            crate::BackupFile::Bytes(bytes) => bytes,
+            crate::BackupFile::Path(path) => std::fs::read(path)?,
+        };
+        let part = reqwest::multipart::Part::bytes(bytes)
+            .file_name(crate::BACKUP_FILE_NAME)
+            .mime_str("application/gzip")
+            .map_err(|error| Error::unexpected(error.to_string()))?;
+        let form = reqwest::multipart::Form::new().part("file", part).text("confirm", confirmed.to_string());
+        self.json(self.request(Method::POST, paths::BACKUP_RESTORE).multipart(form)).await
+    }
+
     async fn save_take(&self, id: TrackId, take: NewTake) -> Result<Take> {
         let (meta, bytes) = take.encode()?;
         let form = reqwest::multipart::Form::new()

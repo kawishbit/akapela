@@ -3,6 +3,7 @@
 //! `LocalBackend`, and answers with the core's types, so a Remote backend
 //! reads back exactly what the Local one returns.
 
+mod backup;
 pub mod files;
 mod jobs;
 mod lyrics;
@@ -44,6 +45,8 @@ impl IntoResponse for ApiError {
     }
 }
 
+pub use backup::AfterRestore;
+
 type ApiResult<T> = Result<T, ApiError>;
 
 /// Every route, over `backend`.
@@ -54,6 +57,7 @@ pub fn router(backend: LocalBackend) -> Router {
         .route("/api/tracks/{id}", get(track).delete(delete_track))
         .route("/api/tracks/{id}/adjustments", axum::routing::put(set_adjustments))
         .route("/api/tracks/{id}/backing", get(backing))
+        .merge(backup::routes())
         .merge(jobs::routes())
         .merge(lyrics::routes())
         .merge(mixes::routes())

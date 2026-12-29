@@ -72,6 +72,14 @@ impl AppBackend {
             AppBackend::Remote(remote) => format!("{}{path}", remote.origin()),
         }
     }
+    /// Where the Web App downloads a backup from: the Server it is served by.
+    pub fn backup_url(&self) -> String {
+        match self {
+            #[cfg(not(target_arch = "wasm32"))]
+            AppBackend::Local(_) => akapela_core::api::paths::BACKUP.to_string(),
+            AppBackend::Remote(remote) => format!("{}{}", remote.origin(), akapela_core::api::paths::BACKUP),
+        }
+    }
 }
 
 macro_rules! each {
@@ -255,6 +263,16 @@ impl Backend for AppBackend {
     }
     async fn save_settings(&self, changes: akapela_core::SettingsChanges) -> Result<akapela_core::AppSettings> {
         each!(self, backend => backend.save_settings(changes).await)
+    }
+    async fn save_backup(&self, to: std::path::PathBuf) -> Result<()> {
+        each!(self, backend => backend.save_backup(to).await)
+    }
+    async fn restore_backup(
+        &self,
+        file: akapela_core::BackupFile,
+        confirmed: bool,
+    ) -> Result<akapela_core::RestoreOutcome> {
+        each!(self, backend => backend.restore_backup(file, confirmed).await)
     }
     async fn lyrics_settings(&self) -> Result<akapela_core::LyricsSettings> {
         each!(self, backend => backend.lyrics_settings().await)

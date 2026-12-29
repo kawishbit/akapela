@@ -9,7 +9,7 @@ publish.workspace = true
 default = ["local"]
 # The Library on this device: SQLite, decoding and LocalBackend. Off for the
 # Web App, which keeps only the domain.
-local = ["dep:reqwest", "dep:rusqlite", "dep:symphonia", "dep:tokio", "dep:uuid", "dep:sha2", "dep:flacenc", "dep:mp3lame-encoder", "dep:image", "dep:base64", "dep:icu_normalizer", "dep:zip"]
+local = ["dep:reqwest", "dep:rusqlite", "dep:symphonia", "dep:tokio", "dep:uuid", "dep:sha2", "dep:flacenc", "dep:mp3lame-encoder", "dep:image", "dep:base64", "dep:icu_normalizer", "dep:zip", "dep:tar", "dep:flate2"]
 # The Remote backend: a Server over HTTP, for a Connected App and the Web App.
 remote = ["dep:reqwest"]
 
@@ -38,6 +38,9 @@ base64 = { version = "0.22", optional = true }
 icu_normalizer = { version = "2", optional = true }
 # Deno ships zipped; this unpacks the one program out of it.
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"], optional = true }
+# Backups are the gzipped tar the Nuxt app wrote. flate2 is already in the build through zip.
+tar = { version = "0.4", default-features = false, optional = true }
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"], optional = true }
 
 [dev-dependencies]
 tempfile = "3"
