@@ -34,6 +34,8 @@ pub struct FakeLyricsProvider {
     /// Whether it is configured here, as a token would decide.
     pub available: std::sync::atomic::AtomicBool,
     pub searched: Mutex<Vec<SongSearchQuery>>,
+    /// When set, a search also needs the artist it was asked for to be the Song's.
+    pub match_artist: std::sync::atomic::AtomicBool,
 }
 
 impl FakeLyricsProvider {
@@ -46,6 +48,7 @@ impl FakeLyricsProvider {
             fetch_error: Mutex::default(),
             available: true.into(),
             searched: Mutex::default(),
+            match_artist: false.into(),
         }
     }
 
@@ -76,6 +79,8 @@ impl LyricsProvider for FakeLyricsProvider {
     }
     fn search_songs(&self, query: SongSearchQuery) -> BoxFuture<'_, Result<Vec<SongMatch>>> {
         let wanted = query.guess.title.trim().to_lowercase();
+        let artist = query.guess.artist.trim().to_lowercase();
+        let match_artist = self.match_artist.load(std::sync::atomic::Ordering::SeqCst);
         self.searched.lock().unwrap().push(query);
         let answer = match self.search_error.lock().unwrap().clone() {
             Some(error) => Err(error),
@@ -85,6 +90,7 @@ impl LyricsProvider for FakeLyricsProvider {
                 .unwrap()
                 .iter()
                 .filter(|s| s.song.title.to_lowercase() == wanted)
+                .filter(|s| !match_artist || s.song.artist.to_lowercase() == artist)
                 .cloned()
                 .collect()),
         };
@@ -114,20 +120,28 @@ pub fn song_match(artist: &str, title: &str, provider: LyricsProviderName) -> So
     }
 }
 
-/// A playlist service: answers every read with `playlist`, or refuses with `error`.
+/// Spotify: answers every read with `playlist`, or refuses with `error`.
+/// A YouTube playlist goes through the real reader, over `FakeSources`.
 #[derive(Default)]
 pub struct FakePlaylistReader {
     pub playlist: Mutex<Option<Playlist>>,
+    pub error: Mutex<Option<akapela_core::Error>>,
     pub read: Mutex<Vec<PlaylistLink>>,
 }
 
 impl PlaylistReader for FakePlaylistReader {
     fn read(&self, link: PlaylistLink) -> BoxFuture<'_, Result<Playlist>> {
         self.read.lock().unwrap().push(link);
-        let playlist = self.playlist.lock().unwrap().clone();
-        Box::pin(async move {
-            playlist.ok_or_else(|| akapela_core::Error::new(akapela_core::ErrorCode::playlistNotFound, "No playlist"))
-        })
+        let answer = match self.error.lock().unwrap().clone() {
+            Some(error) => Err(error),
+            None => self
+                .playlist
+                .lock()
+                .unwrap()
+                .clone()
+                .ok_or_else(|| akapela_core::Error::new(akapela_core::ErrorCode::playlistNotFound, "No playlist")),
+        };
+        Box::pin(async move { answer })
     }
 }
 
@@ -145,6 +159,10 @@ pub struct FakeSources {
     pub fetched: Mutex<Vec<String>>,
     pub results: Mutex<Vec<YoutubeSearchResult>>,
     pub searched: Mutex<Vec<String>>,
+    /// What `-J --flat-playlist` prints for any playlist; none is "does not exist".
+    pub playlist: Mutex<Option<String>>,
+    /// Playlist links listed, in order.
+    pub listed: Mutex<Vec<String>>,
     pub updatable: std::sync::atomic::AtomicBool,
     /// Holds the download until it is cleared, so a test can cancel mid-download.
     pub hold: std::sync::atomic::AtomicBool,
@@ -166,6 +184,8 @@ impl Default for FakeSources {
             fetched: Mutex::default(),
             results: Mutex::default(),
             searched: Mutex::default(),
+            playlist: Mutex::default(),
+            listed: Mutex::default(),
             updatable: false.into(),
             hold: false.into(),
         }
@@ -210,8 +230,11 @@ impl SourceFetcher for FakeSources {
         Ok(self.results.lock().unwrap().clone())
     }
 
-    fn list_playlist(&self, _: &str, _: usize, _: &dyn Fn() -> bool) -> Result<String> {
-        Err(akapela_core::Error::new(akapela_core::ErrorCode::playlistNotFound, "No playlist"))
+    fn list_playlist(&self, url: &str, _: usize, _: &dyn Fn() -> bool) -> Result<String> {
+        self.listed.lock().unwrap().push(url.to_owned());
+        self.playlist.lock().unwrap().clone().ok_or_else(|| {
+            akapela_core::Error::new(akapela_core::ErrorCode::ytDlpFailed, "YouTube said: The playlist does not exist.")
+        })
     }
 
     fn updatable(&self) -> bool {
@@ -264,7 +287,8 @@ pub struct TestApi {
     pub backend: LocalBackend,
     pub lrclib: Arc<FakeLyricsProvider>,
     pub genius: Arc<FakeLyricsProvider>,
-    pub playlists: Arc<FakePlaylistReader>,
+    /// Spotify, faked as a reader.
+    pub spotify: Arc<FakePlaylistReader>,
     pub sources: Arc<FakeSources>,
     pub images: Arc<FakeImages>,
     router: Router,
@@ -292,18 +316,21 @@ impl TestApi {
         let dir = tempfile::tempdir().unwrap();
         let lrclib = Arc::new(FakeLyricsProvider::new(LyricsProviderName::Lrclib));
         let genius = Arc::new(FakeLyricsProvider::new(LyricsProviderName::Genius));
-        let playlists = Arc::new(FakePlaylistReader::default());
+        let spotify = Arc::new(FakePlaylistReader::default());
         let sources = Arc::new(FakeSources::default());
         let images = Arc::new(FakeImages::default());
         let services = Services {
             lyrics_providers: vec![lrclib.clone(), genius.clone()],
-            playlist_reader: playlists.clone(),
+            playlist_reader: Arc::new(akapela_core::playlists::ServicePlaylistReader {
+                spotify: spotify.clone(),
+                youtube: Arc::new(akapela_core::playlists::YoutubePlaylistReader::new(sources.clone())),
+            }),
             sources: sources.clone(),
             images: images.clone(),
         };
         let backend = LocalBackend::new(Library::open(dir.path()).unwrap(), services);
         let router = akapela_server::router(backend.clone());
-        TestApi { dir, backend, lrclib, genius, playlists, sources, images, router }
+        TestApi { dir, backend, lrclib, genius, spotify, sources, images, router }
     }
 
     /// Also serves the Web App built into `dir`, as `--web` does.

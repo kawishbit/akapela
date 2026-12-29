@@ -12,7 +12,7 @@ use crate::{
     NewTake, Result, SongGuess, SongSearch, Take, TakeId, TakeReviewUpdate, Track, TrackDetails, TrackId, TrackLyrics,
     TrackSong, TrackWithJob,
 };
-use crate::{Preset, PresetCreate};
+use crate::{PlaylistImportStart, PlaylistPreview, Preset, PresetCreate, StartedPlaylistImport};
 
 /// What every backend offers. The futures are not `Send`, since the Web App's
 /// HTTP calls cannot be; a caller that needs `Send` uses a concrete backend.
@@ -34,6 +34,12 @@ pub trait Backend: Clone + 'static {
     fn replace_cover(&self, id: TrackId, bytes: Vec<u8>) -> impl Future<Output = Result<TrackWithJob>>;
     /// Starts importing a YouTube video as a new Track, imported by an `import` Job.
     fn import_link(&self, url: String) -> impl Future<Output = Result<TrackWithJob>>;
+    /// Reads a playlist or album and says, song by song, whether importing it would make a new Track.
+    fn preview_playlist(&self, url: String) -> impl Future<Output = Result<PlaylistPreview>>;
+    /// Starts a Playlist Import of the songs ticked: a Track and an import Job each.
+    fn start_playlist_import(&self, start: PlaylistImportStart) -> impl Future<Output = Result<StartedPlaylistImport>>;
+    /// Cancels every unfinished Job of one Playlist Import; answers how many.
+    fn cancel_playlist_import(&self, id: String) -> impl Future<Output = Result<usize>>;
     /// Replaces this Akapela's yt-dlp with the latest release; answers the version that landed.
     fn update_yt_dlp(&self) -> impl Future<Output = Result<String>>;
     /// Imports a failed Track again; one that found nothing on YouTube takes a link.
@@ -241,6 +247,32 @@ mod local {
             let track = self.run(move |library| library.start_youtube(&url)).await?;
             self.jobs.wake();
             Ok(track)
+        }
+        async fn preview_playlist(&self, url: String) -> Result<PlaylistPreview> {
+            let link = crate::require_playlist_link(&url)?;
+            self.run_async(move |library, services| async move {
+                let playlist = services.playlist_reader.read(link.clone()).await?;
+                library.preview_playlist(&link, playlist)
+            })
+            .await
+        }
+        async fn start_playlist_import(&self, start: PlaylistImportStart) -> Result<StartedPlaylistImport> {
+            if start.service_ids.is_empty() {
+                return Err(Error::invalid("serviceIds must list at least one song"));
+            }
+            let link = crate::require_playlist_link(&start.url)?;
+            let started = self
+                .run_async(move |library, services| async move {
+                    let playlist = services.playlist_reader.read(link.clone()).await?;
+                    library.start_playlist_import(&link, playlist, &start.service_ids, start.separate)
+                })
+                .await?;
+            self.jobs.wake();
+            Ok(started)
+        }
+        async fn cancel_playlist_import(&self, id: String) -> Result<usize> {
+            let jobs = self.jobs.clone();
+            self.run(move |_| jobs.cancel_playlist_import(&id)).await
         }
         async fn update_yt_dlp(&self) -> Result<String> {
             let services = self.services.clone();

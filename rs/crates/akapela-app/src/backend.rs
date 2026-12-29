@@ -115,6 +115,18 @@ impl Backend for AppBackend {
     async fn import_link(&self, url: String) -> Result<TrackWithJob> {
         each!(self, backend => backend.import_link(url).await)
     }
+    async fn preview_playlist(&self, url: String) -> Result<akapela_core::PlaylistPreview> {
+        each!(self, backend => backend.preview_playlist(url).await)
+    }
+    async fn start_playlist_import(
+        &self,
+        start: akapela_core::PlaylistImportStart,
+    ) -> Result<akapela_core::StartedPlaylistImport> {
+        each!(self, backend => backend.start_playlist_import(start).await)
+    }
+    async fn cancel_playlist_import(&self, id: String) -> Result<usize> {
+        each!(self, backend => backend.cancel_playlist_import(id).await)
+    }
     async fn update_yt_dlp(&self) -> Result<String> {
         each!(self, backend => backend.update_yt_dlp().await)
     }

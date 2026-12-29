@@ -4,8 +4,8 @@ use std::time::Duration;
 
 use akapela_core::i18n::{ErrorText, Language, Param, Translator};
 use akapela_core::{
-    Backend, ErrorCode, JobDetail, JobListEntry, JobSections, JobState, JobTake, JobType, Lane, SeparationModel,
-    TrackId, active_job_count,
+    Backend, ErrorCode, JobDetail, JobListEntry, JobSections, JobState, JobTake, JobType, Lane, PlaylistImportGroup,
+    SeparationModel, TrackId, active_job_count, playlist_import_groups,
 };
 use dioxus::prelude::*;
 
@@ -14,7 +14,7 @@ use crate::device::use_t;
 use crate::icons::IconName;
 use crate::shell::{Screen, use_screen};
 use crate::timer::sleep;
-use crate::ui::{ErrorMessage, Icon, PrimaryButton};
+use crate::ui::{ConfirmDialog, ErrorMessage, Icon, PrimaryButton};
 
 /// Every Job, as the backend lists them, shared by the Jobs page and the tab's badge.
 #[derive(Clone, Copy)]
@@ -131,6 +131,9 @@ pub fn JobsPage() -> Element {
     let mut clearing = use_signal(|| false);
     let mut action_error = use_signal(|| None::<ErrorText>);
     let mut screen = use_screen();
+    // The Playlist Import the singer asked to cancel, held until they confirm.
+    let mut pending_cancel = use_signal(|| None::<PlaylistImportGroup>);
+    let mut cancelling_group = use_signal(|| None::<String>);
 
     // Cancel or retry one Job, then read the list again.
     let act = {
@@ -165,8 +168,30 @@ pub fn JobsPage() -> Element {
         }
     };
 
+    let cancel_all = {
+        let backend = backend.clone();
+        move |_| {
+            let Some(group) = pending_cancel() else { return };
+            let backend = backend.clone();
+            cancelling_group.set(Some(group.id.clone()));
+            action_error.set(None);
+            spawn(async move {
+                match backend.cancel_playlist_import(group.id).await {
+                    Ok(_) => pending_cancel.set(None),
+                    Err(error) => action_error.set(Some(t.describe_error(&error, None))),
+                }
+                reload(&backend, state, t).await;
+                cancelling_group.set(None);
+            });
+        }
+    };
+
     let list = state.list.read().clone();
-    let sections = JobSections::of(&list);
+    // A Playlist Import's Jobs are one row each; everything else is listed as it always was.
+    let (groups, others) = playlist_import_groups(&list);
+    let sections = JobSections::of(&others);
+    // Clear finished clears a group's finished Jobs too, so it is offered when only they are left.
+    let finished_in_groups = groups.iter().any(|group| group.jobs.iter().any(|entry| !entry.is_active()));
     let shown_error = action_error().or_else(|| (state.error)());
     let busy = busy_id();
 
@@ -186,6 +211,24 @@ pub fn JobsPage() -> Element {
                     PrimaryButton { onclick: move |_| screen.set(Screen::Library(String::new())), {t.t("jobs.goToLibrary")} }
                 }
             } else {
+                if !groups.is_empty() {
+                    section { class: "mb-8", "aria-label": t.t("jobs.playlistImport.heading"),
+                        h2 { class: "mb-3 text-lg font-semibold", {t.t("jobs.playlistImport.heading")} }
+                        ul { class: "flex flex-col gap-2",
+                            for group in groups {
+                                PlaylistImportRow {
+                                    key: "{group.id}",
+                                    cancelling: cancelling_group().as_deref() == Some(group.id.as_str()),
+                                    busy_id: busy.clone(),
+                                    group: group.clone(),
+                                    oncancelall: move |group| pending_cancel.set(Some(group)),
+                                    oncancel: { let mut act = act.clone(); move |id| act(id, false) },
+                                    onretry: { let mut act = act.clone(); move |id| act(id, true) },
+                                }
+                            }
+                        }
+                    }
+                }
                 for (key, heading, entries) in [
                     ("running", t.t("jobs.running"), sections.running),
                     ("queued", t.t("jobs.queued"), sections.queued),
@@ -207,7 +250,7 @@ pub fn JobsPage() -> Element {
                         }
                     }
                 }
-                if !sections.finished.is_empty() {
+                if !sections.finished.is_empty() || finished_in_groups {
                     section { "aria-label": t.t("jobs.finished"),
                         div { class: "mb-3 flex flex-wrap items-center justify-between gap-2",
                             h2 { class: "text-lg font-semibold", {t.t("jobs.finished")} }
@@ -230,6 +273,108 @@ pub fn JobsPage() -> Element {
                                     onretry: { let mut act = act.clone(); move |id| act(id, true) },
                                 }
                             }
+                        }
+                    }
+                }
+            }
+            ConfirmDialog {
+                open: pending_cancel.read().is_some(),
+                title: t.t("jobs.playlistImport.cancelTitle"),
+                message: pending_cancel
+                    .read()
+                    .as_ref()
+                    .map(|group| t.with("jobs.playlistImport.cancelMessage", &[("name", Param::from(group.name.as_str()))]))
+                    .unwrap_or_default(),
+                confirm_label: t.t("jobs.playlistImport.cancelAll"),
+                busy: cancelling_group().is_some(),
+                onconfirm: cancel_all,
+                oncancel: move |_| pending_cancel.set(None),
+            }
+        }
+    }
+}
+
+/// One Playlist Import: its name and how far it has got, as one row that
+/// opens into its Jobs, shown as any Job is. Cancel all cancels every one of
+/// them still queued or running, once the singer confirms.
+#[component]
+fn PlaylistImportRow(
+    group: PlaylistImportGroup,
+    busy_id: Option<String>,
+    cancelling: bool,
+    oncancelall: EventHandler<PlaylistImportGroup>,
+    oncancel: EventHandler<String>,
+    onretry: EventHandler<String>,
+) -> Element {
+    let t = use_t();
+    let mut open = use_signal(|| false);
+    let list_id = format!("playlist-import-{}", group.id);
+    let progress = t.with(
+        "jobs.playlistImport.progress",
+        &[
+            ("imported", Param::from(group.imported as i64)),
+            ("separated", Param::from(group.separated as i64)),
+            ("songs", Param::from(group.songs as i64)),
+        ],
+    );
+    let name = Param::from(group.name.as_str());
+    rsx! {
+        li { class: "rounded-[16px] bg-surface",
+            div { class: "flex items-center gap-3 p-3",
+                div { class: "flex size-14 shrink-0 items-center justify-center rounded-[6px] bg-surface-mid",
+                    if group.active {
+                        Icon { name: IconName::LoaderCircle, class: "size-6 animate-spin text-accent-text" }
+                    } else {
+                        Icon { name: IconName::List, class: "size-6 text-text-muted" }
+                    }
+                }
+                div { class: "min-w-0 flex-1",
+                    p { class: "truncate text-xs font-bold text-text-muted", {t.t("jobs.playlistImport.eyebrow")} }
+                    p { class: "truncate text-base font-bold", title: "{group.name}", "{group.name}" }
+                    p { class: "text-sm text-text-muted", "{progress}" }
+                    if group.failed > 0 {
+                        p { class: "mt-0.5 flex items-center gap-1.5 text-sm text-negative",
+                            Icon { name: IconName::CircleX, class: "size-3.5 shrink-0" }
+                            {t.with("jobs.playlistImport.failed", &[("count", Param::from(group.failed as i64))])}
+                        }
+                    }
+                }
+                div { class: "flex shrink-0 flex-col items-end gap-2 sm:flex-row sm:items-center",
+                    if group.active {
+                        button {
+                            r#type: "button",
+                            class: "inline-flex items-center gap-2 rounded-pill border border-border-light px-4 py-2 text-sm font-bold text-text transition hover:border-text disabled:opacity-60",
+                            disabled: cancelling,
+                            "aria-label": t.with("jobs.playlistImport.cancelAllLabel", &[("name", name)]),
+                            onclick: { let group = group.clone(); move |_| oncancelall.call(group.clone()) },
+                            if cancelling {
+                                Icon { name: IconName::LoaderCircle, class: "size-3.5 animate-spin" }
+                            } else {
+                                Icon { name: IconName::X, class: "size-3.5" }
+                            }
+                            span { class: "hidden sm:inline", {t.t("jobs.playlistImport.cancelAll")} }
+                        }
+                    }
+                    button {
+                        r#type: "button",
+                        class: "flex size-10 items-center justify-center rounded-full text-text-muted transition hover:bg-surface-mid hover:text-text",
+                        "aria-expanded": if open() { "true" } else { "false" },
+                        "aria-controls": "{list_id}",
+                        "aria-label": if open() { t.t("jobs.playlistImport.hide") } else { t.t("jobs.playlistImport.show") },
+                        onclick: move |_| open.toggle(),
+                        Icon { name: IconName::ChevronDown, class: if open() { "size-5 rotate-180 transition-transform" } else { "size-5 transition-transform" } }
+                    }
+                }
+            }
+            if open() {
+                ul { id: "{list_id}", class: "flex flex-col gap-1 border-t border-surface-mid py-1",
+                    for entry in group.jobs.iter() {
+                        JobRow {
+                            key: "{entry.job.id}",
+                            busy: busy_id.as_deref() == Some(entry.job.id.as_str()),
+                            entry: entry.clone(),
+                            oncancel: move |id| oncancel.call(id),
+                            onretry: move |id| onretry.call(id),
                         }
                     }
                 }

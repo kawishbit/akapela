@@ -5,14 +5,15 @@
 
 use akapela_core::i18n::{DescribeOptions, ErrorText, Param, Translator};
 use akapela_core::{
-    Backend, CodedFailure, ErrorCode, UPLOAD_EXTENSIONS, unsupported_youtube_list, upload_extension, youtube_video_id,
+    Backend, CodedFailure, ErrorCode, PlaylistLink, UPLOAD_EXTENSIONS, parse_playlist_link, playlist_in_video_link,
+    playlist_url, unsupported_youtube_list, upload_extension, youtube_video_id,
 };
 use dioxus::html::FileData;
 use dioxus::prelude::*;
 
 use crate::device::use_t;
 use crate::ui::{ErrorMessage, Icon, IconName};
-use crate::{AppBackend, LibraryVersion};
+use crate::{AppBackend, LibraryVersion, Screen};
 
 #[derive(Clone, Copy)]
 pub struct Importer {
@@ -20,14 +21,25 @@ pub struct Importer {
     uploading: Signal<usize>,
     importing_link: Signal<bool>,
     pub error: Signal<Option<ErrorText>>,
+    screen: Signal<Screen>,
 }
 
-pub fn use_importer_provider() -> Importer {
+/// What a pasted link turned into.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Linked {
+    /// One video, now a Track being imported.
+    Track,
+    /// A playlist or album, whose checklist is now open.
+    Playlist,
+}
+
+pub fn use_importer_provider(screen: Signal<Screen>) -> Importer {
     use_context_provider(|| Importer {
         dialog_open: Signal::new(false),
         uploading: Signal::new(0),
         importing_link: Signal::new(false),
         error: Signal::new(None),
+        screen,
     })
 }
 
@@ -95,18 +107,30 @@ impl Importer {
         (self.importing_link)()
     }
 
-    /// Imports the YouTube video a pasted link names, as a new Track. A link
-    /// that names no single video is refused here, by what it is. Answers
-    /// whether the Track went in.
+    /// Opens the checklist for a playlist or album.
+    pub fn open_playlist(mut self, playlist: &PlaylistLink) {
+        self.dialog_open.set(false);
+        self.screen.set(Screen::PlaylistImport(playlist_url(playlist)));
+    }
+
+    /// A pasted link. A playlist or album is many Tracks, so it opens the
+    /// checklist rather than creating one; a single YouTube video is imported
+    /// straight away, as a new Track. A link that names neither is refused
+    /// here, by what it is. Answers what it became, or `None` with the
+    /// reason left in `error`.
     pub async fn import_link(
         mut self,
         backend: AppBackend,
         url: String,
         t: Translator,
         mut version: Signal<u32>,
-    ) -> bool {
+    ) -> Option<Linked> {
         self.error.set(None);
         let url = url.trim().to_owned();
+        if let Some(playlist) = parse_playlist_link(&url) {
+            self.open_playlist(&playlist);
+            return Some(Linked::Playlist);
+        }
         let refused = if youtube_video_id(&url).is_some() {
             None
         } else if unsupported_youtube_list(&url) {
@@ -117,7 +141,7 @@ impl Importer {
         if let Some(code) = refused {
             let failure = CodedFailure::new(code);
             self.error.set(Some(t.describe_failure(Some(&failure), None, DescribeOptions::default())));
-            return false;
+            return None;
         }
         self.importing_link.set(true);
         let outcome = backend.import_link(url).await;
@@ -128,11 +152,11 @@ impl Importer {
                 if let Some(jobs) = use_jobs_in_scope() {
                     jobs.refresh(&backend, t).await;
                 }
-                true
+                Some(Linked::Track)
             }
             Err(error) => {
                 self.error.set(Some(t.describe_error(&error, None)));
-                false
+                None
             }
         }
     }
@@ -335,7 +359,9 @@ pub fn ImportDialog() -> Element {
 }
 
 /// Paste a link, then Import. Import stays pressable with nothing pasted
-/// yet; pressing it then just puts the cursor where the link goes.
+/// yet; pressing it then just puts the cursor where the link goes. A video
+/// opened inside a playlist imports alone, with an offer underneath to import
+/// the whole playlist instead.
 #[component]
 pub fn LinkForm(ondone: EventHandler<()>) -> Element {
     let importer = use_importer();
@@ -345,6 +371,7 @@ pub fn LinkForm(ondone: EventHandler<()>) -> Element {
     let mut url = use_signal(String::new);
     let mut input = use_signal(|| None::<std::rc::Rc<MountedData>>);
     let busy = importer.importing_link();
+    let whole_playlist = playlist_in_video_link(&url());
     rsx! {
         form {
             class: "flex h-[60px] items-center gap-2.5 rounded-pill bg-ground pl-5 pr-2 shadow-[var(--shadow-inset-border)] focus-within:shadow-[var(--shadow-inset-border),0_0_0_2px_var(--color-text)]",
@@ -363,7 +390,7 @@ pub fn LinkForm(ondone: EventHandler<()>) -> Element {
                 }
                 let backend = backend.clone();
                 spawn(async move {
-                    if importer.import_link(backend, link, t, version).await {
+                    if importer.import_link(backend, link, t, version).await.is_some() {
                         url.set(String::new());
                         ondone.call(());
                     }
@@ -393,6 +420,17 @@ pub fn LinkForm(ondone: EventHandler<()>) -> Element {
                     Icon { name: IconName::Plus, class: "size-4" }
                 }
                 {t.t("library.import")}
+            }
+        }
+        if let Some(playlist) = whole_playlist {
+            button {
+                r#type: "button",
+                class: "inline-flex min-h-11 items-center self-start text-left text-sm font-bold text-text underline-offset-2 hover:underline",
+                onclick: move |_| {
+                    url.set(String::new());
+                    importer.open_playlist(&playlist);
+                },
+                {t.t("library.importWholePlaylist")}
             }
         }
     }

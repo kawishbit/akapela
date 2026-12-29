@@ -50,6 +50,22 @@ impl ErrorBody {
     }
 }
 
+/// The refusals reading a playlist answers with a status of their own.
+/// Anything else about reaching the service is the service's trouble, not
+/// the request's, and is answered 502 with its code and its English.
+pub fn playlist_refusal_status(code: ErrorCode) -> u16 {
+    use ErrorCode::*;
+    match code {
+        invalidPlaylistLink
+        | unsupportedYoutubeList
+        | invalidRequest
+        | playlistNotFound
+        | playlistTooLong
+        | playlistUnreadable => code.http_status(),
+        _ => 502,
+    }
+}
+
 impl ErrorCode {
     /// The status a refusal with this code is sent with.
     pub fn http_status(self) -> u16 {
@@ -69,12 +85,14 @@ impl ErrorCode {
             | manualLyricsOverwrite
             | songInLibrary
             | restoreNeedsConfirmation
-            | ytDlpNotManaged => 409,
+            | ytDlpNotManaged
+            | youtubeLinkNeeded => 409,
             coverTooLarge => 413,
+            playlistTooLong => 422,
             unsupportedUpload | unsupportedCover => 415,
             unexpected | diskFull | toolMissing | jsRuntimeMissing | jsRuntimeFailed | ytDlpFailed
             | modelDownloadFailed => 500,
-            lyricsProviderUnreachable | ytDlpDownloadFailed => 502,
+            lyricsProviderUnreachable | ytDlpDownloadFailed | playlistUnreadable => 502,
             lyricsProviderUnavailable => 503,
             _ => 400,
         }
@@ -163,6 +181,13 @@ pub mod paths {
     pub const JOB: &str = "/api/jobs/{id}";
     pub const JOB_CANCEL: &str = "/api/jobs/{id}/cancel";
     pub const JOB_RETRY: &str = "/api/jobs/{id}/retry";
+
+    /// The checklist for a Playlist Import: `{ url }` in, nothing created.
+    pub const PLAYLIST_IMPORT_PREVIEW: &str = "/api/playlist-imports/preview";
+    /// Starts a Playlist Import: `{ url, serviceIds, separate? }`.
+    pub const PLAYLIST_IMPORTS: &str = "/api/playlist-imports";
+    /// Cancel all: every unfinished Job of one Playlist Import.
+    pub const PLAYLIST_IMPORT_CANCEL: &str = "/api/playlist-imports/{id}/cancel";
 
     /// A route pattern with its `{id}` filled in.
     pub fn with_id(pattern: &str, id: &str) -> String {

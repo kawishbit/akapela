@@ -18,6 +18,7 @@ mod lyrics_view;
 mod mix_list;
 mod player;
 mod player_bar;
+mod playlist_import;
 mod recorder;
 mod review;
 mod shell;
@@ -180,7 +181,7 @@ fn Shell(backend: AppBackend) -> Element {
     use_navigation_provider(screen);
     use_context_provider(|| LibraryVersion(Signal::new(0)));
     library::use_library_place_provider();
-    let importer = importer::use_importer_provider();
+    let importer = importer::use_importer_provider(screen);
     jobs::use_jobs_provider(backend.clone());
 
     let current = screen();
@@ -200,6 +201,7 @@ fn Shell(backend: AppBackend) -> Element {
                 Screen::Settings => rsx! { SettingsPage {} },
                 Screen::Track(id) => rsx! { track::TrackPage { key: "{id}", id } },
                 Screen::Review(id, take_id) => rsx! { review::ReviewScreen { key: "{take_id}", id, take_id } },
+                Screen::PlaylistImport(url) => rsx! { playlist_import::PlaylistImportPage { key: "{url}", url } },
                 Screen::Sing(_) => rsx! {},
             }
             // The Review screen plays the Take itself; the player bar would only conflict with it.

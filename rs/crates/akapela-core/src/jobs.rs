@@ -70,50 +70,53 @@ pub(crate) fn target_gone() -> Error {
     Error::new(ErrorCode::jobTargetGone, "What this Job was working on no longer exists")
 }
 
+/// Adds a queued Job over `db`, which may be inside a transaction of the caller's.
+pub(crate) fn insert_job(db: &rusqlite::Connection, new: NewJob) -> Result<Job> {
+    let job_type = new.job_type.ok_or_else(|| Error::invalid("Unknown job type"))?;
+    let label = new.playlist_import;
+    let job = Job {
+        id: new_id(),
+        job_type,
+        target_id: new.target_id,
+        state: JobState::Queued,
+        progress: 0,
+        error: None,
+        error_code: None,
+        error_params: None,
+        created_at: now_ms(),
+        started_at: None,
+        finished_at: None,
+        trace_parent: new.trace_parent,
+        separation_model: new.separation_model,
+        detail: None,
+        playlist_import_id: label.as_ref().map(|l| l.id.clone()),
+        playlist_import_name: label.as_ref().map(|l| l.name.clone()),
+        playlist_import_separate: label.as_ref().map(|l| l.separate),
+    };
+    db.execute(
+        &format!("INSERT INTO jobs ({JOB_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, NULL, NULL, NULL, ?6, NULL, NULL, ?7, ?8, NULL, ?9, ?10, ?11)"),
+        params![
+            job.id,
+            job.job_type.as_str(),
+            job.target_id,
+            job.state.as_str(),
+            job.progress,
+            job.created_at,
+            job.trace_parent,
+            job.separation_model.map(|m| m.as_str()),
+            job.playlist_import_id,
+            job.playlist_import_name,
+            job.playlist_import_separate,
+        ],
+    )
+    .map_err(database)?;
+    Ok(job)
+}
+
 impl Library {
     /// Adds a queued Job.
     pub fn enqueue_job(&self, new: NewJob) -> Result<Job> {
-        let job_type = new.job_type.ok_or_else(|| Error::invalid("Unknown job type"))?;
-        let label = new.playlist_import;
-        let job = Job {
-            id: new_id(),
-            job_type,
-            target_id: new.target_id,
-            state: JobState::Queued,
-            progress: 0,
-            error: None,
-            error_code: None,
-            error_params: None,
-            created_at: now_ms(),
-            started_at: None,
-            finished_at: None,
-            trace_parent: new.trace_parent,
-            separation_model: new.separation_model,
-            detail: None,
-            playlist_import_id: label.as_ref().map(|l| l.id.clone()),
-            playlist_import_name: label.as_ref().map(|l| l.name.clone()),
-            playlist_import_separate: label.as_ref().map(|l| l.separate),
-        };
-        self.with_db(|db| {
-            db.execute(
-                &format!("INSERT INTO jobs ({JOB_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, NULL, NULL, NULL, ?6, NULL, NULL, ?7, ?8, NULL, ?9, ?10, ?11)"),
-                params![
-                    job.id,
-                    job.job_type.as_str(),
-                    job.target_id,
-                    job.state.as_str(),
-                    job.progress,
-                    job.created_at,
-                    job.trace_parent,
-                    job.separation_model.map(|m| m.as_str()),
-                    job.playlist_import_id,
-                    job.playlist_import_name,
-                    job.playlist_import_separate,
-                ],
-            )
-        })
-        .map_err(database)?;
-        Ok(job)
+        self.with_db(|db| insert_job(db, new))
     }
 
     pub fn job(&self, id: &str) -> Result<Job> {

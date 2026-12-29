@@ -25,13 +25,19 @@ pub enum Screen {
     Sing(TrackId),
     /// Reviewing one of a Track's Takes.
     Review(TrackId, TakeId),
+    /// The checklist a Playlist Import starts from, for the playlist or album at this link.
+    PlaylistImport(String),
 }
 
 impl Screen {
     fn tab(&self) -> Option<Tab> {
         match self {
             Screen::Tonight => Some(Tab::Tonight),
-            Screen::Library(_) | Screen::Track(_) | Screen::Sing(_) | Screen::Review(..) => Some(Tab::Library),
+            Screen::Library(_)
+            | Screen::Track(_)
+            | Screen::Sing(_)
+            | Screen::Review(..)
+            | Screen::PlaylistImport(_) => Some(Tab::Library),
             Screen::Memos => Some(Tab::Memos),
             Screen::Jobs => Some(Tab::Jobs),
             Screen::Settings => None,
@@ -298,11 +304,14 @@ fn SearchBox() -> Element {
                 failed.set(false);
                 let backend = backend.clone();
                 spawn(async move {
-                    if importer.import_link(backend, link, t, version).await {
-                        text.set(String::new());
-                        screen.set(Screen::Library(String::new()));
-                    } else {
-                        failed.set(true);
+                    match importer.import_link(backend, link, t, version).await {
+                        Some(crate::importer::Linked::Track) => {
+                            text.set(String::new());
+                            screen.set(Screen::Library(String::new()));
+                        }
+                        // The checklist is open already.
+                        Some(crate::importer::Linked::Playlist) => text.set(String::new()),
+                        None => failed.set(true),
                     }
                 });
             },

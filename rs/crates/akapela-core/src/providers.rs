@@ -126,17 +126,22 @@ impl Images for HttpImages {
 
 impl Services {
     /// The real services: LRCLIB always, Genius when `genius_token` is set,
-    /// album art from the web, and yt-dlp where `tools` says. Playlists come with their slice.
+    /// album art from the web, yt-dlp where `tools` says, and playlists from
+    /// Spotify's embed pages and from yt-dlp.
     pub fn live(genius_token: Option<String>, tools: crate::tools::ToolPaths) -> Services {
         let http: Arc<dyn Http> = Arc::new(ReqwestHttp::default());
+        let sources: Arc<dyn crate::SourceFetcher> = Arc::new(crate::ytdlp::YtDlp::new(tools));
         Services {
             lyrics_providers: vec![
                 Arc::new(Lrclib::new(http.clone())),
                 Arc::new(Genius::new(http.clone(), genius_token.unwrap_or_default())),
             ],
+            playlist_reader: Arc::new(crate::playlists::ServicePlaylistReader {
+                spotify: Arc::new(crate::playlists::SpotifyEmbedReader::new(http.clone())),
+                youtube: Arc::new(crate::playlists::YoutubePlaylistReader::new(sources.clone())),
+            }),
             images: Arc::new(HttpImages::new(http)),
-            sources: Arc::new(crate::ytdlp::YtDlp::new(tools)),
-            ..Services::offline()
+            sources,
         }
     }
 

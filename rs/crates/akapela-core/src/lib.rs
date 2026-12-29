@@ -23,6 +23,7 @@ mod links;
 mod lyrics;
 pub mod navigation;
 mod parse;
+mod playlist_import;
 pub mod prefs;
 mod records;
 #[cfg(feature = "remote")]
@@ -33,6 +34,7 @@ pub mod song_time;
 mod take;
 mod track;
 mod typed_number;
+mod youtube_match;
 
 #[cfg(feature = "local")]
 pub mod audio_files;
@@ -45,6 +47,8 @@ pub mod jobs;
 pub(crate) mod library;
 #[cfg(feature = "local")]
 pub mod migrate;
+#[cfg(feature = "local")]
+pub mod playlists;
 #[cfg(feature = "local")]
 pub mod providers;
 #[cfg(feature = "local")]
@@ -61,6 +65,7 @@ pub use job_list::*;
 pub use library_types::*;
 pub use links::*;
 pub use lyrics::*;
+pub use playlist_import::*;
 pub use records::*;
 #[cfg(feature = "remote")]
 pub use remote::RemoteBackend;
@@ -69,6 +74,7 @@ pub use song::*;
 pub use take::*;
 pub use track::*;
 pub use typed_number::*;
+pub use youtube_match::*;
 
 #[cfg(feature = "local")]
 pub use backend::LocalBackend;

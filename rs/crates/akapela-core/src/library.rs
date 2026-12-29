@@ -668,6 +668,7 @@ pub(crate) fn now_ms() -> i64 {
 
 pub(crate) mod lyrics;
 pub(crate) mod mixes;
+pub(crate) mod playlist_imports;
 mod presets;
 pub(crate) mod tracks;
 

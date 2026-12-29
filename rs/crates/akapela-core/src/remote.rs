@@ -152,6 +152,25 @@ impl Backend for RemoteBackend {
         self.json(self.request(Method::POST, paths::TRACKS).json(&serde_json::json!({ "url": url }))).await
     }
 
+    async fn preview_playlist(&self, url: String) -> Result<crate::PlaylistPreview> {
+        let body = serde_json::json!({ "url": url });
+        self.json(self.request(Method::POST, paths::PLAYLIST_IMPORT_PREVIEW).json(&body)).await
+    }
+
+    async fn start_playlist_import(&self, start: crate::PlaylistImportStart) -> Result<crate::StartedPlaylistImport> {
+        self.json(self.request(Method::POST, paths::PLAYLIST_IMPORTS).json(&start)).await
+    }
+
+    async fn cancel_playlist_import(&self, id: String) -> Result<usize> {
+        #[derive(serde::Deserialize)]
+        struct Cancelled {
+            cancelled: usize,
+        }
+        let path = paths::with_id(paths::PLAYLIST_IMPORT_CANCEL, &id);
+        let cancelled: Cancelled = self.json(self.request(Method::POST, &path)).await?;
+        Ok(cancelled.cancelled)
+    }
+
     async fn update_yt_dlp(&self) -> Result<String> {
         #[derive(serde::Deserialize)]
         struct Updated {

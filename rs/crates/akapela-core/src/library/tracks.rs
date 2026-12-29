@@ -112,31 +112,9 @@ impl Library {
     /// Inserts an `importing` Track with a placeholder cover and queues the
     /// Job that imports it, together, so neither is ever there without the other.
     fn start_import(&self, id: &TrackId, title: &str, kind: SourceKind, source_ref: &str) -> Result<TrackWithJob> {
-        let cover = format!("{COVER_BASENAME}.svg");
-        std::fs::write(self.track_dir(id).join(&cover), placeholder_cover_svg(title))?;
-        let now = now_ms();
         let lyrics_provider = self.settings()?.default_lyrics_provider;
-        self.with_db(|db| {
-            db.execute(
-                "INSERT INTO tracks (id, title, artist, duration_ms, cover_path, source_kind, source_ref, import_state,
-                 separation_state, backing_source, stem_levels, adjustments, lyrics_provider, lyrics_offset_ms,
-                 created_at, updated_at)
-                 VALUES (?1, ?2, NULL, NULL, ?3, ?4, ?5, 'importing', 'none', 'original', ?6, ?7, ?8, 0, ?9, ?9)",
-                params![
-                    id.0,
-                    title,
-                    cover,
-                    kind.as_str(),
-                    source_ref,
-                    serde_json::to_string(&StemLevels::default()).unwrap(),
-                    serde_json::to_string(&Adjustments::default()).unwrap(),
-                    lyrics_provider.as_str(),
-                    now
-                ],
-            )
-        })
-        .map_err(database)?;
-        self.enqueue_job(NewJob::new(JobType::Import, Some(id.0.clone())))?;
+        let new = NewImport { title, kind, source_ref, ..NewImport::default() };
+        self.with_db(|db| insert_import(db, &self.track_dir(id), id, &new, lyrics_provider))?;
         self.track_with_job(id)
     }
 
@@ -283,6 +261,74 @@ impl Library {
     }
 }
 
+/// A Track about to be imported, as `insert_import` writes it.
+pub(crate) struct NewImport<'a> {
+    pub title: &'a str,
+    pub kind: SourceKind,
+    pub source_ref: &'a str,
+    pub artist: Option<&'a str>,
+    pub duration_ms: Option<i64>,
+    /// A Song confirmed as the Track is created, which only a Playlist Import does.
+    pub song: Option<(&'a str, &'a str)>,
+    pub playlist_import: Option<crate::PlaylistImportLabel>,
+}
+
+impl Default for NewImport<'_> {
+    fn default() -> Self {
+        NewImport {
+            title: "",
+            kind: SourceKind::Upload,
+            source_ref: "",
+            artist: None,
+            duration_ms: None,
+            song: None,
+            playlist_import: None,
+        }
+    }
+}
+
+/// Writes a placeholder cover into `dir`, inserts the Track `importing`, and
+/// queues its import Job, over `db`, which may be inside the caller's transaction.
+pub(crate) fn insert_import(
+    db: &rusqlite::Connection,
+    dir: &Path,
+    id: &TrackId,
+    new: &NewImport,
+    lyrics_provider: crate::LyricsProviderName,
+) -> Result<Job> {
+    let cover = format!("{COVER_BASENAME}.svg");
+    std::fs::create_dir_all(dir)?;
+    std::fs::write(dir.join(&cover), placeholder_cover_svg(new.title))?;
+    let now = now_ms();
+    db.execute(
+        "INSERT INTO tracks (id, title, artist, duration_ms, cover_path, source_kind, source_ref, import_state,
+         separation_state, backing_source, stem_levels, adjustments, song_artist, song_title, song_provider_ids,
+         lyrics_provider, lyrics_offset_ms, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'importing', 'none', 'original', ?8, ?9, ?10, ?11, ?12, ?13, 0, ?14, ?14)",
+        params![
+            id.0,
+            new.title,
+            new.artist,
+            new.duration_ms,
+            cover,
+            new.kind.as_str(),
+            new.source_ref,
+            serde_json::to_string(&StemLevels::default()).unwrap(),
+            serde_json::to_string(&Adjustments::default()).unwrap(),
+            new.song.map(|(artist, _)| artist),
+            new.song.map(|(_, title)| title),
+            new.song.map(|_| "{}"),
+            lyrics_provider.as_str(),
+            now
+        ],
+    )
+    .map_err(database)?;
+    crate::jobs::insert_job(
+        db,
+        NewJob { playlist_import: new.playlist_import.clone(), ..NewJob::new(JobType::Import, Some(id.0.clone())) },
+    )
+}
+
 /// The `import` Job: decodes the Source, writes it as the 44.1 kHz stereo
 /// Backing Track in the singer's Audio Format, and reads the duration back
 /// from what was written. A failure marks the Track failed; a cancel leaves
@@ -290,11 +336,29 @@ impl Library {
 pub(crate) fn run_import(ctx: &JobContext) -> Result<()> {
     let library = ctx.library;
     let id = TrackId(ctx.job.target_id.clone().ok_or_else(crate::jobs::target_gone)?);
-    let outcome = import_upload(ctx, &id);
-    if outcome.is_err() && !ctx.cancelled() && library.track(&id).is_ok() {
-        library.set_import_state(&id, ImportState::Failed, None)?;
+    // The song's length as its playlist listed it, before the video's own replaces it.
+    let listed_duration_ms = library.track(&id).ok().and_then(|track| track.duration_ms);
+    let imported = match import_upload(ctx, &id) {
+        Ok(imported) => imported,
+        Err(error) => {
+            if !ctx.cancelled() && library.track(&id).is_ok() {
+                library.set_import_state(&id, ImportState::Failed, None)?;
+            }
+            return Err(error);
+        }
+    };
+    // The Track is ready whatever happens next: Lyrics that cannot be found,
+    // or a Separation that cannot be queued, leave it ready to sing over its
+    // original audio, the way a lookup that finds nothing does.
+    if let Some(named_song) = imported
+        && ctx.job.playlist_import_id.is_some()
+        && !ctx.cancelled()
+        && let Err(error) = super::playlist_imports::follow_up(ctx, &id, listed_duration_ms, named_song)
+        && !ctx.cancelled()
+    {
+        eprintln!("The follow-up to importing Track {id} failed: {error}");
     }
-    outcome
+    Ok(())
 }
 
 // Progress milestones. A YouTube download fills the gap between the first two.
@@ -302,10 +366,14 @@ const PROGRESS_SOURCE_KNOWN: f64 = 10.0;
 const PROGRESS_AUDIO_ON_DISK: f64 = 50.0;
 const PROGRESS_NORMALIZED: f64 = 80.0;
 
-fn import_upload(ctx: &JobContext, id: &TrackId) -> Result<()> {
+/// Imports the Track's Source. Answers `None` when it was cancelled or the
+/// Track deleted along the way, and otherwise the Song YouTube named for the
+/// video, if it named one.
+fn import_upload(ctx: &JobContext, id: &TrackId) -> Result<Option<Option<crate::SongGuess>>> {
     let library = ctx.library;
     let track = library.track(id)?;
     let dir = library.track_dir(id);
+    let mut named_song = None;
     let original = match track.source_kind {
         SourceKind::Upload => {
             let original = crate::UPLOAD_EXTENSIONS
@@ -317,13 +385,24 @@ fn import_upload(ctx: &JobContext, id: &TrackId) -> Result<()> {
             original
         }
         SourceKind::Youtube => {
-            // A Playlist Import's Track that found nothing has no link; the singer gives it one.
-            if track.source_ref.is_empty() {
-                return Err(Error::new(ErrorCode::youtubeLinkNeeded, "Paste a YouTube link to import this Track from"));
-            }
-            match fetch_from_youtube(ctx, id, &track.source_ref, &dir)? {
-                Some(original) => original,
-                None => return Ok(()),
+            // A Spotify Playlist Import's Track starts with no link: its song is found on YouTube first.
+            let url = if track.source_ref.is_empty() {
+                match match_on_youtube(ctx, &track)? {
+                    Some(url) => url,
+                    None => return Ok(None),
+                }
+            } else {
+                track.source_ref.clone()
+            };
+            // A Playlist Import's title is the playlist's: Spotify's names the
+            // song, and YouTube's listing already gave the video's.
+            let keep_title = ctx.job.playlist_import_id.is_some();
+            match fetch_from_youtube(ctx, id, &url, &dir, keep_title)? {
+                Some((original, song)) => {
+                    named_song = song;
+                    original
+                }
+                None => return Ok(None),
             }
         }
     };
@@ -332,7 +411,7 @@ fn import_upload(ctx: &JobContext, id: &TrackId) -> Result<()> {
         .to_backing_layout()
         .map_err(|why| Error::new(ErrorCode::audioUndecodable, format!("could not resample the audio: {why}")))?;
     if ctx.cancelled() {
-        return Ok(());
+        return Ok(None);
     }
     let format = library.settings()?.audio_format;
     let backing = audio_files::store(&dir, BACKING_BASENAME, &audio, format)?;
@@ -342,16 +421,63 @@ fn import_upload(ctx: &JobContext, id: &TrackId) -> Result<()> {
     // Deleted or cancelled while it was being written: what was written goes with it.
     if ctx.cancelled() || library.track(id).is_err() {
         let _ = std::fs::remove_dir_all(&dir);
-        return Ok(());
+        return Ok(None);
     }
-    library.set_import_state(id, ImportState::Ready, Some(duration))
+    library.set_import_state(id, ImportState::Ready, Some(duration))?;
+    Ok(Some(named_song))
+}
+
+/// Finds the Track's confirmed Song on YouTube and stores the link as its
+/// Source, so a retry downloads it rather than searching again. Nothing close
+/// enough in length is `noYoutubeMatch`, which the singer answers with a link
+/// of their own; a Track with no Song to search for asks for one straight away.
+/// `None` when it was cancelled or the Track deleted meanwhile.
+fn match_on_youtube(ctx: &JobContext, track: &Track) -> Result<Option<String>> {
+    let Some(song) = &track.song else {
+        return Err(Error::new(ErrorCode::youtubeLinkNeeded, "Paste a YouTube link to import this Track from"));
+    };
+    let query = crate::youtube_search_query(&song.artist, &song.title);
+    let cancelled = || ctx.cancelled();
+    let results = match ctx.services.sources.search_youtube(&query, &cancelled) {
+        Err(_) if ctx.cancelled() => return Ok(None),
+        other => other?,
+    };
+    if ctx.cancelled() {
+        return Ok(None);
+    }
+    let Some(found) = crate::choose_youtube_match(&results, track.duration_ms) else {
+        let failure = crate::CodedFailure::new(ErrorCode::noYoutubeMatch)
+            .with("artist", song.artist.as_str())
+            .with("title", song.title.as_str());
+        let within = crate::MATCH_TOLERANCE_MS / 1000;
+        let length = track.duration_ms.map_or("unknown".into(), |ms| format!("{ms} ms"));
+        return Err(Error::coded(failure, format!("No YouTube result for \"{query}\" within {within} s of {length}")));
+    };
+    let changed = ctx
+        .library
+        .with_db(|db| {
+            db.execute(
+                "UPDATE tracks SET source_ref = ?2, updated_at = ?3 WHERE id = ?1",
+                params![track.id.0, found.url, now_ms()],
+            )
+        })
+        .map_err(database)?;
+    Ok((changed > 0).then(|| found.url.clone()))
 }
 
 /// The video's title, length and thumbnail onto the Track first, then its
 /// audio, with the download's progress on the Job. A title or cover the
-/// singer set survives a retried import. Answers the original audio, or
-/// None when the import was cancelled or the Track deleted along the way.
-fn fetch_from_youtube(ctx: &JobContext, id: &TrackId, url: &str, dir: &Path) -> Result<Option<PathBuf>> {
+/// singer set survives a retried import, and `keep_title` keeps the title
+/// it has whatever the video is called. Answers the original audio and the
+/// Song YouTube names for the video, or None when the import was cancelled
+/// or the Track deleted along the way.
+fn fetch_from_youtube(
+    ctx: &JobContext,
+    id: &TrackId,
+    url: &str,
+    dir: &Path,
+    keep_title: bool,
+) -> Result<Option<(PathBuf, Option<crate::SongGuess>)>> {
     let library = ctx.library;
     let sources = &ctx.services.sources;
     let cancelled = || ctx.cancelled();
@@ -362,10 +488,10 @@ fn fetch_from_youtube(ctx: &JobContext, id: &TrackId, url: &str, dir: &Path) -> 
     library
         .with_db(|db| {
             db.execute(
-                "UPDATE tracks SET title = CASE WHEN title_edited THEN title ELSE ?2 END,
+                "UPDATE tracks SET title = CASE WHEN title_edited OR ?5 THEN title ELSE ?2 END,
                    duration_ms = COALESCE(?3, duration_ms), updated_at = ?4
                  WHERE id = ?1",
-                params![id.0, metadata.title, metadata.duration_ms, now_ms()],
+                params![id.0, metadata.title, metadata.duration_ms, now_ms(), keep_title],
             )
         })
         .map_err(database)?;
@@ -400,7 +526,7 @@ fn fetch_from_youtube(ctx: &JobContext, id: &TrackId, url: &str, dir: &Path) -> 
         return Ok(None);
     }
     ctx.progress(PROGRESS_AUDIO_ON_DISK)?;
-    Ok(Some(original))
+    Ok(Some((original, metadata.song)))
 }
 
 #[cfg(test)]
