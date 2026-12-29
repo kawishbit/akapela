@@ -71,10 +71,8 @@ pub fn LibraryScreen(query: String) -> Element {
     let jobs = use_jobs();
     let t = use_t();
     let mut tick = use_signal(|| 0u32);
-    let mut pending_delete = use_signal(|| None::<TrackWithJob>);
-    let mut deleting = use_signal(|| false);
-    let mut editing = use_signal(|| None::<TrackId>);
-    let mut action_error = use_signal(|| None::<ErrorText>);
+    let actions = use_card_actions();
+    let action_error = actions.error;
 
     let tracks = use_resource({
         let backend = backend.clone();
@@ -107,47 +105,9 @@ pub fn LibraryScreen(query: String) -> Element {
         }
     };
 
-    let player = crate::player::use_player();
-    let confirm_delete = {
-        let backend = backend.clone();
-        let refresh = refresh.clone();
-        move |_| {
-            let Some(track) = pending_delete() else { return };
-            deleting.set(true);
-            action_error.set(None);
-            let backend = backend.clone();
-            let refresh = refresh.clone();
-            spawn(async move {
-                match backend.delete_track(track.track.id.clone()).await {
-                    Ok(()) => {
-                        // A deleted Track can no longer play.
-                        if player.state.peek().holds(&track.track.id) {
-                            player.close();
-                        }
-                        pending_delete.set(None)
-                    }
-                    Err(error) => action_error.set(Some(t.describe_error(&error, None))),
-                }
-                deleting.set(false);
-                refresh();
-            });
-        }
-    };
-
     let retry = {
-        let backend = backend.clone();
-        let refresh = refresh.clone();
-        move |id: TrackId| {
-            action_error.set(None);
-            let backend = backend.clone();
-            let refresh = refresh.clone();
-            spawn(async move {
-                if let Err(error) = backend.retry_import(id, None).await {
-                    action_error.set(Some(t.describe_error(&error, None)));
-                }
-                refresh();
-            });
-        }
+        let (backend, refresh) = (backend.clone(), refresh.clone());
+        move |id: TrackId| actions.retry(backend.clone(), t, id, refresh.clone())
     };
 
     let list: Vec<TrackWithJob> = match &*tracks.read() {
@@ -165,10 +125,6 @@ pub fn LibraryScreen(query: String) -> Element {
     let counts = library_filter_counts(list.iter().map(|t| &t.track));
     let shown: Vec<TrackWithJob> = list.iter().filter(|t| filter.matches(&t.track)).cloned().collect();
     let current = paginate(&sort_library(&shown, sort), (place.page)(), LIBRARY_PAGE_SIZE);
-    let editing_track = editing().and_then(|id| list.iter().find(|t| t.track.id == id).cloned());
-    let delete_message = pending_delete()
-        .map(|track| t.with("library.deleteMessage", &[("title", Param::from(track.track.title.as_str()))]))
-        .unwrap_or_default();
 
     rsx! {
         main { class: "mx-auto max-w-7xl px-6 pb-44 pt-6 sm:pb-32",
@@ -241,8 +197,8 @@ pub fn LibraryScreen(query: String) -> Element {
                             TrackCard {
                                 key: "{track.track.id}",
                                 track: track.clone(),
-                                onedit: move |id| editing.set(Some(id)),
-                                ondelete: move |track| pending_delete.set(Some(track)),
+                                onedit: move |id| actions.edit(id),
+                                ondelete: move |track| actions.ask_delete(track),
                                 onretry: retry.clone(),
                                 onretried: { let refresh = refresh.clone(); move |_| refresh() },
                             }
@@ -255,8 +211,8 @@ pub fn LibraryScreen(query: String) -> Element {
                                 TrackRow {
                                     key: "{track.track.id}",
                                     track: track.clone(),
-                                    onedit: move |id| editing.set(Some(id)),
-                                    ondelete: move |track| pending_delete.set(Some(track)),
+                                    onedit: move |id| actions.edit(id),
+                                    ondelete: move |track| actions.ask_delete(track),
                                     onretry: retry.clone(),
                                     onretried: { let refresh = refresh.clone(); move |_| refresh() },
                                 }
@@ -287,23 +243,111 @@ pub fn LibraryScreen(query: String) -> Element {
                 DropHere {}
             }
 
-            ConfirmDialog {
-                open: pending_delete().is_some(),
-                title: t.t("library.deleteTitle"),
-                message: delete_message,
-                confirm_label: t.t("library.delete"),
-                busy: deleting(),
-                onconfirm: confirm_delete,
-                oncancel: move |_| pending_delete.set(None),
+            CardDialogs { actions, tracks: list.clone(), onchanged: { let refresh = refresh.clone(); move |_| refresh() } }
+        }
+    }
+}
+
+/// Deleting, editing and retrying a Track from its card: the same on the
+/// Library and on Tonight's shelf.
+#[derive(Clone, Copy, PartialEq)]
+pub struct CardActions {
+    pending_delete: Signal<Option<TrackWithJob>>,
+    deleting: Signal<bool>,
+    editing: Signal<Option<TrackId>>,
+    pub error: Signal<Option<ErrorText>>,
+}
+
+pub fn use_card_actions() -> CardActions {
+    CardActions {
+        pending_delete: use_signal(|| None),
+        deleting: use_signal(|| false),
+        editing: use_signal(|| None),
+        error: use_signal(|| None),
+    }
+}
+
+impl CardActions {
+    pub fn edit(mut self, id: TrackId) {
+        self.editing.set(Some(id));
+    }
+
+    pub fn ask_delete(mut self, track: TrackWithJob) {
+        self.pending_delete.set(Some(track));
+    }
+
+    /// Imports a failed Track again, then reads the list back.
+    pub fn retry(mut self, backend: AppBackend, t: Translator, id: TrackId, refresh: impl Fn() + 'static) {
+        self.error.set(None);
+        spawn(async move {
+            if let Err(error) = backend.retry_import(id, None).await {
+                self.error.set(Some(t.describe_error(&error, None)));
             }
-            if let Some(track) = editing_track {
-                TrackEditDialog {
-                    key: "{track.track.id}",
-                    track,
-                    onsaved: { let refresh = refresh.clone(); move |_| { editing.set(None); refresh() } },
-                    onchanged: { let refresh = refresh.clone(); move |_| refresh() },
-                    oncancel: move |_| editing.set(None),
+            refresh();
+        });
+    }
+}
+
+/// The confirmation a delete asks for, saying when the Track is in the
+/// Queue, and the dialog that edits a Track: both for the cards in `tracks`.
+#[component]
+pub fn CardDialogs(actions: CardActions, tracks: Vec<TrackWithJob>, onchanged: EventHandler<()>) -> Element {
+    let t = use_t();
+    let backend = use_context::<AppBackend>();
+    let player = crate::player::use_player();
+    let queue = crate::queue::use_queue();
+    let CardActions { mut pending_delete, mut deleting, mut editing, mut error } = actions;
+
+    let confirm_delete = move |_| {
+        let Some(track) = pending_delete() else { return };
+        deleting.set(true);
+        error.set(None);
+        let backend = backend.clone();
+        spawn(async move {
+            match backend.delete_track(track.track.id.clone()).await {
+                Ok(()) => {
+                    // A deleted Track can no longer play.
+                    if player.state.peek().holds(&track.track.id) {
+                        player.close();
+                    }
+                    pending_delete.set(None);
+                    queue.forget_track(&track.track.id);
                 }
+                Err(failure) => error.set(Some(t.describe_error(&failure, None))),
+            }
+            deleting.set(false);
+            onchanged.call(());
+        });
+    };
+    let delete_message = pending_delete()
+        .map(|track| {
+            let title = Param::from(track.track.title.as_str());
+            // Deleting a Track takes its Queue Entries with it; say so, so it is not a surprise.
+            match queue.count_for(&track.track.id) as i64 {
+                0 => t.with("library.deleteMessage", &[("title", title)]),
+                queued => t.plural("library.deleteMessageQueued", queued, &[("title", title)]),
+            }
+        })
+        .unwrap_or_default();
+    let editing_track = editing().and_then(|id| tracks.iter().find(|t| t.track.id == id).cloned());
+
+    rsx! {
+        ConfirmDialog {
+            open: pending_delete().is_some(),
+            title: t.t("library.deleteTitle"),
+            message: delete_message,
+            confirm_label: t.t("library.delete"),
+            busy: deleting(),
+            onconfirm: confirm_delete,
+            oncancel: move |_| pending_delete.set(None),
+        }
+        if let Some(track) = editing_track {
+            TrackEditDialog {
+                key: "{track.track.id}",
+                track,
+                onsaved: move |_| { editing.set(None); onchanged.call(()) },
+                onchanged: move |_| onchanged.call(()),
+                oncancel: move |_| editing.set(None),
             }
         }
     }
@@ -497,7 +541,7 @@ pub(crate) fn LinkRetry(id: TrackId, title: String, onretried: EventHandler<()>)
 /// A Track as a poster: the cover fills the card and the title sits on it.
 /// Status rides on the cover; editing and deleting wait for a hover.
 #[component]
-fn TrackCard(
+pub fn TrackCard(
     track: TrackWithJob,
     onedit: EventHandler<TrackId>,
     ondelete: EventHandler<TrackWithJob>,
@@ -507,6 +551,7 @@ fn TrackCard(
     let backend = use_context::<AppBackend>();
     let mut screen = use_context::<Signal<Screen>>();
     let t = use_t();
+    let add_to_queue = crate::queue::use_add_to_queue();
     let id = track.track.id.clone();
     let title = track.track.title.clone();
     let ready = track.track.import_state == ImportState::Ready;
@@ -578,6 +623,17 @@ fn TrackCard(
                         onclick: { let track = track.clone(); move |_| ondelete.call(track.clone()) },
                         Icon { name: IconName::Trash2 }
                     }
+                    // A separating Track can be queued; one still importing cannot be sung.
+                    if ready {
+                        button {
+                            r#type: "button",
+                            class: "pointer-events-auto flex size-9 items-center justify-center rounded-full bg-accent text-accent-ink shadow-glow transition hover:brightness-110",
+                            "aria-label": named("trackCard.addToQueue"),
+                            title: t.t("trackCard.addToQueueShort"),
+                            onclick: { let (id, title) = (id.clone(), title.clone()); move |_| add_to_queue.ask(id.clone(), title.clone()) },
+                            Icon { name: IconName::Plus }
+                        }
+                    }
                 }
             }
             if track.track.import_state == ImportState::Failed {
@@ -616,6 +672,7 @@ fn TrackRow(
     let backend = use_context::<AppBackend>();
     let mut screen = use_context::<Signal<Screen>>();
     let t = use_t();
+    let add_to_queue = crate::queue::use_add_to_queue();
     let id = track.track.id.clone();
     let title = track.track.title.clone();
     let ready = track.track.import_state == ImportState::Ready;
@@ -688,6 +745,16 @@ fn TrackRow(
                     "aria-label": named("trackCard.delete"),
                     onclick: { let track = track.clone(); move |_| ondelete.call(track.clone()) },
                     Icon { name: IconName::Trash2 }
+                }
+                if ready {
+                    button {
+                        r#type: "button",
+                        class: "flex size-10 items-center justify-center rounded-full bg-accent text-accent-ink shadow-glow transition hover:brightness-110",
+                        "aria-label": named("trackCard.addToQueue"),
+                        title: t.t("trackCard.addToQueueShort"),
+                        onclick: { let (id, title) = (id.clone(), title.clone()); move |_| add_to_queue.ask(id.clone(), title.clone()) },
+                        Icon { name: IconName::Plus }
+                    }
                 }
             }
         }

@@ -25,6 +25,7 @@ pub mod navigation;
 mod parse;
 mod playlist_import;
 pub mod prefs;
+mod queue;
 mod records;
 #[cfg(feature = "remote")]
 mod remote;
@@ -66,6 +67,7 @@ pub use library_types::*;
 pub use links::*;
 pub use lyrics::*;
 pub use playlist_import::*;
+pub use queue::*;
 pub use records::*;
 #[cfg(feature = "remote")]
 pub use remote::RemoteBackend;

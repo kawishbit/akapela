@@ -12,7 +12,7 @@ use crate::{
     NewTake, Result, SongGuess, SongSearch, Take, TakeId, TakeReviewUpdate, Track, TrackDetails, TrackId, TrackLyrics,
     TrackSong, TrackWithJob,
 };
-use crate::{PlaylistImportStart, PlaylistPreview, Preset, PresetCreate, StartedPlaylistImport};
+use crate::{PlaylistImportStart, PlaylistPreview, Preset, PresetCreate, QueueEntryWithTrack, StartedPlaylistImport};
 
 /// What every backend offers. The futures are not `Send`, since the Web App's
 /// HTTP calls cannot be; a caller that needs `Send` uses a concrete backend.
@@ -40,6 +40,28 @@ pub trait Backend: Clone + 'static {
     fn start_playlist_import(&self, start: PlaylistImportStart) -> impl Future<Output = Result<StartedPlaylistImport>>;
     /// Cancels every unfinished Job of one Playlist Import; answers how many.
     fn cancel_playlist_import(&self, id: String) -> impl Future<Output = Result<usize>>;
+    /// The Queue, first up first.
+    fn queue(&self) -> impl Future<Output = Result<Vec<QueueEntryWithTrack>>>;
+    /// Appends an entry: a Track that has imported, and who sings it, if anyone said.
+    fn add_to_queue(
+        &self,
+        track_id: TrackId,
+        singer_name: Option<String>,
+    ) -> impl Future<Output = Result<QueueEntryWithTrack>>;
+    /// Takes one entry out; `queueEntryGone` when another device did first.
+    fn remove_queue_entry(&self, id: String) -> impl Future<Output = Result<()>>;
+    /// Empties the Queue; answers how many entries went.
+    fn clear_queue(&self) -> impl Future<Output = Result<usize>>;
+    /// Moves an entry to `index`, counted from the top and clamped to the Queue.
+    fn move_queue_entry(&self, id: String, index: i64) -> impl Future<Output = Result<QueueEntryWithTrack>>;
+    /// Play next: moves an entry to the top.
+    fn play_queue_entry_next(&self, id: String) -> impl Future<Output = Result<QueueEntryWithTrack>>;
+    /// Changes who sings an entry; blank clears it.
+    fn rename_queue_entry(
+        &self,
+        id: String,
+        singer_name: Option<String>,
+    ) -> impl Future<Output = Result<QueueEntryWithTrack>>;
     /// Replaces this Akapela's yt-dlp with the latest release; answers the version that landed.
     fn update_yt_dlp(&self) -> impl Future<Output = Result<String>>;
     /// Imports a failed Track again; one that found nothing on YouTube takes a link.
@@ -273,6 +295,27 @@ mod local {
         async fn cancel_playlist_import(&self, id: String) -> Result<usize> {
             let jobs = self.jobs.clone();
             self.run(move |_| jobs.cancel_playlist_import(&id)).await
+        }
+        async fn queue(&self) -> Result<Vec<QueueEntryWithTrack>> {
+            self.run(|library| library.list_queue()).await
+        }
+        async fn add_to_queue(&self, track_id: TrackId, singer_name: Option<String>) -> Result<QueueEntryWithTrack> {
+            self.run(move |library| library.add_to_queue(&track_id, singer_name.as_deref())).await
+        }
+        async fn remove_queue_entry(&self, id: String) -> Result<()> {
+            self.run(move |library| library.remove_from_queue(&id)).await
+        }
+        async fn clear_queue(&self) -> Result<usize> {
+            self.run(|library| library.clear_queue()).await
+        }
+        async fn move_queue_entry(&self, id: String, index: i64) -> Result<QueueEntryWithTrack> {
+            self.run(move |library| library.move_queue_entry(&id, index)).await
+        }
+        async fn play_queue_entry_next(&self, id: String) -> Result<QueueEntryWithTrack> {
+            self.run(move |library| library.move_queue_entry(&id, 0)).await
+        }
+        async fn rename_queue_entry(&self, id: String, singer_name: Option<String>) -> Result<QueueEntryWithTrack> {
+            self.run(move |library| library.rename_queue_entry(&id, singer_name.as_deref())).await
         }
         async fn update_yt_dlp(&self) -> Result<String> {
             let services = self.services.clone();

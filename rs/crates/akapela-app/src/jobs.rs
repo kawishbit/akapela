@@ -325,7 +325,7 @@ fn PlaylistImportRow(
                     if group.active {
                         Icon { name: IconName::LoaderCircle, class: "size-6 animate-spin text-accent-text" }
                     } else {
-                        Icon { name: IconName::List, class: "size-6 text-text-muted" }
+                        Icon { name: IconName::ListMusic, class: "size-6 text-text-muted" }
                     }
                 }
                 div { class: "min-w-0 flex-1",

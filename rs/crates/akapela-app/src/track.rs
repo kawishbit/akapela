@@ -86,6 +86,7 @@ pub fn TrackPage(id: TrackId) -> Element {
         },
         Some(Ok(found)) => rsx! {
             main { class: "mx-auto max-w-7xl px-6 pb-44 pt-6 sm:pb-32",
+                crate::queue::UpNextPrompt { track_id: found.track.id.clone(), recorded: false }
                 TrackLoaded { track: found.clone(), onchanged: move |_| asked += 1 }
             }
         },
@@ -182,6 +183,7 @@ fn Poster(track: TrackWithJob, onedit: EventHandler<()>, onchanged: EventHandler
     let progress = track.job.as_ref().filter(|job| job.state == JobState::Running).map(|job| job.progress);
     let cover_url = backend.cover_url(item);
     let sing_id = id.clone();
+    let add_to_queue = crate::queue::use_add_to_queue();
 
     rsx! {
         div { class: "flex flex-col gap-4 lg:sticky lg:top-[var(--page-sticky-top)] lg:self-start",
@@ -267,6 +269,14 @@ fn Poster(track: TrackWithJob, onedit: EventHandler<()>, onchanged: EventHandler
                                     Icon { name: IconName::Play, class: "size-4 fill-current" }
                                 }
                                 if playing { {t.t("common.pause")} } else { {t.t("common.play")} }
+                            }
+                            button {
+                                r#type: "button",
+                                class: "poster-glass flex size-[52px] items-center justify-center rounded-full backdrop-blur transition",
+                                "aria-label": t.t("common.addToQueue"),
+                                title: t.t("common.addToQueue"),
+                                onclick: { let (id, title) = (id.clone(), item.title.clone()); move |_| add_to_queue.ask(id.clone(), title.clone()) },
+                                Icon { name: IconName::ListPlus, class: "size-5" }
                             }
                         }
                     }

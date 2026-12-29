@@ -6,18 +6,21 @@
 pub enum IconName {
     Activity,
     ArrowLeft,
+    ArrowRight,
     AudioLines,
     Ban,
     Check,
     ChevronDown,
     ChevronLeft,
     ChevronRight,
+    ChevronsUp,
     CircleAlert,
     CircleCheck,
     CircleX,
     ClipboardPaste,
     Disc3,
     Download,
+    GripVertical,
     Headphones,
     ImagePlus,
     Layers,
@@ -28,6 +31,7 @@ pub enum IconName {
     Link2Off,
     List,
     ListChecks,
+    ListMusic,
     ListPlus,
     LoaderCircle,
     Mic,
@@ -50,6 +54,7 @@ pub enum IconName {
     Sun,
     Trash2,
     TriangleAlert,
+    Type,
     Upload,
     Users,
     Volume2,
@@ -64,6 +69,7 @@ impl IconName {
                 r#"<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>"#
             }
             IconName::ArrowLeft => r#"<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>"#,
+            IconName::ArrowRight => r#"<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>"#,
             IconName::AudioLines => {
                 r#"<path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/>"#
             }
@@ -72,6 +78,7 @@ impl IconName {
             IconName::ChevronDown => r#"<path d="m6 9 6 6 6-6"/>"#,
             IconName::ChevronLeft => r#"<path d="m15 18-6-6 6-6"/>"#,
             IconName::ChevronRight => r#"<path d="m9 18 6-6-6-6"/>"#,
+            IconName::ChevronsUp => r#"<path d="m17 11-5-5-5 5"/><path d="m17 18-5-5-5 5"/>"#,
             IconName::CircleAlert => {
                 r#"<circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/>"#
             }
@@ -85,6 +92,9 @@ impl IconName {
             }
             IconName::Download => {
                 r#"<path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/>"#
+            }
+            IconName::GripVertical => {
+                r#"<circle cx="9" cy="12" r="1"/><circle cx="9" cy="5" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="19" r="1"/>"#
             }
             IconName::Headphones => {
                 r#"<path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/>"#
@@ -113,6 +123,9 @@ impl IconName {
             }
             IconName::ListChecks => {
                 r#"<path d="M13 5h8"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/>"#
+            }
+            IconName::ListMusic => {
+                r#"<path d="M16 5H3"/><path d="M11 12H3"/><path d="M11 19H3"/><path d="M21 16V5"/><circle cx="18" cy="16" r="3"/>"#
             }
             IconName::ListPlus => {
                 r#"<path d="M16 5H3"/><path d="M11 12H3"/><path d="M16 19H3"/><path d="M18 9v6"/><path d="M21 12h-6"/>"#
@@ -167,6 +180,9 @@ impl IconName {
             }
             IconName::TriangleAlert => {
                 r#"<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>"#
+            }
+            IconName::Type => {
+                r#"<path d="M12 4v16"/><path d="M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2"/><path d="M9 20h6"/>"#
             }
             IconName::Upload => {
                 r#"<path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>"#

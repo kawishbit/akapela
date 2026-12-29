@@ -189,6 +189,15 @@ pub mod paths {
     /// Cancel all: every unfinished Job of one Playlist Import.
     pub const PLAYLIST_IMPORT_CANCEL: &str = "/api/playlist-imports/{id}/cancel";
 
+    /// The Queue, first up first; `POST` appends `{ trackId, singerName? }`.
+    pub const QUEUE: &str = "/api/queue";
+    pub const QUEUE_CLEAR: &str = "/api/queue/clear";
+    /// One entry: `DELETE` takes it out, `PATCH { singerName }` renames it.
+    pub const QUEUE_ENTRY: &str = "/api/queue/{id}";
+    /// Moves an entry: `{ index }`, counted from the top.
+    pub const QUEUE_MOVE: &str = "/api/queue/{id}/move";
+    pub const QUEUE_PLAY_NEXT: &str = "/api/queue/{id}/play-next";
+
     /// A route pattern with its `{id}` filled in.
     pub fn with_id(pattern: &str, id: &str) -> String {
         pattern.replace("{id}", id)

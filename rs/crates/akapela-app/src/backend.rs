@@ -50,12 +50,15 @@ impl AppBackend {
     /// for the Library on this device, the App's own `covers` handler
     /// (`main.rs`). `updated_at` keeps a replaced cover from being cached.
     pub fn cover_url(&self, track: &Track) -> String {
+        self.cover_url_of(&track.id, track.updated_at)
+    }
+
+    /// The cover of the Track with this id, keyed by when it last changed.
+    pub fn cover_url_of(&self, id: &TrackId, updated_at: i64) -> String {
         match self {
             #[cfg(not(target_arch = "wasm32"))]
-            AppBackend::Local(_) => format!("/covers/{}?v={}", track.id, track.updated_at),
-            AppBackend::Remote(remote) => {
-                format!("{}/api/tracks/{}/cover?v={}", remote.origin(), track.id, track.updated_at)
-            }
+            AppBackend::Local(_) => format!("/covers/{id}?v={updated_at}"),
+            AppBackend::Remote(remote) => format!("{}/api/tracks/{id}/cover?v={updated_at}", remote.origin()),
         }
     }
 
@@ -126,6 +129,35 @@ impl Backend for AppBackend {
     }
     async fn cancel_playlist_import(&self, id: String) -> Result<usize> {
         each!(self, backend => backend.cancel_playlist_import(id).await)
+    }
+    async fn queue(&self) -> Result<Vec<akapela_core::QueueEntryWithTrack>> {
+        each!(self, backend => backend.queue().await)
+    }
+    async fn add_to_queue(
+        &self,
+        track_id: TrackId,
+        singer_name: Option<String>,
+    ) -> Result<akapela_core::QueueEntryWithTrack> {
+        each!(self, backend => backend.add_to_queue(track_id, singer_name).await)
+    }
+    async fn remove_queue_entry(&self, id: String) -> Result<()> {
+        each!(self, backend => backend.remove_queue_entry(id).await)
+    }
+    async fn clear_queue(&self) -> Result<usize> {
+        each!(self, backend => backend.clear_queue().await)
+    }
+    async fn move_queue_entry(&self, id: String, index: i64) -> Result<akapela_core::QueueEntryWithTrack> {
+        each!(self, backend => backend.move_queue_entry(id, index).await)
+    }
+    async fn play_queue_entry_next(&self, id: String) -> Result<akapela_core::QueueEntryWithTrack> {
+        each!(self, backend => backend.play_queue_entry_next(id).await)
+    }
+    async fn rename_queue_entry(
+        &self,
+        id: String,
+        singer_name: Option<String>,
+    ) -> Result<akapela_core::QueueEntryWithTrack> {
+        each!(self, backend => backend.rename_queue_entry(id, singer_name).await)
     }
     async fn update_yt_dlp(&self) -> Result<String> {
         each!(self, backend => backend.update_yt_dlp().await)

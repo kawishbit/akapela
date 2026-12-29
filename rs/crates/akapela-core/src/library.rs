@@ -670,6 +670,7 @@ pub(crate) mod lyrics;
 pub(crate) mod mixes;
 pub(crate) mod playlist_imports;
 mod presets;
+mod queue;
 pub(crate) mod tracks;
 
 #[cfg(test)]

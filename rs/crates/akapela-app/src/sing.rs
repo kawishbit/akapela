@@ -6,12 +6,13 @@
 use akapela_core::format::{format_duration, format_gain, format_pitch, format_stem_level, format_tempo};
 use akapela_core::i18n::{ErrorText, Translator};
 use akapela_core::prefs::{VOLUME_MAX, VOLUME_MIN};
-use akapela_core::{Backend, BackingSource, ImportState, Settings, Track, TrackId};
+use akapela_core::{Backend, BackingSource, ImportState, QueueEntryWithTrack, Settings, Track, TrackId};
 use dioxus::prelude::*;
 
 use crate::device::{use_prefs, use_t};
 use crate::icons::IconName;
 use crate::player::{Player, use_player};
+use crate::queue::SingerAvatar;
 use crate::recorder::{MicPermission, RecordPhase, Recorder, device_label, meter_fraction, use_recorder};
 use crate::ui::{ErrorMessage, Icon, range_fill_percent};
 use crate::{AppBackend, Screen};
@@ -47,6 +48,11 @@ pub fn SingScreen(id: TrackId) -> Element {
     let backend = use_context::<AppBackend>();
     let t = use_t();
     let player = use_player();
+    // Sung from the Queue: the singer's name shows beside the title, and the
+    // entry is used up when this visit ends. Either way, how the visit ended
+    // is what decides where Up next is offered.
+    let recorded = use_signal(|| false);
+    let turn = crate::queue::use_queue_turn(id.clone(), recorded);
     let track = use_resource({
         let (backend, id) = (backend.clone(), id.clone());
         move || {
@@ -76,7 +82,7 @@ pub fn SingScreen(id: TrackId) -> Element {
         main { class: "fixed inset-0 z-30 flex flex-col overflow-hidden bg-ground",
             match loaded {
                 None => rsx! {},
-                Some(Ok(track)) => rsx! { SingLoaded { track } },
+                Some(Ok(track)) => rsx! { SingLoaded { track, turn: turn.clone(), recorded } },
                 Some(Err(error)) => rsx! { SingMissing { id: id.clone(), error: t.describe_error(&error, None) } },
             }
         }
@@ -123,7 +129,7 @@ fn SingMissing(id: TrackId, error: ErrorText) -> Element {
 }
 
 #[component]
-fn SingLoaded(track: Track) -> Element {
+fn SingLoaded(track: Track, turn: Option<QueueEntryWithTrack>, recorded: Signal<bool>) -> Element {
     let t = use_t();
     let backend = use_context::<AppBackend>();
     let player = use_player();
@@ -140,6 +146,8 @@ fn SingLoaded(track: Track) -> Element {
         let id = track.id.clone();
         move || {
             if let Some(take) = recorder.state.read().saved_take.clone() {
+                let mut recorded = recorded;
+                recorded.set(true);
                 screen.set(Screen::Review(id.clone(), take.id));
             }
         }
@@ -173,6 +181,11 @@ fn SingLoaded(track: Track) -> Element {
         backing_source_label(&track, t)
     );
     let cover = backend.cover_url(&track);
+    // Who sings after this, so the room can see it coming: the first entry
+    // in the Queue that is not the one being sung now.
+    let queue = crate::queue::use_queue();
+    let next = queue.entries.read().iter().find(|entry| Some(&entry.id) != turn.as_ref().map(|turn| &turn.id)).cloned();
+    let singer = turn.as_ref().and_then(|turn| turn.singer_name.clone());
     let open_id = track.id.clone();
     let no_words = match &track.song {
         Some(song) => t.with(
@@ -194,9 +207,31 @@ fn SingLoaded(track: Track) -> Element {
 
         header { class: "relative z-10 flex items-center gap-3 px-4 pt-4 sm:gap-4 sm:px-6 sm:pt-6",
             BackButton { id: track.id.clone() }
+            if singer.is_some() {
+                SingerAvatar { name: singer.clone(), size: 44, class: "hidden sm:flex" }
+            }
             div { class: "min-w-0 flex-1",
-                p { class: "truncate text-lg font-black tracking-tight text-text sm:text-2xl", {song_label(&track)} }
-                p { class: "truncate text-xs text-text-muted sm:text-sm", "{details}" }
+                if let Some(name) = &singer {
+                    p { class: "truncate text-lg font-black tracking-tight text-text sm:text-2xl",
+                        {t.with("sing.isSinging", &[("name", name.as_str().into())])}
+                    }
+                    p { class: "truncate text-xs text-text-muted sm:text-sm", "{song_label(&track)} · {details}" }
+                } else {
+                    p { class: "truncate text-lg font-black tracking-tight text-text sm:text-2xl", {song_label(&track)} }
+                    p { class: "truncate text-xs text-text-muted sm:text-sm", "{details}" }
+                }
+            }
+            if let Some(next) = next {
+                p { class: "hidden max-w-xs shrink-0 items-center gap-2.5 rounded-pill bg-card/70 py-1.5 pl-1.5 pr-4 text-sm backdrop-blur md:flex",
+                    SingerAvatar { name: next.singer_name.clone(), size: 30 }
+                    span { class: "min-w-0 truncate",
+                        span { class: "text-text-muted", {t.t("sing.next")} }
+                        b { class: "font-extrabold", {next.singer_name.clone().unwrap_or_else(|| next.track.title.clone())} }
+                        if next.singer_name.is_some() {
+                            span { class: "text-text-muted", " · {next.track.title}" }
+                        }
+                    }
+                }
             }
         }
 

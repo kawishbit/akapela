@@ -171,6 +171,44 @@ impl Backend for RemoteBackend {
         Ok(cancelled.cancelled)
     }
 
+    async fn queue(&self) -> Result<Vec<crate::QueueEntryWithTrack>> {
+        self.json(self.request(Method::GET, paths::QUEUE)).await
+    }
+
+    async fn add_to_queue(&self, track_id: TrackId, singer_name: Option<String>) -> Result<crate::QueueEntryWithTrack> {
+        let body = serde_json::json!({ "trackId": track_id.0, "singerName": singer_name });
+        self.json(self.request(Method::POST, paths::QUEUE).json(&body)).await
+    }
+
+    async fn remove_queue_entry(&self, id: String) -> Result<()> {
+        self.send(self.request(Method::DELETE, &paths::with_id(paths::QUEUE_ENTRY, &id))).await?;
+        Ok(())
+    }
+
+    async fn clear_queue(&self) -> Result<usize> {
+        #[derive(serde::Deserialize)]
+        struct Cleared {
+            cleared: usize,
+        }
+        let answer: Cleared = self.json(self.request(Method::POST, paths::QUEUE_CLEAR)).await?;
+        Ok(answer.cleared)
+    }
+
+    async fn move_queue_entry(&self, id: String, index: i64) -> Result<crate::QueueEntryWithTrack> {
+        let path = paths::with_id(paths::QUEUE_MOVE, &id);
+        self.json(self.request(Method::POST, &path).json(&serde_json::json!({ "index": index }))).await
+    }
+
+    async fn play_queue_entry_next(&self, id: String) -> Result<crate::QueueEntryWithTrack> {
+        self.json(self.request(Method::POST, &paths::with_id(paths::QUEUE_PLAY_NEXT, &id))).await
+    }
+
+    async fn rename_queue_entry(&self, id: String, singer_name: Option<String>) -> Result<crate::QueueEntryWithTrack> {
+        let path = paths::with_id(paths::QUEUE_ENTRY, &id);
+        let body = serde_json::json!({ "singerName": singer_name });
+        self.json(self.request(Method::PATCH, &path).json(&body)).await
+    }
+
     async fn update_yt_dlp(&self) -> Result<String> {
         #[derive(serde::Deserialize)]
         struct Updated {

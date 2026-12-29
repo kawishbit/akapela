@@ -49,3 +49,8 @@ download
 check
 clipboard-paste
 refresh-cw
+grip-vertical
+chevrons-up
+arrow-right
+type
+list-music

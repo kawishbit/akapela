@@ -19,12 +19,14 @@ mod mix_list;
 mod player;
 mod player_bar;
 mod playlist_import;
+mod queue;
 mod recorder;
 mod review;
 mod shell;
 mod sing;
 mod takes_panel;
 mod timer;
+mod tonight;
 mod track;
 mod track_edit;
 mod ui;
@@ -177,12 +179,14 @@ fn Shell(backend: AppBackend) -> Element {
     #[cfg(not(target_arch = "wasm32"))]
     covers::use_mix_handler(&backend);
     player::use_player_provider();
-    let screen = use_context_provider(|| Signal::new(Screen::Library(String::new())));
+    // Tonight is the home screen, and what is on the TV at a party.
+    let screen = use_context_provider(|| Signal::new(Screen::Tonight));
     use_navigation_provider(screen);
     use_context_provider(|| LibraryVersion(Signal::new(0)));
     library::use_library_place_provider();
     let importer = importer::use_importer_provider(screen);
     jobs::use_jobs_provider(backend.clone());
+    queue::use_queue_provider(backend.clone(), screen);
 
     let current = screen();
     // Immersive: no header, tabs or floating player.
@@ -194,7 +198,7 @@ fn Shell(backend: AppBackend) -> Element {
         importer::DropZone {
             AppHeader { onimport: move |_| importer.open() }
             match current {
-                Screen::Tonight => rsx! { PlaceholderPage { title_key: "nav.tonight" } },
+                Screen::Tonight => rsx! { tonight::TonightPage {} },
                 Screen::Library(query) => rsx! { library::LibraryScreen { query } },
                 Screen::Memos => rsx! { PlaceholderPage { title_key: "nav.memos" } },
                 Screen::Jobs => rsx! { jobs::JobsPage {} },
@@ -210,6 +214,8 @@ fn Shell(backend: AppBackend) -> Element {
             }
             MobileTabs {}
             importer::ImportDialog {}
+            queue::AddToQueueDialog {}
+            queue::SingChoiceDialog {}
         }
     }
 }

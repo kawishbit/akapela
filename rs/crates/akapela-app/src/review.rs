@@ -441,6 +441,9 @@ pub fn ReviewScreen(id: TrackId, take_id: TakeId) -> Element {
     rsx! {
         main { class: "mx-auto max-w-3xl px-6 pb-44 pt-6 sm:pb-12",
             BackToTrack { id: id.clone() }
+            if matches!(found, Some(Some(_))) {
+                crate::queue::UpNextPrompt { track_id: id.clone(), recorded: true }
+            }
             match found {
                 None => rsx! {},
                 Some(Some((track, take))) => rsx! { ReviewLoaded { key: "{take.id}", track, take } },
