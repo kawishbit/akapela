@@ -234,9 +234,9 @@ impl Convolver {
     }
 }
 
-/// A second-order low-pass (RBJ cookbook), the shape ffmpeg's `lowpass` is.
-#[derive(Clone, Copy)]
-struct Biquad {
+/// A second-order section (RBJ cookbook). The low-pass is the shape ffmpeg's `lowpass` is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Biquad {
     b0: f64,
     b1: f64,
     b2: f64,
@@ -245,7 +245,7 @@ struct Biquad {
 }
 
 impl Biquad {
-    fn lowpass(hz: f64, sample_rate: u32) -> Biquad {
+    pub(crate) fn lowpass(hz: f64, sample_rate: u32) -> Biquad {
         let hz = hz.min(sample_rate as f64 * 0.49);
         let w0 = std::f64::consts::TAU * hz / sample_rate as f64;
         let (sin, cos) = w0.sin_cos();
@@ -259,17 +259,68 @@ impl Biquad {
             a2: (1.0 - alpha) / a0,
         }
     }
+
+    /// The high-pass mirror of `lowpass`, Butterworth too.
+    pub(crate) fn highpass(hz: f64, sample_rate: u32) -> Biquad {
+        let hz = hz.min(sample_rate as f64 * 0.49);
+        let w0 = std::f64::consts::TAU * hz / sample_rate as f64;
+        let (sin, cos) = w0.sin_cos();
+        let alpha = sin / (2.0 * LOWPASS_Q);
+        let a0 = 1.0 + alpha;
+        Biquad {
+            b0: (1.0 + cos) / 2.0 / a0,
+            b1: -(1.0 + cos) / a0,
+            b2: (1.0 + cos) / 2.0 / a0,
+            a1: -2.0 * cos / a0,
+            a2: (1.0 - alpha) / a0,
+        }
+    }
+
+    /// A bell of `db` around `hz`.
+    pub(crate) fn peaking(hz: f64, q: f64, db: f64, sample_rate: u32) -> Biquad {
+        let a = 10f64.powf(db / 40.0);
+        let w0 = std::f64::consts::TAU * hz.min(sample_rate as f64 * 0.49) / sample_rate as f64;
+        let (sin, cos) = w0.sin_cos();
+        let alpha = sin / (2.0 * q);
+        let a0 = 1.0 + alpha / a;
+        Biquad {
+            b0: (1.0 + alpha * a) / a0,
+            b1: -2.0 * cos / a0,
+            b2: (1.0 - alpha * a) / a0,
+            a1: -2.0 * cos / a0,
+            a2: (1.0 - alpha / a) / a0,
+        }
+    }
+
+    /// A shelf of `db` below `hz` (`high` false) or above it, at slope 1.
+    pub(crate) fn shelf(high: bool, hz: f64, db: f64, sample_rate: u32) -> Biquad {
+        let a = 10f64.powf(db / 40.0);
+        let w0 = std::f64::consts::TAU * hz.min(sample_rate as f64 * 0.49) / sample_rate as f64;
+        let (sin, cos) = w0.sin_cos();
+        // Slope 1: alpha = sin/2 * sqrt(2).
+        let alpha = sin / 2.0 * std::f64::consts::SQRT_2;
+        let root = 2.0 * a.sqrt() * alpha;
+        let sign = if high { -1.0 } else { 1.0 };
+        let a0 = (a + 1.0) + sign * (a - 1.0) * cos + root;
+        Biquad {
+            b0: a * ((a + 1.0) - sign * (a - 1.0) * cos + root) / a0,
+            b1: sign * 2.0 * a * ((a - 1.0) - sign * (a + 1.0) * cos) / a0,
+            b2: a * ((a + 1.0) - sign * (a - 1.0) * cos - root) / a0,
+            a1: -sign * 2.0 * ((a - 1.0) + sign * (a + 1.0) * cos) / a0,
+            a2: ((a + 1.0) + sign * (a - 1.0) * cos - root) / a0,
+        }
+    }
 }
 
 /// One channel's filter memory (transposed direct form II).
 #[derive(Clone, Copy, Default)]
-struct BiquadState {
-    z1: f64,
-    z2: f64,
+pub(crate) struct BiquadState {
+    pub(crate) z1: f64,
+    pub(crate) z2: f64,
 }
 
 impl BiquadState {
-    fn process(&mut self, f: &Biquad, x: f32) -> f32 {
+    pub(crate) fn process(&mut self, f: &Biquad, x: f32) -> f32 {
         let x = x as f64;
         let y = f.b0 * x + self.z1;
         self.z1 = f.b1 * x - f.a1 * y + self.z2;
@@ -297,6 +348,11 @@ impl EffectsChain {
 
     pub fn effects(&self) -> Effects {
         self.effects
+    }
+
+    /// The rate it runs at: its impulse response's.
+    pub fn sample_rate(&self) -> u32 {
+        self.impulse.sample_rate
     }
 
     /// Takes effect from the next sample.

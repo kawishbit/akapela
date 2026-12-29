@@ -183,6 +183,13 @@
       "when": 1794407792877,
       "tag": "0025_playlist_import_separate",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "6",
+      "when": 1798500000000,
+      "tag": "0026_memos",
+      "breakpoints": true
     }
   ]
 }

@@ -9,7 +9,7 @@ use crate::{
 };
 
 /// Case-insensitive, so "Nightcore" and "nightcore" collide the way a singer would expect.
-fn fold_name(name: &str) -> String {
+pub(super) fn fold_name(name: &str) -> String {
     icu_normalizer::ComposingNormalizerBorrowed::new_nfc().normalize(name).to_lowercase()
 }
 

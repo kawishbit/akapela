@@ -60,6 +60,8 @@ pub struct InputStatus {
     /// The level since the last poll, 0..=1.
     pub peak: f32,
     pub rms: f32,
+    /// How much has been captured so far, while recording.
+    pub recorded_ms: i64,
 }
 
 /// The engine the player drives: cpal on this device, the AudioWorklet in a
@@ -92,6 +94,36 @@ impl Sound {
         }
         #[cfg(target_arch = "wasm32")]
         self.engine.play()
+    }
+
+    /// A Memo, ready to play through its Memo Sound from the start.
+    pub(crate) fn load_memo(&self, audio: Audio, settings: akapela_dsp::MemoSettings) {
+        #[cfg(not(target_arch = "wasm32"))]
+        self.engine.load(audio, settings.stretch);
+        #[cfg(target_arch = "wasm32")]
+        {
+            self.engine.load(audio);
+            self.engine.adjust(settings.stretch);
+        }
+        self.set_memo_sound(settings);
+    }
+
+    /// A Memo Sound, heard within the next block.
+    pub(crate) fn set_memo_sound(&self, settings: akapela_dsp::MemoSettings) {
+        self.engine.adjust(settings.stretch);
+        self.engine.set_tone(settings.tone);
+        self.engine.set_effects(settings.effects);
+    }
+
+    /// Back to the voice as it is, for whatever plays next.
+    pub(crate) fn clear_memo_sound(&self) {
+        self.engine.set_tone(akapela_dsp::Tone::NEUTRAL);
+        self.engine.set_monitor_sound(None);
+    }
+
+    /// Monitoring through a Memo Sound while a Memo is recorded.
+    pub(crate) fn set_monitor_sound(&self, sound: Option<(akapela_dsp::Tone, akapela_dsp::Effects)>) {
+        self.engine.set_monitor_sound(sound);
     }
 
     /// Pitch, tempo and the Backing Track's Effects, heard within the next block.
@@ -253,6 +285,7 @@ impl Player {
             recording: status.recording,
             peak: status.input_peak,
             rms: status.input_rms,
+            recorded_ms: (status.recorded_seconds * 1000.0).round() as i64,
         };
         if *self.input.peek() != input {
             self.input.set(input);
@@ -430,6 +463,12 @@ impl Player {
         }
         #[cfg(target_arch = "wasm32")]
         engine.stop_recording()
+    }
+
+    /// Hears the microphone through a Memo Sound's Tone and Effects while
+    /// monitoring, or as it is with `None`.
+    pub fn set_monitor_sound(self, sound: Option<(akapela_dsp::Tone, akapela_dsp::Effects)>) {
+        self.sound.read().set_monitor_sound(sound);
     }
 
     /// Ends a Take nobody will save, without waiting for it.

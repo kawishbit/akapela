@@ -15,6 +15,7 @@ mod jobs;
 mod library;
 mod lyrics_panel;
 mod lyrics_view;
+mod memos;
 mod mix_list;
 mod player;
 mod player_bar;
@@ -44,7 +45,7 @@ pub use backend::AppBackend;
 use device::{use_device_provider, use_t};
 use settings::SettingsPage;
 pub use shell::Screen;
-use shell::{AppHeader, ErrorPage, MobileTabs, PlaceholderPage, use_navigation_provider};
+use shell::{AppHeader, ErrorPage, MobileTabs, use_navigation_provider};
 
 /// Bumped whenever the Library changes, so the screens listing it read it again.
 #[derive(Clone, Copy)]
@@ -202,7 +203,7 @@ fn Shell(backend: AppBackend) -> Element {
             match current {
                 Screen::Tonight => rsx! { tonight::TonightPage {} },
                 Screen::Library(query) => rsx! { library::LibraryScreen { query } },
-                Screen::Memos => rsx! { PlaceholderPage { title_key: "nav.memos" } },
+                Screen::Memos => rsx! { memos::MemosPage {} },
                 Screen::Jobs => rsx! { jobs::JobsPage {} },
                 Screen::Settings => rsx! { SettingsPage {} },
                 Screen::Track(id) => rsx! { track::TrackPage { key: "{id}", id } },

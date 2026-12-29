@@ -83,6 +83,7 @@ pub fn activity(job_type: JobType, t: &Translator) -> String {
         JobType::Import => t.t("jobs.activity.import"),
         JobType::Separate => t.t("jobs.activity.separate"),
         JobType::Render => t.t("jobs.activity.render"),
+        JobType::ExportMemo => t.t("jobs.activity.exportMemo"),
         JobType::Noop => t.t("jobs.activity.other"),
     }
 }
@@ -388,11 +389,13 @@ fn PlaylistImportRow(
 fn JobRow(entry: JobListEntry, busy: bool, oncancel: EventHandler<String>, onretry: EventHandler<String>) -> Element {
     let t = use_t();
     let job = &entry.job;
-    // A Job with no target never had a Track; one whose Track has gone did.
-    let title = match (&entry.track, &job.target_id) {
-        (Some(track), _) => track.title.clone(),
-        (None, Some(_)) => t.t("jobs.removedTrack"),
-        (None, None) => t.t("jobs.backgroundJob"),
+    // A Job with no target never had a Track; one whose Track or Memo has gone did.
+    let title = match (&entry.track, &entry.memo, &job.target_id) {
+        (Some(track), _, _) => track.title.clone(),
+        (None, Some(memo), _) => memo.name.clone(),
+        (None, None, Some(_)) if job.job_type == JobType::ExportMemo => t.t("jobs.removedMemo"),
+        (None, None, Some(_)) => t.t("jobs.removedTrack"),
+        (None, None, None) => t.t("jobs.backgroundJob"),
     };
     let activity = activity(job.job_type, &t);
     let detail = detail_text(job.detail.as_deref(), job.separation_model, &t);
@@ -423,6 +426,14 @@ fn JobRow(entry: JobListEntry, busy: bool, oncancel: EventHandler<String>, onret
                     class: "size-14 shrink-0 rounded-[6px] bg-surface-mid outline-none focus-visible:ring-2 focus-visible:ring-text",
                     "aria-label": t.with("jobs.open", &[("title", Param::from(title.as_str()))]),
                     onclick: { let track = TrackId(track.id.clone()); move |_| screen.set(Screen::Track(track.clone())) },
+                }
+            } else if entry.memo.is_some() {
+                button {
+                    r#type: "button",
+                    class: "flex size-14 shrink-0 items-center justify-center rounded-[6px] bg-surface-mid text-violet outline-none focus-visible:ring-2 focus-visible:ring-text",
+                    "aria-label": t.with("jobs.open", &[("title", Param::from(title.as_str()))]),
+                    onclick: move |_| screen.set(Screen::Memos),
+                    crate::ui::Icon { name: crate::ui::IconName::Mic, class: "size-6" }
                 }
             } else {
                 div { class: "size-14 shrink-0 rounded-[6px] bg-surface-mid" }

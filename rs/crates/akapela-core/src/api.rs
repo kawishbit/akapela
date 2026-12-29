@@ -72,7 +72,8 @@ impl ErrorCode {
         use ErrorCode::*;
         match self {
             trackNotFound | takeNotFound | mixNotFound | presetNotFound | jobNotFound | queueEntryGone
-            | fileNotFound | sourceNotFound | playlistNotFound | mixNotReady => 404,
+            | fileNotFound | sourceNotFound | playlistNotFound | mixNotReady | memoNotFound | memoNotExported
+            | memoPresetNotFound => 404,
             alreadySeparating
             | notRetryable
             | jobFinished
@@ -82,6 +83,8 @@ impl ErrorCode {
             | coverWhileImporting
             | presetNameTaken
             | presetBuiltIn
+            | memoPresetNameTaken
+            | memoPresetBuiltIn
             | manualLyricsOverwrite
             | songInLibrary
             | restoreNeedsConfirmation
@@ -201,6 +204,16 @@ pub mod paths {
     pub const QUEUE_PLAY_NEXT: &str = "/api/queue/{id}/play-next";
 
     /// A route pattern with its `{id}` filled in.
+    /// Memos: `GET ?q=` lists them, newest first; `POST` keeps a recording (multipart `file` and `meta`).
+    pub const MEMOS: &str = "/api/memos";
+    pub const MEMO: &str = "/api/memos/{id}";
+    /// The dry recording.
+    pub const MEMO_AUDIO: &str = "/api/memos/{id}/audio";
+    /// `POST { format? }` asks for an export; `GET` downloads the latest.
+    pub const MEMO_EXPORT: &str = "/api/memos/{id}/export";
+    pub const MEMO_PRESETS: &str = "/api/memo-presets";
+    pub const MEMO_PRESET: &str = "/api/memo-presets/{id}";
+
     pub fn with_id(pattern: &str, id: &str) -> String {
         pattern.replace("{id}", id)
     }

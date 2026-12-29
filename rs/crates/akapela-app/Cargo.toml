@@ -14,6 +14,7 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "wasm
 # The Web App talks only to its Server, so it leaves the Library out.
 akapela-core = { path = "../akapela-core", default-features = false, features = ["remote"] }
 akapela-audio = { path = "../akapela-audio" }
+akapela-dsp = { path = "../akapela-dsp" }
 sys-locale = "0.3"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]

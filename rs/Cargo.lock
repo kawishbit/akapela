@@ -23,6 +23,7 @@ version = "1.7.0"
 dependencies = [
  "akapela-audio",
  "akapela-core",
+ "akapela-dsp",
  "chrono",
  "dioxus",
  "dirs",

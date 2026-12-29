@@ -85,7 +85,7 @@ impl PresetCreate {
     }
 }
 
-text_enum!(JobType { Noop = "noop", Import = "import", Render = "render", Separate = "separate" });
+text_enum!(JobType { Noop = "noop", Import = "import", Render = "render", Separate = "separate", ExportMemo = "exportMemo" });
 text_enum!(
     /// `succeeded`, `failed` and `cancelled` are terminal. `cancelled` means the
     /// singer stopped it, and what it was working on was put back as it was.

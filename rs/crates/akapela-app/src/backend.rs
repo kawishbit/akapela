@@ -72,6 +72,16 @@ impl AppBackend {
             AppBackend::Remote(remote) => format!("{}{path}", remote.origin()),
         }
     }
+    /// Where the Web App downloads a Memo's latest export from.
+    pub fn memo_export_url(&self, id: &str) -> String {
+        let path = akapela_core::api::paths::with_id(akapela_core::api::paths::MEMO_EXPORT, id);
+        match self {
+            #[cfg(not(target_arch = "wasm32"))]
+            AppBackend::Local(_) => path,
+            AppBackend::Remote(remote) => format!("{}{path}", remote.origin()),
+        }
+    }
+
     /// Where the Web App downloads a backup from: the Server it is served by.
     pub fn backup_url(&self) -> String {
         match self {
@@ -263,6 +273,48 @@ impl Backend for AppBackend {
     }
     async fn save_settings(&self, changes: akapela_core::SettingsChanges) -> Result<akapela_core::AppSettings> {
         each!(self, backend => backend.save_settings(changes).await)
+    }
+    async fn memos(&self, query: String) -> Result<Vec<akapela_core::MemoWithJob>> {
+        each!(self, backend => backend.memos(query).await)
+    }
+    async fn memo(&self, id: String) -> Result<akapela_core::MemoWithJob> {
+        each!(self, backend => backend.memo(id).await)
+    }
+    async fn create_memo(
+        &self,
+        meta: akapela_core::MemoMeta,
+        audio: akapela_core::Audio,
+    ) -> Result<akapela_core::MemoWithJob> {
+        each!(self, backend => backend.create_memo(meta, audio).await)
+    }
+    async fn update_memo(&self, id: String, update: akapela_core::MemoUpdate) -> Result<akapela_core::MemoWithJob> {
+        each!(self, backend => backend.update_memo(id, update).await)
+    }
+    async fn delete_memo(&self, id: String) -> Result<()> {
+        each!(self, backend => backend.delete_memo(id).await)
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    async fn memo_audio(&self, id: String) -> Result<akapela_core::Audio> {
+        each!(self, backend => backend.memo_audio(id).await)
+    }
+    async fn export_memo(
+        &self,
+        id: String,
+        format: Option<akapela_core::AudioFormat>,
+    ) -> Result<akapela_core::MemoWithJob> {
+        each!(self, backend => backend.export_memo(id, format).await)
+    }
+    async fn memo_export(&self, id: String) -> Result<Vec<u8>> {
+        each!(self, backend => backend.memo_export(id).await)
+    }
+    async fn memo_presets(&self) -> Result<Vec<akapela_core::MemoPreset>> {
+        each!(self, backend => backend.memo_presets().await)
+    }
+    async fn create_memo_preset(&self, preset: akapela_core::MemoPresetCreate) -> Result<akapela_core::MemoPreset> {
+        each!(self, backend => backend.create_memo_preset(preset).await)
+    }
+    async fn delete_memo_preset(&self, id: String) -> Result<()> {
+        each!(self, backend => backend.delete_memo_preset(id).await)
     }
     async fn save_backup(&self, to: std::path::PathBuf) -> Result<()> {
         each!(self, backend => backend.save_backup(to).await)

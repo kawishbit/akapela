@@ -1,5 +1,6 @@
 //! Backup and restore, in the format the Nuxt app wrote: a gzipped tar of
-//! `akapela.db`, its write-ahead log folded in first, and `tracks/`. Never
+//! `akapela.db`, its write-ahead log folded in first, and `tracks/`, with
+//! `memos/` beside them now that there are Memos. Never
 //! `cache/`, which only holds what can be downloaded again; the archive
 //! lists the two by name rather than the folder as a whole.
 //!
@@ -21,10 +22,13 @@ use super::{DATABASE_FILE, Library, connect, database};
 use crate::{Error, ErrorCode, NO_DATABASE_MESSAGE, Result, migrate};
 
 const TRACKS: &str = "tracks";
+const MEMOS: &str = super::memos::MEMOS_DIRNAME;
+/// The folders a backup holds, beside the database.
+const FOLDERS: [&str; 2] = [TRACKS, MEMOS];
 const STAGING: &str = ".restore-staging";
 const SET_ASIDE: &str = ".restore-old";
 /// What a restore replaces: the database and the files SQLite keeps beside it, and every Track's files.
-const REPLACED: [&str; 4] = [DATABASE_FILE, "akapela.db-wal", "akapela.db-shm", TRACKS];
+const REPLACED: [&str; 5] = [DATABASE_FILE, "akapela.db-wal", "akapela.db-shm", TRACKS, MEMOS];
 
 fn invalid_backup(message: impl Into<String>) -> Error {
     Error::new(ErrorCode::invalidBackup, message)
@@ -41,7 +45,7 @@ fn remove_if_there(path: &Path) -> io::Result<()> {
     }
 }
 
-/// Whether an archive entry is one a backup holds: the database, or something under `tracks/`.
+/// Whether an archive entry is one a backup holds: the database, or something under `tracks/` or `memos/`.
 fn belongs(path: &Path) -> bool {
     let mut parts = path.components().filter(|part| !matches!(part, Component::CurDir));
     let first = match parts.next() {
@@ -52,7 +56,7 @@ fn belongs(path: &Path) -> bool {
     if !rest.iter().all(|part| matches!(part, Component::Normal(_))) {
         return false;
     }
-    (first == DATABASE_FILE && rest.is_empty()) || first == TRACKS
+    (first == DATABASE_FILE && rest.is_empty()) || FOLDERS.iter().any(|folder| first == *folder)
 }
 
 impl Library {
@@ -71,9 +75,11 @@ impl Library {
             db.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(())).map_err(database)?;
             archive.append_path_with_name(self.dir.join(DATABASE_FILE), DATABASE_FILE)?;
         }
-        let tracks = self.dir.join(TRACKS);
-        if tracks.is_dir() {
-            archive.append_dir_all(TRACKS, &tracks)?;
+        for folder in FOLDERS {
+            let path = self.dir.join(folder);
+            if path.is_dir() {
+                archive.append_dir_all(folder, &path)?;
+            }
         }
         let mut written = archive.into_inner()?.finish()?;
         written.flush()?;
@@ -198,7 +204,7 @@ impl Swap {
         }
         // Whatever the reopen left beside the restored database.
         for name in REPLACED {
-            if !self.set_aside.contains(&name) && name != TRACKS {
+            if !self.set_aside.contains(&name) && !FOLDERS.contains(&name) {
                 let _ = fs::remove_file(dir.join(name));
             }
         }
@@ -391,6 +397,7 @@ mod tests {
         assert!(belongs(Path::new("tracks/t1/backing.wav")));
         assert!(belongs(Path::new("tracks")));
         assert!(!belongs(Path::new("akapela.db/x")));
+        assert!(belongs(Path::new("memos/m1/memo.wav")));
         assert!(!belongs(Path::new("cache/models/x.onnx")));
         assert!(!belongs(Path::new("tracks/../../escape")));
         assert!(!belongs(Path::new("/tracks/t1")));

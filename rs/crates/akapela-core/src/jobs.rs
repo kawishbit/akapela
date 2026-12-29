@@ -148,11 +148,14 @@ impl Library {
                tr.id, tr.title, tr.artist, tr.updated_at,
                tk.id, tk.created_at,
                (SELECT count(*) FROM takes t2 WHERE t2.track_id = tk.track_id
-                  AND (t2.created_at < tk.created_at OR (t2.created_at = tk.created_at AND t2.rowid <= tk.rowid)))
+                  AND (t2.created_at < tk.created_at OR (t2.created_at = tk.created_at AND t2.rowid <= tk.rowid))),
+               me.id, me.name
              FROM jobs j
+             LEFT JOIN memos me ON j.type = 'exportMemo' AND me.id = j.target_id
              LEFT JOIN mixes m ON j.type = 'render' AND m.id = j.target_id
              LEFT JOIN takes tk ON tk.id = m.take_id
-             LEFT JOIN tracks tr ON tr.id = CASE WHEN j.type = 'render' THEN tk.track_id ELSE j.target_id END
+             LEFT JOIN tracks tr ON j.type != 'exportMemo'
+               AND tr.id = CASE WHEN j.type = 'render' THEN tk.track_id ELSE j.target_id END
              WHERE NOT {NEWER_SIBLING}
              ORDER BY j.created_at, j.rowid"
         );
@@ -170,7 +173,11 @@ impl Library {
                     Some(id) => Some(JobTake { id, created_at: row.get(22)?, number: row.get(23)? }),
                     None => None,
                 };
-                Ok(JobListEntry { lane: job.lane(), job, track, take })
+                let memo = match row.get::<_, Option<String>>(24)? {
+                    Some(id) => Some(crate::JobMemo { id, name: row.get(25)? }),
+                    None => None,
+                };
+                Ok(JobListEntry { lane: job.lane(), job, track, take, memo })
             })?;
             rows.collect::<rusqlite::Result<Vec<_>>>()
         })
@@ -337,7 +344,8 @@ impl Library {
                     }
                 }
             }
-            JobType::Noop => {}
+            // The export before it was dropped when this one was asked for; there is nothing to put back.
+            JobType::ExportMemo | JobType::Noop => {}
         }
         Ok(())
     }
@@ -400,6 +408,11 @@ impl Library {
                 })
                 .map_err(database)?;
                 Ok(retried)
+            }
+            JobType::ExportMemo => {
+                let memo = target.ok_or_else(target_gone)?;
+                self.memo(&memo).map_err(|_| target_gone())?;
+                self.enqueue_job(NewJob::new(JobType::ExportMemo, Some(memo)))
             }
             JobType::Noop => self.enqueue_job(NewJob::new(JobType::Noop, target)),
         }
@@ -513,6 +526,7 @@ impl Jobs {
         jobs.handle(JobType::Noop, |ctx: &JobContext| ctx.progress(50.0));
         jobs.handle(JobType::Import, crate::library::tracks::run_import);
         jobs.handle(JobType::Render, crate::library::mixes::run_render);
+        jobs.handle(JobType::ExportMemo, crate::library::memos::run_memo_export);
         jobs
     }
 

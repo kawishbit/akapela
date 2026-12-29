@@ -65,6 +65,7 @@ migration_files!(
     "0023_playlist_import_label",
     "0024_stem_levels",
     "0025_playlist_import_separate",
+    "0026_memos",
 );
 
 const JOURNAL: &str = include_str!("../migrations/meta/_journal.json");
@@ -166,20 +167,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_embedded_history_matches_the_nuxt_apps() {
+    fn the_embedded_history_continues_the_nuxt_apps() {
         let list = migrations();
-        assert_eq!(list.len(), 26);
+        assert_eq!(list.len(), 27);
         assert!(list.windows(2).all(|pair| pair[0].when < pair[1].when));
         // While the Nuxt app still lives beside this crate, its migrations are
-        // the source of truth and these copies must not drift from them.
+        // the source of truth for the history it has, and these copies must
+        // not drift from them. What comes after (Memos) is this crate's own.
         let nuxt = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../server/db/migrations");
         if nuxt.exists() {
-            for migration in &list {
-                let theirs = std::fs::read_to_string(nuxt.join(format!("{}.sql", migration.tag))).unwrap();
-                assert_eq!(theirs.replace("\r\n", "\n"), migration.sql.replace("\r\n", "\n"), "{}", migration.tag);
-            }
             let journal = std::fs::read_to_string(nuxt.join("meta/_journal.json")).unwrap();
-            assert_eq!(journal.replace("\r\n", "\n"), JOURNAL.replace("\r\n", "\n"));
+            let theirs: Journal = serde_json::from_str(&journal).unwrap();
+            assert!(!theirs.entries.is_empty() && theirs.entries.len() < list.len());
+            for (entry, migration) in theirs.entries.iter().zip(&list) {
+                assert_eq!((entry.tag.as_str(), entry.when), (migration.tag, migration.when));
+                let sql = std::fs::read_to_string(nuxt.join(format!("{}.sql", migration.tag))).unwrap();
+                assert_eq!(sql.replace("\r\n", "\n"), migration.sql.replace("\r\n", "\n"), "{}", migration.tag);
+            }
         }
     }
 
@@ -215,6 +219,6 @@ mod tests {
         migrate(&mut db).unwrap();
         assert!(has_queue(&db));
         let count: i64 = db.query_row("SELECT count(*) FROM __drizzle_migrations", [], |row| row.get(0)).unwrap();
-        assert_eq!(count, 26);
+        assert_eq!(count, migrations().len() as i64);
     }
 }

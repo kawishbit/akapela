@@ -465,7 +465,7 @@ fn Centered(left: Element, center: Element, right: Element) -> Element {
 
 /// A pill toggle for the microphone's choices.
 #[component]
-fn ChoiceToggle(on: bool, icon: IconName, label: String, onclick: EventHandler<MouseEvent>) -> Element {
+pub(crate) fn ChoiceToggle(on: bool, icon: IconName, label: String, onclick: EventHandler<MouseEvent>) -> Element {
     let look =
         if on { "bg-accent text-accent-ink hover:brightness-110" } else { "bg-card text-text-muted hover:text-text" };
     rsx! {

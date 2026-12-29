@@ -7,7 +7,7 @@ use akapela_core::{TakeId, TrackId};
 use dioxus::prelude::*;
 
 use crate::device::use_t;
-use crate::ui::{Icon, IconName, Logo, Panel, PrimaryButton};
+use crate::ui::{Icon, IconName, Logo, PrimaryButton};
 
 /// Where the singer is.
 #[derive(Clone, Debug, PartialEq)]
@@ -404,18 +404,6 @@ pub fn MobileTabs() -> Element {
                     span { "aria-hidden": "true", {t.t(tab.key())} }
                 }
             }
-        }
-    }
-}
-
-/// A page still to be ported: its title, and a word that it is coming back.
-#[component]
-pub fn PlaceholderPage(title_key: String) -> Element {
-    let t = use_t();
-    rsx! {
-        main { class: "mx-auto max-w-7xl px-6 pb-44 pt-6 sm:pb-32",
-            h1 { class: "mb-6 text-4xl font-black leading-none tracking-tight sm:text-5xl", {t.t(&title_key)} }
-            Panel { p { class: "text-sm text-text-muted", {t.t("errorPage.comingSoon")} } }
         }
     }
 }

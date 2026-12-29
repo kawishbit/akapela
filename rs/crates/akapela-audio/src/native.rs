@@ -10,7 +10,7 @@ use std::{
     time::Duration,
 };
 
-use akapela_dsp::{Audio, BLOCK_FRAMES, Effects, EffectsChain, Impulse, Mixer, Stretch, Stretcher, VocalLayer};
+use akapela_dsp::{Audio, BLOCK_FRAMES, Effects, EffectsChain, Impulse, Mixer, Stretch, Stretcher, Tone, VocalLayer};
 
 use crate::vocal::Controls;
 use crate::{InputDevice, PreparedVocal, Status, Take, VocalMix};
@@ -32,6 +32,9 @@ enum Command {
     Seek(f64),
     Adjust(Stretch),
     Effects(Effects),
+    Tone(Tone),
+    /// What Monitoring goes through while nothing plays, or straight through.
+    MonitorSound(Option<(Tone, Effects)>),
     Record,
     StopRecording(mpsc::Sender<Option<Take>>),
     /// Opens another microphone, by its name; `None` is the system's default.
@@ -61,6 +64,9 @@ struct Shared {
     flush: AtomicBool,
     /// Whether the singer hears their own microphone through the output.
     monitoring: AtomicBool,
+    /// Set while Monitoring goes through a Memo Sound on the engine thread
+    /// rather than straight from the microphone to the output.
+    monitor_processed: AtomicBool,
     /// f32 bits of the RMS of the input since the last `status()` read.
     input_rms: AtomicU32,
     /// How a Take's vocal is balanced against the Backing Track.
@@ -77,6 +83,7 @@ impl Default for Shared {
             volume: AtomicU32::new(1f32.to_bits()),
             flush: AtomicBool::new(false),
             monitoring: AtomicBool::new(false),
+            monitor_processed: AtomicBool::new(false),
             input_rms: AtomicU32::new(0),
             vocal: Arc::new(Controls::new()),
         }
@@ -124,6 +131,18 @@ impl Engine {
     /// The reverb and low-pass on the Backing Track, after the stretch.
     pub fn set_effects(&self, effects: Effects) {
         let _ = self.commands.send(Command::Effects(effects));
+    }
+
+    /// The high-pass and EQ a Memo plays through, before its Effects.
+    pub fn set_tone(&self, tone: Tone) {
+        let _ = self.commands.send(Command::Tone(tone));
+    }
+
+    /// Monitoring through a Memo Sound's Tone and Effects while nothing
+    /// plays, as a Memo is recorded; `None` is the microphone as it is.
+    /// Pitch is not heard live.
+    pub fn set_monitor_sound(&self, sound: Option<(Tone, Effects)>) {
+        let _ = self.commands.send(Command::MonitorSound(sound));
     }
     /// The listener's volume, 0..=1, heard at once: a gain on the output, not a restart.
     pub fn set_volume(&self, volume: f32) {
@@ -189,6 +208,7 @@ struct Playback {
     stop: Arc<AtomicBool>,
     adjust: mpsc::Sender<Stretch>,
     effects: mpsc::Sender<Effects>,
+    tone: mpsc::Sender<Tone>,
     /// Source position in seconds, as f64 bits.
     position: Arc<AtomicU64>,
     feeder: thread::JoinHandle<()>,
@@ -227,7 +247,8 @@ fn open_input(
         .build_input_stream::<f32, _, _>(
             config.config(),
             move |data: &[f32], _| {
-                let monitoring = in_shared.monitoring.load(Ordering::Relaxed);
+                let monitoring = in_shared.monitoring.load(Ordering::Relaxed)
+                    && !in_shared.monitor_processed.load(Ordering::Relaxed);
                 let mut monitor = if monitoring { monitor.try_lock().ok() } else { None };
                 let (mut peak, mut squares, mut n) = (0.0f32, 0.0f32, 0usize);
                 for frame in data.chunks(channels) {
@@ -285,7 +306,8 @@ fn run(commands: mpsc::Receiver<Command>, shared: &Arc<Shared>) -> Result<(), St
                     while out_consumer.pop().is_ok() {}
                 }
                 let gain = f32::from_bits(out_shared.volume.load(Ordering::Relaxed));
-                let monitoring = out_shared.monitoring.load(Ordering::Relaxed);
+                let monitoring = out_shared.monitoring.load(Ordering::Relaxed)
+                    && !out_shared.monitor_processed.load(Ordering::Relaxed);
                 if !monitoring {
                     while monitor_consumer.pop().is_ok() {}
                 }
@@ -341,18 +363,40 @@ fn run(commands: mpsc::Receiver<Command>, shared: &Arc<Shared>) -> Result<(), St
     // The reverb's impulse response, prepared once for the device's rate.
     let impulse = Impulse::large_hall(output_rate)?;
     let mut effects = Effects::NEUTRAL;
+    let mut tone = Tone::NEUTRAL;
     let mut playback: Option<Playback> = None;
     let mut vocal: Option<Arc<PreparedVocal>> = None;
     // Where the next `Play` starts, in source seconds.
     let mut resume_at = 0.0f64;
     let mut take: Option<(Vec<f32>, f64)> = None;
+    // Monitoring through a Memo Sound: its Tone and Effects, in stereo at the output's rate.
+    let mut monitor_sound: Option<(akapela_dsp::ToneChain, EffectsChain)> = None;
+    let mut monitor_block: Vec<f32> = Vec::with_capacity(8_192);
 
     loop {
         // Drain the microphone every tick, keeping samples only while recording.
+        let processed = monitor_sound.is_some()
+            && shared.monitoring.load(Ordering::Relaxed)
+            && idle_producer.is_some()
+            && input.as_ref().is_some_and(|input| input.rate == output_rate);
+        shared.monitor_processed.store(processed, Ordering::Relaxed);
         if let Some(input) = input.as_mut() {
+            monitor_block.clear();
             while let Ok(sample) = input.samples.pop() {
                 if let Some((samples, _)) = take.as_mut() {
                     samples.push(sample);
+                }
+                if processed {
+                    monitor_block.extend_from_slice(&[sample, sample]);
+                }
+            }
+            if let (true, Some((tone, chain)), Some(producer)) =
+                (processed, monitor_sound.as_mut(), idle_producer.as_mut())
+            {
+                tone.process(&mut monitor_block);
+                chain.process(&mut monitor_block);
+                for &sample in &monitor_block {
+                    let _ = producer.push(sample);
                 }
             }
         }
@@ -374,7 +418,8 @@ fn run(commands: mpsc::Receiver<Command>, shared: &Arc<Shared>) -> Result<(), St
             status.recorded_seconds = take.as_ref().map_or(0.0, |(s, _)| s.len() as f64 / input_rate.max(1) as f64);
         }
 
-        let command = match commands.recv_timeout(Duration::from_millis(10)) {
+        let tick = if processed { 3 } else { 10 };
+        let command = match commands.recv_timeout(Duration::from_millis(tick)) {
             Ok(command) => command,
             Err(mpsc::RecvTimeoutError::Timeout) => continue,
             Err(mpsc::RecvTimeoutError::Disconnected) => return Ok(()),
@@ -401,6 +446,7 @@ fn run(commands: mpsc::Receiver<Command>, shared: &Arc<Shared>) -> Result<(), St
                         playback = Some(spawn_feeder(
                             stretcher,
                             chain(&impulse, effects),
+                            tone,
                             voice(&vocal, &impulse),
                             producer,
                             producer_back.clone(),
@@ -436,6 +482,7 @@ fn run(commands: mpsc::Receiver<Command>, shared: &Arc<Shared>) -> Result<(), St
                         playback = Some(spawn_feeder(
                             stretcher,
                             chain(&impulse, effects),
+                            tone,
                             voice(&vocal, &impulse),
                             producer,
                             producer_back.clone(),
@@ -460,6 +507,19 @@ fn run(commands: mpsc::Receiver<Command>, shared: &Arc<Shared>) -> Result<(), St
                 effects = next;
                 if let Some(p) = playback.as_ref() {
                     let _ = p.effects.send(next);
+                }
+            }
+            Command::MonitorSound(next) => {
+                monitor_sound = next.map(|(next_tone, next_effects)| {
+                    let mut tone_chain = akapela_dsp::ToneChain::new(output_rate, 2);
+                    tone_chain.set(next_tone);
+                    (tone_chain, chain(&impulse, next_effects))
+                });
+            }
+            Command::Tone(next) => {
+                tone = next;
+                if let Some(p) = playback.as_ref() {
+                    let _ = p.tone.send(next);
                 }
             }
             Command::Record => {
@@ -493,6 +553,7 @@ fn run(commands: mpsc::Receiver<Command>, shared: &Arc<Shared>) -> Result<(), St
                         playback = Some(spawn_feeder(
                             stretcher,
                             chain(&impulse, effects),
+                            tone,
                             voice(&vocal, &impulse),
                             producer,
                             producer_back.clone(),
@@ -569,6 +630,7 @@ fn voice(vocal: &Option<Arc<PreparedVocal>>, impulse: &Arc<Impulse>) -> Option<V
 fn spawn_feeder(
     stretcher: Stretcher,
     chain: EffectsChain,
+    tone: Tone,
     voice: Option<VocalLayer>,
     mut producer: rtrb::Producer<f32>,
     producer_back: mpsc::Sender<rtrb::Producer<f32>>,
@@ -578,12 +640,14 @@ fn spawn_feeder(
     let position = Arc::new(AtomicU64::new(0f64.to_bits()));
     let (adjust, adjustments) = mpsc::channel::<Stretch>();
     let (effects, effects_changes) = mpsc::channel::<Effects>();
+    let (tone_sender, tone_changes) = mpsc::channel::<Tone>();
     let (thread_stop, thread_position) = (stop.clone(), position.clone());
     let feeder = thread::Builder::new()
         .name("akapela-feeder".into())
         .spawn(move || {
             // The same block the Mix render writes (akapela_dsp::Mixer).
             let mut mixer = Mixer::new(stretcher, chain, voice);
+            mixer.tone().set(tone);
             let mut seen_vocal = None;
             let mut stereo = vec![0.0f32; BLOCK_FRAMES * 2];
             let mut primed = false;
@@ -593,6 +657,9 @@ fn spawn_feeder(
                 }
                 if let Some(latest) = effects_changes.try_iter().last() {
                     mixer.effects().set(latest);
+                }
+                if let Some(latest) = tone_changes.try_iter().last() {
+                    mixer.tone().set(latest);
                 }
                 if let Some(layer) = mixer.vocal() {
                     shared.vocal.sync(&mut seen_vocal, layer);
@@ -622,5 +689,5 @@ fn spawn_feeder(
             let _ = producer_back.send(producer);
         })
         .expect("spawn feeder");
-    Playback { stop, adjust, effects, position, feeder }
+    Playback { stop, adjust, effects, tone: tone_sender, position, feeder }
 }

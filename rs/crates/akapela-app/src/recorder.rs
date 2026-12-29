@@ -282,6 +282,30 @@ impl Recorder {
         });
     }
 
+    /// Starts a Memo at once: there is no countdown and nothing to sing over.
+    pub fn start_memo(mut self) {
+        if self.state.peek().phase != RecordPhase::Idle || self.state.peek().permission != MicPermission::Granted {
+            return;
+        }
+        *self.sung.write() = None;
+        self.state.write().error = None;
+        self.player.set_monitoring(self.state.peek().monitoring);
+        self.player.start_capture();
+        self.state.write().phase = RecordPhase::Recording;
+    }
+
+    /// Ends the Memo and hands its audio over; `None` when nothing was captured.
+    pub async fn finish_memo(mut self) -> Option<akapela_core::Audio> {
+        if self.state.peek().phase != RecordPhase::Recording {
+            return None;
+        }
+        self.player.set_monitoring(false);
+        self.state.write().phase = RecordPhase::Encoding;
+        let captured = self.player.stop_capture().await;
+        self.state.write().phase = RecordPhase::Idle;
+        captured.map(|take| take.audio).filter(|audio| audio.frames() > 0)
+    }
+
     /// Calls off a countdown without recording anything.
     pub fn cancel_countdown(mut self) {
         if self.state.peek().phase != RecordPhase::CountingDown {

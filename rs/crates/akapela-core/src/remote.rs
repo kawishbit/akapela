@@ -50,6 +50,16 @@ impl RemoteBackend {
         Ok(bytes.to_vec())
     }
 
+    /// A Memo's dry recording as the Server stores it, undecoded.
+    pub async fn memo_file(&self, id: &str) -> Result<Vec<u8>> {
+        let response = self.send(self.request(Method::GET, &paths::with_id(paths::MEMO_AUDIO, id))).await?;
+        let bytes = response
+            .bytes()
+            .await
+            .map_err(|error| Error::unexpected(format!("The Memo did not arrive whole: {error}")))?;
+        Ok(bytes.to_vec())
+    }
+
     /// A Take's dry vocal WAV as the Server stores it, undecoded.
     pub async fn take_audio(&self, id: &TrackId, take_id: &TakeId) -> Result<Vec<u8>> {
         let response = self.send(self.request(Method::GET, &paths::track_take_audio(&id.0, &take_id.0))).await?;
@@ -364,6 +374,65 @@ impl Backend for RemoteBackend {
 
     async fn save_settings(&self, changes: crate::SettingsChanges) -> Result<crate::AppSettings> {
         self.json(self.request(Method::PUT, paths::SETTINGS).json(&changes)).await
+    }
+
+    async fn memos(&self, query: String) -> Result<Vec<crate::MemoWithJob>> {
+        let request = self.request(Method::GET, paths::MEMOS);
+        let request = if query.trim().is_empty() { request } else { request.query(&[("q", query)]) };
+        self.json(request).await
+    }
+
+    async fn memo(&self, id: String) -> Result<crate::MemoWithJob> {
+        self.json(self.request(Method::GET, &paths::with_id(paths::MEMO, &id))).await
+    }
+
+    async fn create_memo(&self, meta: crate::MemoMeta, audio: crate::Audio) -> Result<crate::MemoWithJob> {
+        let bytes = akapela_dsp::wav::to_bytes(&audio).map_err(|e| Error::unexpected(format!("WAV: {e}")))?;
+        let form = reqwest::multipart::Form::new()
+            .part("file", reqwest::multipart::Part::bytes(bytes).file_name("memo.wav").mime_str("audio/wav").unwrap())
+            .text("meta", serde_json::to_string(&meta)?);
+        self.json(self.request(Method::POST, paths::MEMOS).multipart(form)).await
+    }
+
+    async fn update_memo(&self, id: String, update: crate::MemoUpdate) -> Result<crate::MemoWithJob> {
+        self.json(self.request(Method::PUT, &paths::with_id(paths::MEMO, &id)).json(&update)).await
+    }
+
+    async fn delete_memo(&self, id: String) -> Result<()> {
+        self.send(self.request(Method::DELETE, &paths::with_id(paths::MEMO, &id))).await?;
+        Ok(())
+    }
+
+    #[cfg(feature = "local")]
+    async fn memo_audio(&self, id: String) -> Result<Audio> {
+        crate::decode::bytes(self.memo_file(&id).await?)
+    }
+
+    async fn export_memo(&self, id: String, format: Option<crate::AudioFormat>) -> Result<crate::MemoWithJob> {
+        let body = crate::MemoExportRequest { format };
+        self.json(self.request(Method::POST, &paths::with_id(paths::MEMO_EXPORT, &id)).json(&body)).await
+    }
+
+    async fn memo_export(&self, id: String) -> Result<Vec<u8>> {
+        let response = self.send(self.request(Method::GET, &paths::with_id(paths::MEMO_EXPORT, &id))).await?;
+        let bytes = response
+            .bytes()
+            .await
+            .map_err(|error| Error::unexpected(format!("The export did not arrive whole: {error}")))?;
+        Ok(bytes.to_vec())
+    }
+
+    async fn memo_presets(&self) -> Result<Vec<crate::MemoPreset>> {
+        self.json(self.request(Method::GET, paths::MEMO_PRESETS)).await
+    }
+
+    async fn create_memo_preset(&self, preset: crate::MemoPresetCreate) -> Result<crate::MemoPreset> {
+        self.json(self.request(Method::POST, paths::MEMO_PRESETS).json(&preset)).await
+    }
+
+    async fn delete_memo_preset(&self, id: String) -> Result<()> {
+        self.send(self.request(Method::DELETE, &paths::with_id(paths::MEMO_PRESET, &id))).await?;
+        Ok(())
     }
 
     /// The browser downloads a backup through a link of its own; there is no file to write to here.

@@ -68,6 +68,16 @@ pub struct JobListEntry {
     pub track: Option<JobTrack>,
     /// For a Mix, the Take behind it: its number among its Track's Takes, from the first, and when it was sung.
     pub take: Option<JobTake>,
+    /// For a Memo's export, the Memo. `None` once it is gone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memo: Option<JobMemo>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JobMemo {
+    pub id: String,
+    pub name: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -145,7 +155,7 @@ mod tests {
             playlist_import_name: None,
             playlist_import_separate: None,
         };
-        JobListEntry { lane: job.lane(), job, track: None, take: None }
+        JobListEntry { lane: job.lane(), job, track: None, take: None, memo: None }
     }
 
     fn ids(entries: &[JobListEntry]) -> Vec<&str> {

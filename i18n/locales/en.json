@@ -50,7 +50,12 @@
     "songInLibrary": "Already in your Library: {title}",
     "restoreNeedsConfirmation": "Restoring replaces your entire library. Confirm to continue.",
     "invalidBackup": "That file isn't an Akapela backup Akapela can read.",
-    "ytDlpNotManaged": "This Akapela doesn't manage its own yt-dlp. Rebuild the image to update it."
+    "ytDlpNotManaged": "This Akapela doesn't manage its own yt-dlp. Rebuild the image to update it.",
+    "memoNotFound": "That Memo isn't there any more. It may have been deleted on another device.",
+    "memoNotExported": "Export this Memo first, then download it.",
+    "memoPresetNotFound": "That Memo Preset isn't there any more.",
+    "memoPresetNameTaken": "There's already a Memo Preset with that name.",
+    "memoPresetBuiltIn": "Built-in Memo Presets come with Akapela and can't be deleted."
   },
   "app": {
     "pageTitle": "{page} · Akapela"
@@ -438,6 +443,7 @@
       "import": "Importing",
       "separate": "Separating",
       "render": "Mixing",
+      "exportMemo": "Exporting",
       "other": "Working"
     },
     "waitsHeavy": "Waits for other Separations",
@@ -480,7 +486,8 @@
       "cancelAllLabel": "Cancel all of {name}",
       "cancelTitle": "Cancel this Playlist Import?",
       "cancelMessage": "Every song from {name} that is still waiting or importing is cancelled, and its Track removed. Separations still waiting are cancelled too. Tracks that have finished importing stay."
-    }
+    },
+    "removedMemo": "Removed Memo"
   },
   "backingSources": {
     "original": "Original",
@@ -761,6 +768,77 @@
     "searchOrPaste": "Search or paste a link",
     "searchLabel": "Search the Library, or paste a link to import",
     "enterToImport": "Press Enter to import this link"
+  },
+  "memos": {
+    "newMemo": "New Memo",
+    "searchLabel": "Search Memos by name or note",
+    "search": "Search Memos",
+    "count": "{count} Memo | {count} Memos",
+    "empty": "No Memos yet. Record a sung idea, a warm-up, or a part to learn.",
+    "noMatch": "No Memo has “{query}” in its name or note.",
+    "loadFailed": "Couldn't load the Memos.",
+    "pickOne": "Pick a Memo to hear and shape it, or record a new one.",
+    "close": "Close",
+    "record": "Record a Memo",
+    "stop": "Stop and save",
+    "recording": "Recording",
+    "saving": "Saving the Memo…",
+    "saveFailed": "Couldn't save the Memo.",
+    "nothingCaptured": "Nothing was recorded. Check the microphone, then try again.",
+    "recordSound": "Heard through",
+    "liveNoPitch": "Monitoring leaves pitch out; the Memo plays back with it.",
+    "browserLive": "A browser monitors the microphone as it is; the Memo plays back with its sound.",
+    "summary": "{date} · {length}",
+    "rename": "Rename",
+    "name": "Name",
+    "note": "Note",
+    "notePlaceholder": "Add a note: the key, the words, what to try next",
+    "save": "Save",
+    "delete": "Delete",
+    "deleteTitle": "Delete this Memo?",
+    "deleteMessage": "“{name}” and its exports go for good.",
+    "audioFailed": "Couldn't load this Memo's recording.",
+    "changeNotSaved": "Couldn't save the change: {reason}",
+    "trimHint": "Drag the lime handles to trim",
+    "trimStart": "Trim start",
+    "trimEnd": "Trim end",
+    "play": "Play",
+    "pause": "Pause",
+    "back5": "Back 5 seconds",
+    "forward5": "Forward 5 seconds",
+    "effects": "Effects",
+    "custom": "Custom",
+    "saveAs": "Save as preset",
+    "presetName": "Preset name",
+    "deletePreset": "Delete the preset {name}",
+    "presets": {
+      "warm": "Warm",
+      "bright": "Bright",
+      "telephone": "Telephone",
+      "hall": "Hall"
+    },
+    "groups": {
+      "eq": "EQ",
+      "filter": "Filter",
+      "pitch": "Pitch",
+      "reverb": "Reverb"
+    },
+    "controls": {
+      "low": "Low",
+      "mid": "Mid",
+      "high": "High",
+      "highpass": "High-pass",
+      "lowpass": "Low-pass",
+      "semitones": "Semitones",
+      "amount": "Amount"
+    },
+    "off": "Off",
+    "export": "Export",
+    "yourFormat": "{format} · your Audio Format",
+    "exportQueued": "Waiting to export",
+    "exporting": "Exporting · {progress}%",
+    "download": "Download {format}",
+    "exportFailed": "The export failed."
   },
   "importDialog": {
     "title": "Import songs",

@@ -9,13 +9,15 @@ pub mod effects;
 mod mix;
 mod resample;
 mod stretch;
+pub mod tone;
 mod vocal;
 pub mod wav;
 
 pub use effects::{Effects, EffectsChain, Impulse, render_effects};
-pub use mix::{BLOCK_FRAMES, MixSettings, Mixer, render_mix};
+pub use mix::{BLOCK_FRAMES, MemoSettings, MixSettings, Mixer, render_memo, render_mix};
 pub use resample::{BACKING_CHANNELS, BACKING_SAMPLE_RATE};
 pub use stretch::{Stretch, StretchError, Stretcher, render};
+pub use tone::{Tone, ToneChain};
 pub use vocal::{PreparedVocal, Vocal, VocalLayer, VocalMix};
 
 /// Interleaved audio held in memory.

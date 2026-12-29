@@ -290,7 +290,7 @@ mod tests {
             playlist_import_name: label.map(|(_, name)| name.into()),
             playlist_import_separate: label.map(|_| true),
         };
-        JobListEntry { lane: job.lane(), job, track: None, take: None }
+        JobListEntry { lane: job.lane(), job, track: None, take: None, memo: None }
     }
 
     const EIGHTIES: Option<(&str, &str)> = Some(("p1", "All Out 80s"));

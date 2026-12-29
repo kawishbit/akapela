@@ -14,7 +14,7 @@ use std::{
     },
 };
 
-use akapela_dsp::{Audio, Effects, EffectsChain, Impulse, Mixer, Stretch, Stretcher, VocalLayer};
+use akapela_dsp::{Audio, Effects, EffectsChain, Impulse, Mixer, Stretch, Stretcher, Tone, VocalLayer};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use wasm_bindgen::{JsCast, JsValue, prelude::Closure};
 use wasm_bindgen_futures::JsFuture;
@@ -39,6 +39,9 @@ struct Playback {
     effects: AtomicU64,
     /// Bumped on every change of Effects.
     effects_version: AtomicU64,
+    /// A Memo's Tone, packed (`Tone::pack`), and its version.
+    tone: AtomicU64,
+    tone_version: AtomicU64,
     /// Errors from cpal's asynchronous worklet setup. Read with `try_lock`.
     error: Mutex<Option<String>>,
 }
@@ -54,6 +57,8 @@ impl Default for Playback {
             volume: AtomicU32::new(1f32.to_bits()),
             effects: AtomicU64::new(pack(Effects::NEUTRAL)),
             effects_version: AtomicU64::new(0),
+            tone: AtomicU64::new(Tone::NEUTRAL.pack()),
+            tone_version: AtomicU64::new(0),
             error: Mutex::new(None),
         }
     }
@@ -194,6 +199,16 @@ impl WebEngine {
         self.0.playback.effects_version.fetch_add(1, Ordering::Release);
     }
 
+    /// The high-pass and EQ a Memo plays through, before its Effects.
+    pub fn set_tone(&self, tone: Tone) {
+        self.0.playback.tone.store(tone.pack(), Ordering::Relaxed);
+        self.0.playback.tone_version.fetch_add(1, Ordering::Release);
+    }
+
+    /// Monitoring in a browser is the microphone as it is: a Memo Sound is
+    /// not heard live there yet.
+    pub fn set_monitor_sound(&self, _sound: Option<(Tone, Effects)>) {}
+
     /// The rate a vocal is prepared at.
     pub fn output_rate(&self) -> u32 {
         OUTPUT_RATE
@@ -246,11 +261,13 @@ impl WebEngine {
         let shared = self.0.playback.clone();
         chain.set(unpack(shared.effects.load(Ordering::Relaxed)));
         let mut seen_effects = shared.effects_version.load(Ordering::Acquire);
+        let mut seen_tone = shared.tone_version.load(Ordering::Acquire);
         shared.finished.store(false, Ordering::Relaxed);
         shared.position.store(from.to_bits(), Ordering::Relaxed);
         let mut seen = shared.version.load(Ordering::Acquire);
         // The same block the Mix render writes (akapela_dsp::Mixer).
         let mut mixer = Mixer::new(stretcher, chain, voice);
+        mixer.tone().set(Tone::unpack(shared.tone.load(Ordering::Relaxed)));
 
         let host = cpal::host_from_id(cpal::HostId::AudioWorklet).map_err(|e| e.to_string())?;
         let device = host.default_output_device().ok_or("AudioWorklet is unavailable in this browser")?;
@@ -273,6 +290,11 @@ impl WebEngine {
                     if effects_version != seen_effects {
                         seen_effects = effects_version;
                         mixer.effects().set(unpack(callback_shared.effects.load(Ordering::Relaxed)));
+                    }
+                    let tone_version = callback_shared.tone_version.load(Ordering::Acquire);
+                    if tone_version != seen_tone {
+                        seen_tone = tone_version;
+                        mixer.tone().set(Tone::unpack(callback_shared.tone.load(Ordering::Relaxed)));
                     }
                     if let Some(layer) = mixer.vocal() {
                         vocal_controls.sync(&mut seen_vocal, layer);

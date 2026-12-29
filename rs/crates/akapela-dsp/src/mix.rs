@@ -1,5 +1,6 @@
 //! What is heard, one block at a time: the Backing Track through the
-//! stretch, then its Effects, then a Take's vocal over it with both gains.
+//! stretch, then its Tone and Effects, then a Take's vocal over it with both
+//! gains. A Memo plays through the same block, with no vocal.
 //!
 //! Every engine plays through `Mixer::next` (the native feeder thread, the
 //! browser's AudioWorklet) and the Mix render calls the same function over
@@ -8,15 +9,18 @@
 use std::sync::Arc;
 
 use crate::{
-    Audio, Effects, EffectsChain, Impulse, PreparedVocal, Stretch, StretchError, Stretcher, Vocal, VocalLayer, VocalMix,
+    Audio, Effects, EffectsChain, Impulse, PreparedVocal, Stretch, StretchError, Stretcher, Tone, ToneChain, Vocal,
+    VocalLayer, VocalMix,
 };
 
 /// Frames per block, the size the native feeder pulls.
 pub const BLOCK_FRAMES: usize = 512;
 
-/// The stretch, the Backing Track's Effects, and the vocal, in the order they are heard.
+/// The stretch, the Tone, the Effects, and the vocal, in the order they are heard.
 pub struct Mixer {
     stretcher: Stretcher,
+    /// Neutral unless a Memo is playing.
+    tone: ToneChain,
     effects: EffectsChain,
     vocal: Option<VocalLayer>,
     /// Where a Backing Track that is not stereo is pulled before it is made stereo.
@@ -27,7 +31,12 @@ impl Mixer {
     /// `effects` must be stereo, at the stretcher's output rate.
     pub fn new(stretcher: Stretcher, effects: EffectsChain, vocal: Option<VocalLayer>) -> Mixer {
         let scratch = Vec::with_capacity(4096 * stretcher.channels().max(1));
-        Mixer { stretcher, effects, vocal, scratch }
+        let tone = ToneChain::new(effects.sample_rate(), 2);
+        Mixer { stretcher, tone, effects, vocal, scratch }
+    }
+
+    pub fn tone(&mut self) -> &mut ToneChain {
+        &mut self.tone
     }
 
     pub fn stretcher(&mut self) -> &mut Stretcher {
@@ -68,6 +77,7 @@ impl Mixer {
             written
         };
         out[written * 2..].fill(0.0);
+        self.tone.process(&mut out[..written * 2]);
         self.effects.process(&mut out[..written * 2]);
         if let Some(vocal) = self.vocal.as_mut() {
             vocal.mix(out, song_seconds);
@@ -124,6 +134,47 @@ pub fn render_mix(
     }
     samples.truncate(target * 2);
     Ok(Some(Audio { samples, sample_rate: rate, channels: 2 }))
+}
+
+/// Everything a Memo plays and exports with: its Memo Sound, already turned
+/// into what the engines take.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct MemoSettings {
+    pub stretch: Stretch,
+    pub tone: Tone,
+    pub effects: Effects,
+}
+
+/// Offline: the part of a Memo between `start_seconds` and `end_seconds`
+/// through its Memo Sound, as the editor plays it, at the Memo's rate in stereo.
+pub fn render_memo(
+    source: &Audio,
+    start_seconds: f64,
+    end_seconds: f64,
+    settings: MemoSettings,
+) -> Result<Audio, String> {
+    let rate = source.sample_rate;
+    let channels = source.channels.max(1);
+    let first = ((start_seconds.max(0.0) * rate as f64).round() as usize).min(source.frames());
+    let last = ((end_seconds.max(0.0) * rate as f64).round() as usize).clamp(first, source.frames());
+    let trimmed =
+        Audio { samples: source.samples[first * channels..last * channels].to_vec(), sample_rate: rate, channels }
+            .to_stereo_or_mono();
+    let frames = trimmed.frames();
+    let impulse = Impulse::large_hall(rate)?;
+    let stretcher = Stretcher::new(Arc::new(trimmed), rate, settings.stretch).map_err(|e| format!("stretch: {e:?}"))?;
+    let mut effects = EffectsChain::new(impulse, 2);
+    effects.set(settings.effects);
+    let mut mixer = Mixer::new(stretcher, effects, None);
+    mixer.tone().set(settings.tone);
+    let mut samples = vec![0.0f32; (frames + BLOCK_FRAMES) * 2];
+    let mut done = 0;
+    while done < frames {
+        mixer.next(&mut samples[done * 2..(done + BLOCK_FRAMES) * 2]).map_err(|e| format!("stretch: {e:?}"))?;
+        done += BLOCK_FRAMES;
+    }
+    samples.truncate(frames * 2);
+    Ok(Audio { samples, sample_rate: rate, channels: 2 })
 }
 
 #[cfg(test)]
@@ -247,5 +298,41 @@ mod tests {
         let at = (loudest(&heard, 0.0, 1.0) * RATE as f64).round() as usize;
         assert!(heard.samples[at * 2] > 0.5);
         assert_eq!(heard.samples[at * 2], heard.samples[at * 2 + 1]);
+    }
+
+    fn sine(hz: f64, seconds: f64) -> Audio {
+        let frames = (seconds * RATE as f64) as usize;
+        let samples =
+            (0..frames).map(|i| (std::f64::consts::TAU * hz * i as f64 / RATE as f64).sin() as f32 * 0.5).collect();
+        Audio { samples, sample_rate: RATE, channels: 1 }
+    }
+
+    fn rms(samples: &[f32]) -> f64 {
+        (samples.iter().map(|s| (*s as f64).powi(2)).sum::<f64>() / samples.len().max(1) as f64).sqrt()
+    }
+
+    #[test]
+    fn a_memo_renders_only_its_trim_in_stereo() {
+        let memo = sine(440.0, 2.0);
+        let out = render_memo(&memo, 0.5, 1.25, MemoSettings::default()).unwrap();
+        assert_eq!((out.channels, out.sample_rate), (2, RATE));
+        assert_eq!(out.frames(), (0.75 * RATE as f64).round() as usize);
+        // A trim past the end stops at the end; one backwards is empty.
+        assert_eq!(
+            render_memo(&memo, 1.5, 9.0, MemoSettings::default()).unwrap().frames(),
+            (0.5 * RATE as f64) as usize
+        );
+        assert_eq!(render_memo(&memo, 1.5, 1.0, MemoSettings::default()).unwrap().frames(), 0);
+    }
+
+    #[test]
+    fn a_memo_renders_through_its_tone() {
+        let memo = sine(10_000.0, 1.0);
+        let plain = render_memo(&memo, 0.0, 1.0, MemoSettings::default()).unwrap();
+        let settings = MemoSettings { tone: Tone { high_db: -12, ..Tone::NEUTRAL }, ..MemoSettings::default() };
+        let darker = render_memo(&memo, 0.0, 1.0, settings).unwrap();
+        let half = plain.samples.len() / 2;
+        let change = 20.0 * (rms(&darker.samples[half..]) / rms(&plain.samples[half..])).log10();
+        assert!((change + 12.0).abs() < 1.5, "the high shelf moved 10 kHz by {change:.2} dB");
     }
 }

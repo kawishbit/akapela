@@ -50,7 +50,12 @@
     "songInLibrary": "Sudah ada di Pustaka kamu: {title}",
     "restoreNeedsConfirmation": "Memulihkan akan mengganti seluruh pustakamu. Konfirmasi untuk melanjutkan.",
     "invalidBackup": "Berkas itu bukan cadangan yang bisa dibaca Akapela.",
-    "ytDlpNotManaged": "Akapela ini tidak mengelola yt-dlp-nya sendiri. Bangun ulang image-nya untuk memperbaruinya."
+    "ytDlpNotManaged": "Akapela ini tidak mengelola yt-dlp-nya sendiri. Bangun ulang image-nya untuk memperbaruinya.",
+    "memoNotFound": "Memo itu sudah tidak ada. Mungkin sudah dihapus di perangkat lain.",
+    "memoNotExported": "Ekspor Memo ini dulu, lalu unduh.",
+    "memoPresetNotFound": "Preset Memo itu sudah tidak ada.",
+    "memoPresetNameTaken": "Sudah ada Preset Memo dengan nama itu.",
+    "memoPresetBuiltIn": "Preset Memo bawaan datang bersama Akapela dan tidak bisa dihapus."
   },
   "app": {
     "pageTitle": "{page} · Akapela"
@@ -438,6 +443,7 @@
       "import": "Mengimpor",
       "separate": "Memisahkan",
       "render": "Mixing",
+      "exportMemo": "Mengekspor",
       "other": "Bekerja"
     },
     "waitsHeavy": "Menunggu Pemisahan lain",
@@ -480,7 +486,8 @@
       "cancelAllLabel": "Batalkan semua dari {name}",
       "cancelTitle": "Batalkan Impor Playlist ini?",
       "cancelMessage": "Setiap lagu dari {name} yang masih menunggu atau sedang diimpor dibatalkan, dan Treknya dihapus. Pemisahan yang masih menunggu juga dibatalkan. Trek yang sudah selesai diimpor tetap ada."
-    }
+    },
+    "removedMemo": "Memo yang dihapus"
   },
   "backingSources": {
     "original": "Asli",
@@ -761,6 +768,77 @@
     "searchOrPaste": "Cari atau tempel tautan",
     "searchLabel": "Cari di Pustaka, atau tempel tautan untuk diimpor",
     "enterToImport": "Tekan Enter untuk mengimpor tautan ini"
+  },
+  "memos": {
+    "newMemo": "Memo baru",
+    "searchLabel": "Cari Memo menurut nama atau catatan",
+    "search": "Cari Memo",
+    "count": "{count} Memo | {count} Memo",
+    "empty": "Belum ada Memo. Rekam ide lagu, pemanasan, atau bagian yang mau dipelajari.",
+    "noMatch": "Tidak ada Memo dengan “{query}” di nama atau catatannya.",
+    "loadFailed": "Memo tidak bisa dimuat.",
+    "pickOne": "Pilih Memo untuk didengar dan dibentuk, atau rekam yang baru.",
+    "close": "Tutup",
+    "record": "Rekam Memo",
+    "stop": "Berhenti dan simpan",
+    "recording": "Merekam",
+    "saving": "Menyimpan Memo…",
+    "saveFailed": "Memo tidak bisa disimpan.",
+    "nothingCaptured": "Tidak ada yang terekam. Periksa mikrofon, lalu coba lagi.",
+    "recordSound": "Didengar lewat",
+    "liveNoPitch": "Monitoring tanpa pitch; Memo diputar ulang dengan pitch-nya.",
+    "browserLive": "Browser memonitor mikrofon apa adanya; Memo diputar ulang dengan suaranya.",
+    "summary": "{date} · {length}",
+    "rename": "Ganti nama",
+    "name": "Nama",
+    "note": "Catatan",
+    "notePlaceholder": "Tambah catatan: nada dasar, liriknya, apa yang mau dicoba",
+    "save": "Simpan",
+    "delete": "Hapus",
+    "deleteTitle": "Hapus Memo ini?",
+    "deleteMessage": "“{name}” dan ekspornya hilang untuk selamanya.",
+    "audioFailed": "Rekaman Memo ini tidak bisa dimuat.",
+    "changeNotSaved": "Perubahan tidak bisa disimpan: {reason}",
+    "trimHint": "Geser pegangan hijau untuk memangkas",
+    "trimStart": "Awal pangkasan",
+    "trimEnd": "Akhir pangkasan",
+    "play": "Putar",
+    "pause": "Jeda",
+    "back5": "Mundur 5 detik",
+    "forward5": "Maju 5 detik",
+    "effects": "Efek",
+    "custom": "Kustom",
+    "saveAs": "Simpan sebagai preset",
+    "presetName": "Nama preset",
+    "deletePreset": "Hapus preset {name}",
+    "presets": {
+      "warm": "Hangat",
+      "bright": "Cerah",
+      "telephone": "Telepon",
+      "hall": "Aula"
+    },
+    "groups": {
+      "eq": "EQ",
+      "filter": "Filter",
+      "pitch": "Pitch",
+      "reverb": "Reverb"
+    },
+    "controls": {
+      "low": "Rendah",
+      "mid": "Tengah",
+      "high": "Tinggi",
+      "highpass": "High-pass",
+      "lowpass": "Low-pass",
+      "semitones": "Semiton",
+      "amount": "Jumlah"
+    },
+    "off": "Mati",
+    "export": "Ekspor",
+    "yourFormat": "{format} · Format Audio Anda",
+    "exportQueued": "Menunggu diekspor",
+    "exporting": "Mengekspor · {progress}%",
+    "download": "Unduh {format}",
+    "exportFailed": "Ekspor gagal."
   },
   "importDialog": {
     "title": "Impor lagu",

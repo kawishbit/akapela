@@ -287,6 +287,57 @@
   }
 }
 
+/*
+ * A trim handle over a Memo's waveform: two of these lie on top of each
+ * other, each a native range with an invisible track, so only the lime
+ * handles take the pointer and the keys stay the native ones.
+ */
+@utility range-trim {
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  pointer-events: none;
+  height: var(--trim-height, 7rem);
+
+  &::-webkit-slider-runnable-track {
+    height: var(--trim-height, 7rem);
+    background: transparent;
+  }
+  &::-moz-range-track {
+    height: var(--trim-height, 7rem);
+    background: transparent;
+  }
+  &::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    pointer-events: auto;
+    cursor: ew-resize;
+    width: 10px;
+    height: var(--trim-height, 7rem);
+    border-radius: 4px;
+    background: var(--color-accent);
+    box-shadow: var(--shadow-glow);
+  }
+  &::-moz-range-thumb {
+    pointer-events: auto;
+    cursor: ew-resize;
+    width: 10px;
+    height: var(--trim-height, 7rem);
+    border: 0;
+    border-radius: 4px;
+    background: var(--color-accent);
+    box-shadow: var(--shadow-glow);
+  }
+  &:focus-visible {
+    outline: none;
+  }
+  &:focus-visible::-webkit-slider-thumb {
+    box-shadow: 0 0 0 3px var(--color-text);
+  }
+  &:focus-visible::-moz-range-thumb {
+    box-shadow: 0 0 0 3px var(--color-text);
+  }
+}
+
 html,
 body {
   margin: 0;

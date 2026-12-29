@@ -7,6 +7,7 @@ mod backup;
 pub mod files;
 mod jobs;
 mod lyrics;
+mod memos;
 mod mixes;
 mod playlist_imports;
 mod presets;
@@ -60,6 +61,7 @@ pub fn router(backend: LocalBackend) -> Router {
         .merge(backup::routes())
         .merge(jobs::routes())
         .merge(lyrics::routes())
+        .merge(memos::routes())
         .merge(mixes::routes())
         .merge(playlist_imports::routes())
         .merge(presets::routes())

@@ -154,6 +154,31 @@ pub trait Backend: Clone + 'static {
     fn settings(&self) -> impl Future<Output = Result<crate::AppSettings>>;
     /// Saves whichever choices changed; answers the settings as they now are.
     fn save_settings(&self, changes: crate::SettingsChanges) -> impl Future<Output = Result<crate::AppSettings>>;
+    /// Every Memo whose name or note holds `query`, newest first.
+    fn memos(&self, query: String) -> impl Future<Output = Result<Vec<crate::MemoWithJob>>>;
+    fn memo(&self, id: String) -> impl Future<Output = Result<crate::MemoWithJob>>;
+    /// Keeps a recording as a new Memo, dry.
+    fn create_memo(
+        &self,
+        meta: crate::MemoMeta,
+        audio: crate::Audio,
+    ) -> impl Future<Output = Result<crate::MemoWithJob>>;
+    fn update_memo(&self, id: String, update: crate::MemoUpdate) -> impl Future<Output = Result<crate::MemoWithJob>>;
+    fn delete_memo(&self, id: String) -> impl Future<Output = Result<()>>;
+    /// The dry recording, decoded.
+    #[cfg(feature = "local")]
+    fn memo_audio(&self, id: String) -> impl Future<Output = Result<Audio>>;
+    /// Asks for an export, in `format` or the singer's Audio Format.
+    fn export_memo(
+        &self,
+        id: String,
+        format: Option<crate::AudioFormat>,
+    ) -> impl Future<Output = Result<crate::MemoWithJob>>;
+    /// The latest export's bytes; `memo_export_file_name` says what to call it.
+    fn memo_export(&self, id: String) -> impl Future<Output = Result<Vec<u8>>>;
+    fn memo_presets(&self) -> impl Future<Output = Result<Vec<crate::MemoPreset>>>;
+    fn create_memo_preset(&self, preset: crate::MemoPresetCreate) -> impl Future<Output = Result<crate::MemoPreset>>;
+    fn delete_memo_preset(&self, id: String) -> impl Future<Output = Result<()>>;
     /// Writes a backup of the whole Library to `to` on this device.
     fn save_backup(&self, to: std::path::PathBuf) -> impl Future<Output = Result<()>>;
     /// Replaces the whole Library with a backup's. Over a Library with a
@@ -462,6 +487,41 @@ mod local {
         }
         async fn save_backup(&self, to: std::path::PathBuf) -> Result<()> {
             self.run(move |library| library.write_backup(&to)).await
+        }
+        async fn memos(&self, query: String) -> Result<Vec<crate::MemoWithJob>> {
+            self.run(move |library| library.memos(&query)).await
+        }
+        async fn memo(&self, id: String) -> Result<crate::MemoWithJob> {
+            self.run(move |library| library.memo_with_job(&id)).await
+        }
+        async fn create_memo(&self, meta: crate::MemoMeta, audio: Audio) -> Result<crate::MemoWithJob> {
+            self.run(move |library| library.create_memo(&meta, &audio)).await
+        }
+        async fn update_memo(&self, id: String, update: crate::MemoUpdate) -> Result<crate::MemoWithJob> {
+            self.run(move |library| library.update_memo(&id, &update)).await
+        }
+        async fn delete_memo(&self, id: String) -> Result<()> {
+            self.run(move |library| library.delete_memo(&id)).await
+        }
+        async fn memo_audio(&self, id: String) -> Result<Audio> {
+            self.run(move |library| library.memo_audio(&id)).await
+        }
+        async fn export_memo(&self, id: String, format: Option<crate::AudioFormat>) -> Result<crate::MemoWithJob> {
+            let memo = self.run(move |library| library.request_memo_export(&id, format)).await?;
+            self.jobs.wake();
+            Ok(memo)
+        }
+        async fn memo_export(&self, id: String) -> Result<Vec<u8>> {
+            self.run(move |library| Ok(std::fs::read(library.memo_export(&id)?.0)?)).await
+        }
+        async fn memo_presets(&self) -> Result<Vec<crate::MemoPreset>> {
+            self.run(|library| library.memo_presets()).await
+        }
+        async fn create_memo_preset(&self, preset: crate::MemoPresetCreate) -> Result<crate::MemoPreset> {
+            self.run(move |library| library.create_memo_preset(&preset)).await
+        }
+        async fn delete_memo_preset(&self, id: String) -> Result<()> {
+            self.run(move |library| library.delete_memo_preset(&id)).await
         }
         async fn restore_backup(&self, file: crate::BackupFile, confirmed: bool) -> Result<crate::RestoreOutcome> {
             let jobs = self.jobs.clone();
