@@ -228,7 +228,8 @@ fn SingLoaded(track: Track) -> Element {
             style: "padding-bottom: calc(max(0.5rem, env(safe-area-inset-bottom)) + 1.25rem)",
             if ready && transport {
                 div { class: "flex w-full max-w-3xl items-center gap-3",
-                    span { class: "w-12 text-right text-xs tabular-nums text-text-muted", {format_duration(Some(shown))} }
+                    PlayButton { player, current, busy: !matches!(recorder.state.read().phase, RecordPhase::Idle | RecordPhase::Done | RecordPhase::Error) }
+                    span { class: "w-10 text-right text-xs tabular-nums text-text-muted sm:w-12", {format_duration(Some(shown))} }
                     input {
                         r#type: "range",
                         class: "range-neon h-10 min-w-0 flex-1 cursor-pointer disabled:cursor-default",
@@ -264,14 +265,18 @@ fn SingLoaded(track: Track) -> Element {
             }
             if ready {
                 RecordControl { recorder, track: track.clone(),
-                    if transport {
-                        Transport { player, current }
-                    }
-                    if lyrics.is_some() && transport {
-                        div { class: "hidden sm:block",
-                            crate::lyrics_view::LyricsOffsetControl { offset_ms: (offset.shown)(), onchange: { let offset = offset.clone(); move |next| offset.set(next) } }
+                    left: rsx! {
+                        if transport {
+                            VolumeControl { player }
                         }
-                    }
+                    },
+                    right: rsx! {
+                        if lyrics.is_some() && transport {
+                            div { class: "hidden sm:block",
+                                crate::lyrics_view::LyricsOffsetControl { offset_ms: (offset.shown)(), onchange: { let offset = offset.clone(); move |next| offset.set(next) } }
+                            }
+                        }
+                    },
                 }
             }
         }
@@ -341,51 +346,71 @@ fn use_lyrics_offset(track: &Track) -> LyricsOffset {
     offset
 }
 
-/// Volume and play, beside the record button.
+/// The volume slider, left of the record button.
 #[component]
-fn Transport(player: Player, current: bool) -> Element {
+fn VolumeControl(player: Player) -> Element {
     let t = use_t();
     let prefs = use_prefs();
-    let state = player.state.read().clone();
     let volume = prefs.read().volume;
     rsx! {
-        div { class: "flex items-center gap-3 sm:gap-5",
-            div { class: "hidden items-center gap-2 sm:flex",
-                Icon {
-                    name: if volume <= VOLUME_MIN { IconName::VolumeX } else { IconName::Volume2 },
-                    class: "size-4 shrink-0 text-text-muted",
-                }
-                input {
-                    r#type: "range",
-                    class: "range-neon h-10 w-24 cursor-pointer",
-                    style: "--range-fill: {range_fill_percent(volume, VOLUME_MIN, VOLUME_MAX)}",
-                    min: "{VOLUME_MIN}",
-                    max: "{VOLUME_MAX}",
-                    step: "0.01",
-                    value: "{volume}",
-                    "aria-label": t.t("playerBar.volume"),
-                    "aria-valuetext": format_gain(volume),
-                    oninput: move |event| {
-                        if let Ok(value) = event.value().parse::<f64>() {
-                            player.set_volume(prefs, value);
-                        }
-                    },
-                }
+        div { class: "hidden items-center gap-2 sm:flex",
+            Icon {
+                name: if volume <= VOLUME_MIN { IconName::VolumeX } else { IconName::Volume2 },
+                class: "size-4 shrink-0 text-text-muted",
             }
-            button {
-                r#type: "button",
-                class: "flex size-14 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink shadow-glow transition hover:brightness-110 disabled:bg-card disabled:text-text-muted disabled:shadow-none sm:size-16",
-                disabled: !current || state.error.is_some(),
-                "aria-label": if state.playing { t.t("common.pause") } else { t.t("common.play") },
-                onclick: move |_| player.toggle(t),
-                if state.loading {
-                    Icon { name: IconName::LoaderCircle, class: "size-6 animate-spin" }
-                } else if state.playing {
-                    Icon { name: IconName::Pause, class: "size-6 fill-current" }
-                } else {
-                    Icon { name: IconName::Play, class: "size-6 translate-x-px fill-current" }
-                }
+            input {
+                r#type: "range",
+                class: "range-neon h-10 w-24 cursor-pointer",
+                style: "--range-fill: {range_fill_percent(volume, VOLUME_MIN, VOLUME_MAX)}",
+                min: "{VOLUME_MIN}",
+                max: "{VOLUME_MAX}",
+                step: "0.01",
+                value: "{volume}",
+                "aria-label": t.t("playerBar.volume"),
+                "aria-valuetext": format_gain(volume),
+                oninput: move |event| {
+                    if let Ok(value) = event.value().parse::<f64>() {
+                        player.set_volume(prefs, value);
+                    }
+                },
             }
+        }
+    }
+}
+
+/// Play and pause, at the start of the progress bar it moves. Waits while a Take is recorded.
+#[component]
+fn PlayButton(player: Player, current: bool, busy: bool) -> Element {
+    let t = use_t();
+    let state = player.state.read().clone();
+    rsx! {
+        button {
+            r#type: "button",
+            class: "flex size-11 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink shadow-glow transition hover:brightness-110 disabled:bg-card disabled:text-text-muted disabled:shadow-none",
+            // While a Take is counted in or recorded the recording drives playback.
+            disabled: !current || busy || state.error.is_some(),
+            "aria-label": if state.playing { t.t("common.pause") } else { t.t("common.play") },
+            onclick: move |_| player.toggle(t),
+            if state.loading {
+                Icon { name: IconName::LoaderCircle, class: "size-5 animate-spin" }
+            } else if state.playing {
+                Icon { name: IconName::Pause, class: "size-5 fill-current" }
+            } else {
+                Icon { name: IconName::Play, class: "size-5 translate-x-px fill-current" }
+            }
+        }
+    }
+}
+
+/// Three columns with the middle one at the centre of the screen whatever
+/// the sides hold: the record button between volume and the Lyrics Offset.
+#[component]
+fn Centered(left: Element, center: Element, right: Element) -> Element {
+    rsx! {
+        div { class: "grid w-full grid-cols-[1fr_auto_1fr] items-center gap-4 sm:gap-8",
+            div { class: "flex justify-end", {left} }
+            {center}
+            div { class: "flex justify-start", {right} }
         }
     }
 }
@@ -408,10 +433,9 @@ fn ChoiceToggle(on: bool, icon: IconName, label: String, onclick: EventHandler<M
 }
 
 /// The record button, the centrepiece of the controls: ringed by the
-/// microphone's level while a Take records. `children` (the transport)
-/// sits beside it.
+/// microphone's level while a Take records, with `left` and `right` beside it.
 #[component]
-fn RecordControl(recorder: Recorder, track: Track, children: Element) -> Element {
+fn RecordControl(recorder: Recorder, track: Track, left: Element, right: Element) -> Element {
     let t = use_t();
     let backend = use_context::<AppBackend>();
     let player = use_player();
@@ -425,7 +449,7 @@ fn RecordControl(recorder: Recorder, track: Track, children: Element) -> Element
     if let Some(details) = input.error.clone().filter(|_| !cfg!(target_arch = "wasm32")) {
         return rsx! {
             div { class: "flex w-full max-w-3xl flex-col items-center gap-3",
-                div { class: "flex items-center justify-center gap-5 sm:gap-8", {children} }
+                Centered { left, center: rsx! {}, right }
                 ErrorMessage { error: Some(ErrorText { message: t.t("record.noMic"), details: Some(details) }) }
             }
         };
@@ -435,8 +459,7 @@ fn RecordControl(recorder: Recorder, track: Track, children: Element) -> Element
         let requesting = state.permission == MicPermission::Requesting;
         return rsx! {
             div { class: "flex w-full max-w-3xl flex-col items-center gap-3",
-                div { class: "flex items-center justify-center gap-5 sm:gap-8",
-                    {children}
+                Centered { left, right, center: rsx! {
                     button {
                         r#type: "button",
                         class: "inline-flex h-14 items-center gap-2 rounded-pill bg-card px-6 text-sm font-bold text-text transition hover:bg-card-alt disabled:opacity-60",
@@ -452,7 +475,7 @@ fn RecordControl(recorder: Recorder, track: Track, children: Element) -> Element
                         }
                         {t.t("record.enable")}
                     }
-                }
+                } }
                 if state.permission == MicPermission::Denied {
                     div { class: "flex flex-col items-center gap-1 text-center",
                         div { class: "max-w-xs",
@@ -513,8 +536,7 @@ fn RecordControl(recorder: Recorder, track: Track, children: Element) -> Element
                             }
                         }
                     }
-                    div { class: "flex items-center justify-center gap-5 sm:gap-8",
-                        {children}
+                    Centered { left, right, center: rsx! {
                         button {
                             r#type: "button",
                             class: "flex size-20 shrink-0 items-center justify-center rounded-full bg-rec text-white shadow-[0_0_36px_color-mix(in_srgb,var(--color-rec)_55%,transparent)] ring-4 ring-rec/25 transition hover:brightness-110 sm:size-24",
@@ -523,7 +545,7 @@ fn RecordControl(recorder: Recorder, track: Track, children: Element) -> Element
                             onclick: move |_| recorder.start(&track, t),
                             span { class: "size-7 rounded-full bg-white sm:size-8" }
                         }
-                    }
+                    } }
                     ErrorMessage { error: state.error.clone() }
                 },
                 RecordPhase::CountingDown => rsx! {
