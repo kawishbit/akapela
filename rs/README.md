@@ -15,6 +15,24 @@ Toolchains: stable is pinned in `rust-toolchain.toml`. The Web App alone builds 
 nightly named in `nightly-toolchain`, for shared memory. `dx` must be the same version as
 the `dioxus` crate in `Cargo.lock` (`cargo install dioxus-cli --version <it> --locked`).
 
+## Everyday commands
+
+`scripts/dev.ps1` (PowerShell) and `scripts/dev.sh` (Git Bash, WSL, Linux, macOS) wrap the
+commands below; `help` lists them:
+
+```
+rs\scripts\dev.ps1 app        # or: rs/scripts/dev.sh app
+rs\scripts\dev.ps1 server     # fetches the pinned yt-dlp and Deno the first time
+rs\scripts\dev.ps1 web        # builds the Web App, then serves it
+rs\scripts\dev.ps1 listen data/tracks/<id>/backing.wav 45
+rs\scripts\dev.ps1 check      # fmt, clippy and tests, as CI runs them
+```
+
+Settings go in `rs/.env` (copy `rs/.env.example`; it is git-ignored): the Server and the
+desktop App read it at startup when run from `rs/`, and a variable set in the shell wins
+over it. Under WSL, `dev.sh` builds into `~/.cache/akapela-target` rather than `rs/target`,
+so Linux and Windows builds do not share (and double) one folder on the Windows drive.
+
 ## The App (desktop)
 
 ```

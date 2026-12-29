@@ -38,6 +38,7 @@ mod typed_number;
 pub mod audio_files;
 #[cfg(feature = "local")]
 pub mod decode;
+pub mod env_file;
 #[cfg(feature = "local")]
 pub mod jobs;
 #[cfg(feature = "local")]

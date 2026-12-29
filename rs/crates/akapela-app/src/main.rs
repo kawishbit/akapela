@@ -48,6 +48,8 @@ pub struct LibraryVersion(pub Signal<u32>);
 fn main() {
     #[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
     {
+        // Before anything starts a thread: `.env` sets variables the rest reads.
+        akapela_core::env_file::load_from_current_dir();
         use dioxus::desktop::{Config, LogicalPosition, LogicalSize, WindowBuilder};
         let saved = device::prefs_file().load().window;
         let (width, height) = akapela_core::prefs::DEFAULT_WINDOW_SIZE;

@@ -4,12 +4,26 @@
 //! - `AKAPELA_DATA_DIR` (or `NUXT_DATA_DIR`): the data directory, `./data` by default
 //! - `HOST` and `PORT`: where to listen, `0.0.0.0:3000` by default
 //!
+//! A `.env` in the current directory is read first; variables already set win over it.
+//!
 //! `--web <dir>` also serves the Web App built there (`scripts/build-web.sh`).
 
 use akapela_core::{Library, LocalBackend, Services};
 
-#[tokio::main]
-async fn main() {
+fn main() {
+    // Before the runtime starts any thread: `.env` sets variables the rest reads.
+    akapela_core::env_file::load_from_current_dir();
+    let runtime = match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            eprintln!("Could not start: {error}");
+            std::process::exit(1);
+        }
+    };
+    runtime.block_on(serve());
+}
+
+async fn serve() {
     let data_dir = std::env::var_os("AKAPELA_DATA_DIR")
         .or_else(|| std::env::var_os("NUXT_DATA_DIR"))
         .map(std::path::PathBuf::from)
