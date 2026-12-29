@@ -249,6 +249,7 @@ fn SingLoaded(track: Track) -> Element {
                         },
                     }
                     span { class: "w-12 text-xs tabular-nums text-text-muted", "-{format_duration(Some((duration - shown).max(0)))}" }
+                    VolumeControl { player }
                 }
             }
             if current {
@@ -265,11 +266,7 @@ fn SingLoaded(track: Track) -> Element {
             }
             if ready {
                 RecordControl { recorder, track: track.clone(),
-                    left: rsx! {
-                        if transport {
-                            VolumeControl { player }
-                        }
-                    },
+                    left: rsx! {},
                     right: rsx! {
                         if lyrics.is_some() && transport {
                             div { class: "hidden sm:block",
@@ -346,7 +343,7 @@ fn use_lyrics_offset(track: &Track) -> LyricsOffset {
     offset
 }
 
-/// The volume slider, left of the record button.
+/// The volume slider, at the end of the progress bar.
 #[component]
 fn VolumeControl(player: Player) -> Element {
     let t = use_t();
@@ -403,7 +400,7 @@ fn PlayButton(player: Player, current: bool, busy: bool) -> Element {
 }
 
 /// Three columns with the middle one at the centre of the screen whatever
-/// the sides hold: the record button between volume and the Lyrics Offset.
+/// the sides hold: the record button, with the Lyrics Offset to its right.
 #[component]
 fn Centered(left: Element, center: Element, right: Element) -> Element {
     rsx! {
