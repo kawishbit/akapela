@@ -10,6 +10,7 @@ mod mixes;
 mod playlist_imports;
 mod presets;
 mod queue;
+mod settings;
 mod takes;
 mod tracks;
 
@@ -59,6 +60,7 @@ pub fn router(backend: LocalBackend) -> Router {
         .merge(playlist_imports::routes())
         .merge(presets::routes())
         .merge(queue::routes())
+        .merge(settings::routes())
         .merge(takes::routes())
         .merge(tracks::routes())
         .with_state(backend)

@@ -54,3 +54,4 @@ chevrons-up
 arrow-right
 type
 list-music
+info

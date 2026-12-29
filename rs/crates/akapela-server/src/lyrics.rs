@@ -1,8 +1,6 @@
 //! The Lyrics and Song routes: a Track's Lyrics, where they come from, the
-//! Song it represents, its Lyrics Offset, and the default provider for new
-//! Tracks.
+//! Song it represents, and its Lyrics Offset.
 
-use akapela_core::api::paths;
 use akapela_core::{
     Backend, INVALID_LYRICS_OFFSET_MESSAGE, INVALID_LYRICS_PROVIDER_MESSAGE, INVALID_MANUAL_LYRICS_MESSAGE,
     INVALID_SONG_MESSAGE, LocalBackend, LyricsFetch, LyricsProviderName, SongGuess, TrackId, parse_lyrics_offset,
@@ -16,7 +14,7 @@ use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::{ApiError, ApiResult, json_body};
+use crate::{ApiResult, json_body};
 
 pub fn routes() -> Router<LocalBackend> {
     Router::new()
@@ -24,7 +22,6 @@ pub fn routes() -> Router<LocalBackend> {
         .route("/api/tracks/{id}/lyrics-offset", put(save_offset))
         .route("/api/tracks/{id}/songs", get(songs))
         .route("/api/tracks/{id}/song", put(confirm_song))
-        .route(paths::SETTINGS, get(settings).put(save_settings))
 }
 
 /// A body that may be empty, read as `{}`.
@@ -101,17 +98,4 @@ async fn confirm_song(State(backend): State<LocalBackend>, Path(id): Path<String
     let song = parse_song(&body)?;
     let overwrite_manual = body.get("overwriteManual") == Some(&Value::Bool(true));
     Ok(Json(backend.confirm_song(id, song, overwrite_manual).await?).into_response())
-}
-
-/// The Lyrics settings: the provider new Tracks start on, and those on offer.
-async fn settings(State(backend): State<LocalBackend>) -> ApiResult<Response> {
-    Ok(Json(backend.lyrics_settings().await?).into_response())
-}
-
-/// Saves `{ defaultLyricsProvider }`.
-async fn save_settings(State(backend): State<LocalBackend>, body: Bytes) -> ApiResult<Response> {
-    let body = json_body(&body, INVALID_LYRICS_PROVIDER_MESSAGE)?;
-    let name =
-        LyricsProviderName::parse_value(body.get("defaultLyricsProvider").unwrap_or(&Value::Null)).map_err(ApiError)?;
-    Ok(Json(backend.set_default_lyrics_provider(name).await?).into_response())
 }

@@ -30,7 +30,7 @@ fn song_in_library(other_title: &str) -> Error {
     )
 }
 
-fn unavailable(name: LyricsProviderName) -> Error {
+pub(crate) fn unavailable(name: LyricsProviderName) -> Error {
     Error::coded(
         CodedFailure::new(ErrorCode::lyricsProviderUnavailable).with("provider", name.label()),
         name.unavailable_message(),

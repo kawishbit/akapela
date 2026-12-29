@@ -22,6 +22,7 @@ mod playlist_import;
 mod queue;
 mod recorder;
 mod review;
+mod settings;
 mod shell;
 mod sing;
 mod takes_panel;
@@ -41,8 +42,9 @@ use dioxus::prelude::*;
 
 pub use backend::AppBackend;
 use device::{use_device_provider, use_t};
+use settings::SettingsPage;
 pub use shell::Screen;
-use shell::{AppHeader, ErrorPage, MobileTabs, PlaceholderPage, SettingsPage, use_navigation_provider};
+use shell::{AppHeader, ErrorPage, MobileTabs, PlaceholderPage, use_navigation_provider};
 
 /// Bumped whenever the Library changes, so the screens listing it read it again.
 #[derive(Clone, Copy)]

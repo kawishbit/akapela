@@ -6,7 +6,7 @@
 use akapela_core::format::{format_duration, format_gain, format_pitch, format_stem_level, format_tempo};
 use akapela_core::i18n::{ErrorText, Translator};
 use akapela_core::prefs::{VOLUME_MAX, VOLUME_MIN};
-use akapela_core::{Backend, BackingSource, ImportState, QueueEntryWithTrack, Settings, Track, TrackId};
+use akapela_core::{AppSettings, Backend, BackingSource, ImportState, QueueEntryWithTrack, Track, TrackId};
 use dioxus::prelude::*;
 
 use crate::device::{use_prefs, use_t};
@@ -60,6 +60,15 @@ pub fn SingScreen(id: TrackId) -> Element {
             async move { backend.track_with_job(id).await }
         }
     });
+    // What a new recording session starts with. Unreachable, it starts as a
+    // fresh Akapela would; the singer can still switch either for this visit.
+    let defaults = use_resource({
+        let backend = backend.clone();
+        move || {
+            let backend = backend.clone();
+            async move { backend.settings().await.unwrap_or_default() }
+        }
+    });
 
     // Ready: the player takes it, keeping it if it already had it playing.
     use_effect({
@@ -73,6 +82,7 @@ pub fn SingScreen(id: TrackId) -> Element {
         }
     });
 
+    let defaults = defaults.read().clone();
     let loaded = match &*track.read() {
         None => None,
         Some(Ok(loaded)) => Some(Ok(loaded.track.clone())),
@@ -82,7 +92,10 @@ pub fn SingScreen(id: TrackId) -> Element {
         main { class: "fixed inset-0 z-30 flex flex-col overflow-hidden bg-ground",
             match loaded {
                 None => rsx! {},
-                Some(Ok(track)) => rsx! { SingLoaded { track, turn: turn.clone(), recorded } },
+                Some(Ok(track)) => match defaults {
+                    None => rsx! {},
+                    Some(defaults) => rsx! { SingLoaded { track, turn: turn.clone(), recorded, defaults } },
+                },
                 Some(Err(error)) => rsx! { SingMissing { id: id.clone(), error: t.describe_error(&error, None) } },
             }
         }
@@ -129,15 +142,18 @@ fn SingMissing(id: TrackId, error: ErrorText) -> Element {
 }
 
 #[component]
-fn SingLoaded(track: Track, turn: Option<QueueEntryWithTrack>, recorded: Signal<bool>) -> Element {
+fn SingLoaded(
+    track: Track,
+    turn: Option<QueueEntryWithTrack>,
+    recorded: Signal<bool>,
+    defaults: AppSettings,
+) -> Element {
     let t = use_t();
     let backend = use_context::<AppBackend>();
     let player = use_player();
     #[cfg(not(target_arch = "wasm32"))]
     let prefs = use_prefs();
     let mut screen = use_context::<Signal<Screen>>();
-    // The Settings' defaults for the microphone come with the Settings page.
-    let defaults = Settings::default();
     let recorder = use_recorder(defaults.mic_processing_default, defaults.monitoring_default);
     #[cfg(not(target_arch = "wasm32"))]
     use_hook(move || recorder.prepare(prefs));

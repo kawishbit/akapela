@@ -142,6 +142,7 @@ impl Services {
             }),
             images: Arc::new(HttpImages::new(http)),
             sources,
+            hardware: crate::Hardware::detect(),
         }
     }
 

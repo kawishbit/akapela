@@ -111,6 +111,22 @@
   },
   "settings": {
     "title": "Settings",
+    "sections": {
+      "general": "General",
+      "singing": "Singing",
+      "vocalRemoval": "Vocal removal",
+      "library": "Library",
+      "about": "About"
+    },
+    "scope": {
+      "device": "This device",
+      "everyone": "Everyone on this Akapela"
+    },
+    "summary": {
+      "automatic": "Automatic",
+      "on": "on",
+      "off": "off"
+    },
     "language": {
       "heading": "Language",
       "body": "The language Akapela is shown in, on this device only. Lyrics, Track titles, and names you typed are never translated.",

@@ -250,6 +250,12 @@ impl Backend for AppBackend {
     ) -> Result<akapela_core::TrackLyrics> {
         each!(self, backend => backend.confirm_song(id, song, overwrite_manual).await)
     }
+    async fn settings(&self) -> Result<akapela_core::AppSettings> {
+        each!(self, backend => backend.settings().await)
+    }
+    async fn save_settings(&self, changes: akapela_core::SettingsChanges) -> Result<akapela_core::AppSettings> {
+        each!(self, backend => backend.save_settings(changes).await)
+    }
     async fn lyrics_settings(&self) -> Result<akapela_core::LyricsSettings> {
         each!(self, backend => backend.lyrics_settings().await)
     }

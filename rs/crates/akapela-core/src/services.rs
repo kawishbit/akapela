@@ -153,6 +153,8 @@ pub struct Services {
     pub playlist_reader: Arc<dyn PlaylistReader>,
     pub sources: Arc<dyn SourceFetcher>,
     pub images: Arc<dyn Images>,
+    /// The machine Akapela runs on, which every Separation choice describes.
+    pub hardware: crate::Hardware,
 }
 
 impl Services {
@@ -164,6 +166,7 @@ impl Services {
             playlist_reader: Arc::new(Offline),
             sources: Arc::new(Offline),
             images: Arc::new(Offline),
+            hardware: crate::Hardware::detect(),
         }
     }
 }

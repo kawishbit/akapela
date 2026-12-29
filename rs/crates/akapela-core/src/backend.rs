@@ -150,6 +150,10 @@ pub trait Backend: Clone + 'static {
     fn lyrics_settings(&self) -> impl Future<Output = Result<LyricsSettings>>;
     /// Saves the provider new Tracks start on.
     fn set_default_lyrics_provider(&self, name: LyricsProviderName) -> impl Future<Output = Result<LyricsSettings>>;
+    /// Everything Settings shows that the Server keeps, and the machine it runs on.
+    fn settings(&self) -> impl Future<Output = Result<crate::AppSettings>>;
+    /// Saves whichever choices changed; answers the settings as they now are.
+    fn save_settings(&self, changes: crate::SettingsChanges) -> impl Future<Output = Result<crate::AppSettings>>;
 }
 
 #[cfg(feature = "local")]
@@ -438,6 +442,14 @@ mod local {
         async fn set_default_lyrics_provider(&self, name: LyricsProviderName) -> Result<LyricsSettings> {
             let services = self.services.clone();
             self.run(move |library| lyrics::set_default_lyrics_provider(library, &services, name)).await
+        }
+        async fn settings(&self) -> Result<crate::AppSettings> {
+            let services = self.services.clone();
+            self.run(move |library| library.app_settings(&services)).await
+        }
+        async fn save_settings(&self, changes: crate::SettingsChanges) -> Result<crate::AppSettings> {
+            let services = self.services.clone();
+            self.run(move |library| library.save_settings(&services, &changes)).await
         }
     }
 }

@@ -43,6 +43,16 @@ fn from_genius() -> FetchedLyrics {
     }
 }
 
+/// The Lyrics side of the settings, out of everything `/api/settings` answers.
+fn lyrics_settings(settings: Value) -> Value {
+    let pick = |field: &str| settings[field].clone();
+    json!({
+        "defaultLyricsProvider": pick("defaultLyricsProvider"),
+        "lyricsProviders": pick("lyricsProviders"),
+        "ytDlpUpdatable": pick("ytDlpUpdatable"),
+    })
+}
+
 const PASTED: &str = "Yesterday\nAll my troubles seemed so far away\n\nSuddenly";
 
 /// A Track whose title is the file name, which is what the guesser reads. Its
@@ -90,7 +100,7 @@ async fn a_new_track_starts_on_the_default_provider_and_older_ones_keep_theirs()
     let saved = api.put("/api/settings", json!({ "defaultLyricsProvider": "genius" })).await;
     assert_eq!(saved.status, StatusCode::OK);
     assert_eq!(
-        saved.json(),
+        lyrics_settings(saved.json()),
         json!({ "defaultLyricsProvider": "genius", "lyricsProviders": ["lrclib", "genius", "manual"], "ytDlpUpdatable": false })
     );
     let second = import(&api, "Björk - Army of Me.mp3");
@@ -182,7 +192,7 @@ async fn without_a_token_genius_is_not_offered_and_a_track_cannot_be_put_on_it()
     let api = TestApi::new();
     api.genius.set_available(false);
     assert_eq!(
-        api.get("/api/settings").await.json(),
+        lyrics_settings(api.get("/api/settings").await.json()),
         json!({ "defaultLyricsProvider": "lrclib", "lyricsProviders": ["lrclib", "manual"], "ytDlpUpdatable": false })
     );
     let id = yesterday(&api);

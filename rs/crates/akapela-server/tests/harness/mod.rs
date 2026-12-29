@@ -312,7 +312,13 @@ impl TestResponse {
 }
 
 impl TestApi {
+    /// On a machine like the Nuxt tests' own: eight cores, no GPU.
     pub fn new() -> TestApi {
+        TestApi::on(akapela_core::Hardware { cores: 8, gpu: None })
+    }
+
+    /// On a machine with this hardware.
+    pub fn on(hardware: akapela_core::Hardware) -> TestApi {
         let dir = tempfile::tempdir().unwrap();
         let lrclib = Arc::new(FakeLyricsProvider::new(LyricsProviderName::Lrclib));
         let genius = Arc::new(FakeLyricsProvider::new(LyricsProviderName::Genius));
@@ -327,6 +333,7 @@ impl TestApi {
             }),
             sources: sources.clone(),
             images: images.clone(),
+            hardware,
         };
         let backend = LocalBackend::new(Library::open(dir.path()).unwrap(), services);
         let router = akapela_server::router(backend.clone());

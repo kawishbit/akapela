@@ -2,13 +2,11 @@
 //! pill, the search-or-paste box, Import and Settings; the tabs along the
 //! bottom at phone width; and the pages that are still to be ported.
 
-use akapela_core::i18n::Language;
 use akapela_core::navigation::NavigationHistory;
-use akapela_core::prefs::Appearance;
 use akapela_core::{TakeId, TrackId};
 use dioxus::prelude::*;
 
-use crate::device::{use_prefs, use_t};
+use crate::device::use_t;
 use crate::ui::{Icon, IconName, Logo, Panel, PrimaryButton};
 
 /// Where the singer is.
@@ -418,142 +416,6 @@ pub fn PlaceholderPage(title_key: String) -> Element {
         main { class: "mx-auto max-w-7xl px-6 pb-44 pt-6 sm:pb-32",
             h1 { class: "mb-6 text-4xl font-black leading-none tracking-tight sm:text-5xl", {t.t(&title_key)} }
             Panel { p { class: "text-sm text-text-muted", {t.t("errorPage.comingSoon")} } }
-        }
-    }
-}
-
-/// A choice shown as a segmented pill, as Settings draws them.
-#[component]
-fn Segment(
-    pressed: bool,
-    onclick: EventHandler<MouseEvent>,
-    #[props(default)] lang: Option<String>,
-    children: Element,
-) -> Element {
-    rsx! {
-        button {
-            r#type: "button",
-            class: if pressed {
-                "inline-flex h-11 items-center gap-1.5 rounded-pill bg-text px-5 text-xs font-bold text-ground transition"
-            } else {
-                "inline-flex h-11 items-center gap-1.5 rounded-pill px-5 text-xs font-bold text-text-muted transition hover:text-text"
-            },
-            "aria-pressed": "{pressed}",
-            lang,
-            onclick: move |event| onclick.call(event),
-            {children}
-        }
-    }
-}
-
-/// Settings, so far: what belongs to this device, its Language and Appearance.
-#[component]
-pub fn SettingsPage() -> Element {
-    let t = use_t();
-    let mut prefs = use_prefs();
-    let language = prefs.read().language;
-    let appearance = prefs.read().appearance;
-    rsx! {
-        main { class: "mx-auto max-w-3xl px-6 pb-44 pt-6 sm:pb-32",
-            h1 { class: "mb-6 text-4xl font-black leading-none tracking-tight sm:text-5xl", {t.t("settings.title")} }
-            div { class: "flex flex-col gap-4",
-                Panel {
-                    h2 { class: "text-lg font-extrabold tracking-tight text-text", {t.t("settings.language.heading")} }
-                    p { class: "mt-1 text-sm text-text-muted", {t.t("settings.language.body")} }
-                    div { class: "mt-3 flex flex-wrap items-center gap-1 rounded-pill bg-surface-mid p-1", role: "group", "aria-label": t.t("settings.language.heading"),
-                        Segment { pressed: language.is_none(), onclick: move |_| prefs.write().language = None, {t.t("settings.language.automatic")} }
-                        for option in Language::ALL {
-                            Segment {
-                                key: "{option.as_str()}",
-                                pressed: language == Some(option),
-                                lang: option.as_str().to_string(),
-                                onclick: move |_| prefs.write().language = Some(option),
-                                "{option.name()}"
-                            }
-                        }
-                    }
-                }
-                Panel {
-                    h2 { class: "text-lg font-extrabold tracking-tight text-text", {t.t("settings.appearance.heading")} }
-                    p { class: "mt-1 text-sm text-text-muted", {t.t("settings.appearance.body")} }
-                    div { class: "mt-3 flex flex-wrap items-center gap-1 rounded-pill bg-surface-mid p-1", role: "group", "aria-label": t.t("settings.appearance.heading"),
-                        for option in Appearance::ALL {
-                            Segment {
-                                key: "{option.as_str()}",
-                                pressed: appearance == option,
-                                onclick: move |_| prefs.write().appearance = option,
-                                Icon {
-                                    name: match option { Appearance::Light => IconName::Sun, Appearance::Dark => IconName::Moon, Appearance::System => IconName::Monitor },
-                                    class: "size-3.5",
-                                }
-                                {t.t(&format!("settings.appearance.options.{}", option.as_str()))}
-                            }
-                        }
-                    }
-                }
-                YtDlpPanel {}
-            }
-        }
-    }
-}
-
-/// "Update yt-dlp": the click that replaces a rebuild. yt-dlp breaks every
-/// few months because YouTube changes under it; where Akapela keeps its own
-/// copy, fetching the latest release is the whole fix. Shown only there.
-#[component]
-fn YtDlpPanel() -> Element {
-    use akapela_core::Backend;
-    let t = use_t();
-    let backend = use_context::<crate::AppBackend>();
-    let updatable = use_resource({
-        let backend = backend.clone();
-        move || {
-            let backend = backend.clone();
-            async move { backend.lyrics_settings().await.is_ok_and(|settings| settings.yt_dlp_updatable) }
-        }
-    });
-    let mut updating = use_signal(|| false);
-    let mut version = use_signal(|| None::<String>);
-    let mut error = use_signal(|| None::<akapela_core::i18n::ErrorText>);
-    if updatable() != Some(true) {
-        return rsx! {};
-    }
-    rsx! {
-        Panel {
-            h2 { class: "text-lg font-extrabold tracking-tight text-text", {t.t("settings.ytDlp.heading")} }
-            p { class: "mt-1 text-sm text-text-muted", {t.t("settings.ytDlp.body")} }
-            div { class: "mt-3 flex flex-wrap items-center gap-2",
-                button {
-                    r#type: "button",
-                    class: "inline-flex h-12 items-center gap-2 rounded-pill bg-surface-mid px-5 text-xs font-bold text-text transition hover:bg-card disabled:opacity-60",
-                    disabled: updating(),
-                    onclick: move |_| {
-                        let backend = backend.clone();
-                        updating.set(true);
-                        version.set(None);
-                        error.set(None);
-                        spawn(async move {
-                            match backend.update_yt_dlp().await {
-                                Ok(landed) => version.set(Some(landed)),
-                                Err(failure) => error.set(Some(t.describe_error(&failure, None))),
-                            }
-                            updating.set(false);
-                        });
-                    },
-                    if updating() {
-                        Icon { name: IconName::LoaderCircle, class: "size-3.5 animate-spin" }
-                    } else {
-                        Icon { name: IconName::RefreshCw, class: "size-3.5" }
-                    }
-                    {t.t("settings.ytDlp.update")}
-                }
-            }
-            if let Some(landed) = version() {
-                p { class: "mt-3 text-sm font-bold", role: "status",
-                    {t.with("settings.ytDlp.updated", &[("version", akapela_core::i18n::Param::from(landed.as_str()))])}
-                }
-            }
-            div { class: "mt-3", crate::ui::ErrorMessage { error: error() } }
         }
     }
 }

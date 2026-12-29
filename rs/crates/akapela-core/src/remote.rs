@@ -358,6 +358,14 @@ impl Backend for RemoteBackend {
         self.json(self.request(Method::PUT, paths::SETTINGS).json(&body)).await
     }
 
+    async fn settings(&self) -> Result<crate::AppSettings> {
+        self.json(self.request(Method::GET, paths::SETTINGS)).await
+    }
+
+    async fn save_settings(&self, changes: crate::SettingsChanges) -> Result<crate::AppSettings> {
+        self.json(self.request(Method::PUT, paths::SETTINGS).json(&changes)).await
+    }
+
     async fn save_take(&self, id: TrackId, take: NewTake) -> Result<Take> {
         let (meta, bytes) = take.encode()?;
         let form = reqwest::multipart::Form::new()

@@ -30,6 +30,7 @@ mod records;
 #[cfg(feature = "remote")]
 mod remote;
 mod services;
+mod settings;
 mod song;
 pub mod song_time;
 mod take;
@@ -72,6 +73,7 @@ pub use records::*;
 #[cfg(feature = "remote")]
 pub use remote::RemoteBackend;
 pub use services::*;
+pub use settings::*;
 pub use song::*;
 pub use take::*;
 pub use track::*;

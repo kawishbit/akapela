@@ -111,6 +111,22 @@
   },
   "settings": {
     "title": "Pengaturan",
+    "sections": {
+      "general": "Umum",
+      "singing": "Bernyanyi",
+      "vocalRemoval": "Penghapusan vokal",
+      "library": "Pustaka",
+      "about": "Tentang"
+    },
+    "scope": {
+      "device": "Perangkat ini",
+      "everyone": "Semua orang di Akapela ini"
+    },
+    "summary": {
+      "automatic": "Otomatis",
+      "on": "nyala",
+      "off": "mati"
+    },
     "language": {
       "heading": "Bahasa",
       "body": "Bahasa yang dipakai Akapela, hanya di perangkat ini. Lirik, judul Trek, dan nama yang kamu ketik tidak pernah diterjemahkan.",
